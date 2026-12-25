@@ -14,7 +14,7 @@ func setup(game: Node3D, hud: Hud) -> void:
 	_hud = hud
 	panel = hud._bubble(Control.PRESET_TOP_RIGHT, Vector2(-22, 80))
 	var column := hud._column(panel, 3)
-	hud._label(column, "Debug  (F1 to close)", 22)
+	hud._label(column, "Grown-up settings  (Menu to close)" if TouchControls.on else "Debug  (F1 to close)", 22)
 	for level: Array in [["health", "Health now"], ["hunger", "Food level now"], ["thirst", "Water level now"]]:
 		var key: String = level[0]
 		var slider := _slider(column, level[1], 0.0, 100.0, 1.0, "")

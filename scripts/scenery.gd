@@ -20,6 +20,20 @@ func _ready() -> void:
 	_loose_things()
 
 
+## Trees between the camera and the camper drop to bare trunks, so turning the view never hides them.
+func clear_view(camper: Vector3, yaw: float) -> void:
+	var toward := Vector2(sin(yaw), cos(yaw))
+	for h in harvestables:
+		if h.kind != "tree":
+			continue
+		var from := Vector2(h.position.x - camper.x, h.position.z - camper.z)
+		var along := from.dot(toward)
+		var blocking := along > -0.5 and along < 13.0 and absf(from.cross(toward)) < 2.6
+		var parts := h.visual.get_children()
+		for i in range(1, parts.size()):  # the first part is the trunk
+			parts[i].visible = not blocking
+
+
 ## Marks a spot as used so nothing else is planted on top of it.
 func reserve(x: float, z: float, radius: float) -> void:
 	_taken.append(Vector3(x, z, radius))

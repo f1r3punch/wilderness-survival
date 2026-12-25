@@ -7,6 +7,7 @@ signal cook_pressed(recipe: Dictionary)
 signal eat_pressed(id: String)
 
 signal help_pressed
+signal menu_pressed
 signal fuel_pressed
 signal discard_pressed(index: int)
 signal slot_clicked
@@ -14,12 +15,13 @@ signal slot_clicked
 const CONTROLS := [
 	["W A S D", "Walk"], ["Shift", "Run"], ["F", "Interact"], ["1 - 8", "Hold an item"],
 	["Left click", "Eat, swing or place"], ["Right click", "Throw the spear"], ["R", "Turn what you're placing"], ["X", "Pack up a structure"], ["Tab", "Backpack"], ["C", "Crafting"],
-	["Mouse wheel", "Zoom"], ["Esc", "Close menus"], ["F1", "Debug sliders"], ["H", "Show or hide this"]]
+	["Mouse wheel", "Zoom"], ["Esc", "Close, or Menu"], ["F1", "Debug sliders"], ["H", "Show or hide this"]]
 
 var inventory: Inventory
 var _drop_zone := Control.new()
 var help_button := Button.new()
 var _help: PanelContainer
+var _help_keys := {}  # the key shown in the help list -> its cap
 var selected := 0
 var _root := Control.new()
 var _health := Meter.new()
@@ -57,6 +59,7 @@ func _ready() -> void:
 	_build_cooking()
 
 	_build_help()
+	help_button.visible = not TouchControls.on  # the Menu button covers this
 
 	_prompt = _bubble(Control.PRESET_CENTER_BOTTOM, Vector2(0, -130))
 	var line := _row(_prompt, 12)
@@ -138,9 +141,34 @@ func _build_help() -> void:
 	grid.add_theme_constant_override("v_separation", 7)
 	column.add_child(grid)
 	for control: Array in CONTROLS:
-		_key(grid, control[0], 16)
+		_help_keys[control[0]] = _key(grid, control[0], 16)
 		_label(grid, control[1], 18)
 	_help.visible = false
+
+	var menu := Button.new()
+	menu.text = "Menu"
+	menu.focus_mode = Control.FOCUS_NONE
+	menu.add_theme_font_size_override("font_size", 22)
+	Look.button(menu, Look.PANEL, Look.INSET_HOVER, Look.FRAME, 24)
+	_root.add_child(menu)
+	menu.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	menu.offset_left = -178
+	menu.offset_right = -82
+	menu.offset_top = 20
+	menu.offset_bottom = 68
+	menu.visible = not TouchControls.on
+	menu.pressed.connect(func() -> void: menu_pressed.emit())
+
+
+## Shows whatever keys are set now in the help list.
+func refresh_keys() -> void:
+	var walk := ""
+	for action: String in ["move_up", "move_left", "move_down", "move_right"]:
+		walk += SettingsMenu.key_name(action) + " "
+	_help_keys["W A S D"].text = walk.strip_edges()
+	var actions := {"Shift": "run", "F": "interact", "R": "turn", "X": "pack", "Tab": "bag", "C": "craft", "H": "help"}
+	for shown: String in actions:
+		_help_keys[shown].text = SettingsMenu.key_name(actions[shown])
 
 
 ## A cream key cap, like a key on the keyboard.
@@ -171,7 +199,9 @@ func _build_hotbar() -> void:
 	var row := _row(panel, 8)
 	for i in Inventory.HOTBAR:
 		var slot := _slot(row, i)
-		slot.number = i + 1
+		slot.number = 0 if TouchControls.on else i + 1
+		if TouchControls.on:
+			slot.custom_minimum_size = Vector2(88, 88)
 
 
 func _build_bag() -> void:
@@ -185,7 +215,7 @@ func _build_bag() -> void:
 	left.add_child(grid)
 	for i in range(Inventory.HOTBAR, Inventory.SIZE):
 		_slot(grid, i)
-	_label(left, "Drag items to move them, or outside to drop them. Right-click food to eat it.", 17)
+	_label(left, "Drag items to move them, or outside to drop them. %s food to eat it." % ("Tap" if TouchControls.on else "Right-click"), 17)
 	_bag.visibility_changed.connect(func() -> void: _drop_zone.visible = _bag.visible)
 	_bag.visible = false
 
@@ -259,7 +289,7 @@ func _build_cooking() -> void:
 		_recipe(column, recipe, cook_pressed)
 	_cook_bar = _bar(column, 340, Color(1.0, 0.45, 0.12))
 	_cook_bar.visible = false
-	_label(column, "F or Esc to close", 17)
+	_label(column, "Tap Close when done" if TouchControls.on else "F or Esc to close", 17)
 	_cook.visible = false
 
 
@@ -309,6 +339,8 @@ func _slot_pressed(index: int) -> void:
 	if index < Inventory.HOTBAR:
 		select(index)
 		slot_clicked.emit()
+	elif TouchControls.on and Items.food(inventory.id_at(index)) > 0:
+		eat_pressed.emit(inventory.id_at(index))  # no right-click on a touch screen
 
 
 func refresh() -> void:
@@ -412,11 +444,19 @@ func set_thirst(value: float) -> void:
 
 
 func show_prompt(text: String) -> void:
+	if TouchControls.on:
+		# The big button already says what it does, and there are no keys to name.
+		text = text.replace("   F  stop", "")
+		if text.substr(1, 2) == "  " or ": hold your" in text:
+			text = ""
+	elif text != "":
+		text = text.replace("   F  stop", "   %s  stop" % SettingsMenu.key_name("interact"))
+		text = text.replace("(R to turn it)", "(%s to turn it)" % SettingsMenu.key_name("turn"))
 	_prompt.visible = text != "" and not menu_open()
 	# "F  Pick berries" shows F as a key cap.
 	_prompt_key.visible = text.substr(1, 2) == "  "
 	if _prompt_key.visible:
-		_prompt_key.text = text[0]
+		_prompt_key.text = SettingsMenu.key_name("pack" if text[0] == "X" else "interact")
 		text = text.substr(3)
 	_prompt_label.text = text
 	_prompt.reset_size()

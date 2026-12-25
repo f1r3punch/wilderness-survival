@@ -4,6 +4,8 @@ A cosy forest survival game made in Godot 4.8.
 
 **To play:** double-click `Play Wilderness Survival.bat`.
 
+**To try the iPad controls on the PC:** double-click `Try iPad controls.bat` (the mouse stands in for one finger, so two-finger moves only work on a real iPad).
+
 ## Controls
 
 | Key | What it does |
@@ -20,7 +22,7 @@ A cosy forest survival game made in Godot 4.8.
 | C | Open the crafting menu |
 | Right click in backpack | Eat food |
 | H, or the ? button | Show or hide the list of controls |
-| Esc | Close a menu |
+| Esc, or the Menu button | Close a menu, or open the game menu (sound, keys, debug sliders) |
 | Mouse wheel | Zoom |
 | F1 | Debug menu: sliders for drain rates, regrow times, speeds and more |
 
@@ -60,7 +62,10 @@ Waiting for the user:
 - With a free Apple ID the app stops opening after 7 days and must be installed again.
 - The user chose to keep the GitHub repository public, which also keeps the builds free.
 - Godot only prepares the Xcode project (`export_project_only`), because signing needs a developer account. The app icon is `icon.svg`; Godot refuses to export for iPad without one.
-- The game has no touch controls. Without a keyboard on the iPad you can tap menus but not walk or gather. On-screen controls are the next step.
+- Touch controls (added 2026-12-25, for kids of 5 and 8): thumb stick on the left (push far to run), drag the right side to look, pinch to zoom, one big button that does whatever fits and takes out the right tool itself. Extra buttons: Menu, Bag, Make, Throw, Turn, Pack up.
+- On the iPad, Controls and Debug sliders in the Menu open only after holding the Grown-ups button. Sound is open to everyone.
+- Volumes, keys and look speed are remembered. Keys can be changed in Menu, then Controls.
+- Not yet tried on a real iPad. The touch changes are saved on the PC but not uploaded to GitHub (on hold at the user's request). The last GitHub build was cancelled because no Mac was free, so the iPad build has never succeeded.
 
 ## Agreed for later
 
@@ -81,6 +86,7 @@ Carved wood and cream, set in `scripts/look.gd`. Health, food and water sit bott
 ## For Claude
 
 - `scripts/camper.gd` is the character: body, walking, running, idling and every action, as poses with timings. `player.gd` moves it and sends a `stepped` signal with the ground type (grass, dirt, stone, water) for footstep sounds.
+- `scripts/touch.gd` is the iPad controls, `scripts/settings.gd` the game menu. `-- --touch` turns touch mode on; the `touch` test part needs it.
 - `scripts/sounds.gd` plays everything. Files named `chop_1`, `chop_2` and so on in `sounds/` are picked at random by `play("chop")`.
 
 - `scripts/structure.gd` holds every kind of building (add to KINDS and give it a shape); `builder.gd` previews, places and packs them up. The campfire is not a Structure yet.
@@ -89,7 +95,7 @@ Carved wood and cream, set in `scripts/look.gd`. Health, food and water sit bott
 - `terrain.gd` decides where the river runs; `river.gd` draws it.
 - All shapes and icons are built by the scripts in `scripts/`; there are no imported art files (only sounds).
 - Automatic play test (saves screenshots):
-  `godot --path . -s res://tests/smoke_test.gd -- <screenshot folder> [gather|camp|world|moves|sound|survive|discard]`  (add `--audio-driver Dummy` so tests stay silent; run the seven parts side by side to save time)
+  `godot --path . -s res://tests/smoke_test.gd -- <screenshot folder> [gather|camp|world|moves|sound|survive|discard|touch --touch]`  (add `--audio-driver Dummy` so tests stay silent; run the seven parts side by side to save time)
 
 ## Discarding items (added 2026-12-25)
 - With the backpack open, drag an item outside the panels to drop the whole stack in front of you. F picks it up again.

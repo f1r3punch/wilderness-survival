@@ -1,0 +1,323 @@
+class_name TouchControls
+extends CanvasLayer
+## iPad controls: a thumb stick on the left, drag or pinch on the right to look around, one big
+## button that does whatever makes sense, and a Menu button.
+## Fingers are read directly, so walking and pressing a button at the same time both work.
+
+const STICK := 95.0  # ring radius
+const RUN_PUSH := 1.25  # push this far past the ring to run
+
+## True on an iPad or phone, or when the game is started with "-- --touch" to try it on a PC.
+static var on: bool = OS.has_feature("mobile") or "--touch" in OS.get_cmdline_user_args()
+
+var _game: Node3D
+var _hud: Hud
+var _canvas := Control.new()
+var _stick_finger := -1
+var _stick_from := Vector2.ZERO
+var _stick_at := Vector2.ZERO
+var _looking := {}  # finger -> where it is
+var _action_finger := -1
+
+
+func setup(game: Node3D, hud: Hud) -> void:
+	_game = game
+	_hud = hud
+	layer = 2
+	_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_canvas.draw.connect(_draw_controls)
+	add_child(_canvas)
+	# Lets a mouse stand in for a finger when trying this on a PC.
+	if not DisplayServer.is_touchscreen_available():
+		Input.emulate_touch_from_mouse = true
+
+
+func _size() -> Vector2:
+	return _canvas.get_viewport_rect().size
+
+
+## Where each round button sits right now: name -> {"at", "r", "text", "icon"}.
+func buttons() -> Dictionary:
+	var out := {}
+	if _game.dead:
+		return out
+	var s := _size()
+	var settings: PanelContainer = _game.debug.panel
+	out["menu"] = {"at": Vector2(s.x - 66, 62), "r": 44.0, "text": "Menu", "icon": ""}
+	if _game.settings.is_open() or settings.visible:
+		return out
+	out["bag"] = {"at": Vector2(s.x - 66, 164), "r": 44.0, "text": "Bag", "icon": ""}
+	out["make"] = {"at": Vector2(s.x - 66, 266), "r": 44.0, "text": "Make", "icon": ""}
+	var big := Vector2(s.x - 140, s.y - 150)
+	if _hud.menu_open():
+		out["close"] = {"at": big, "r": 84.0, "text": "Close", "icon": ""}
+		return out
+	var plan := _plan()
+	out["action"] = {"at": big, "r": 84.0, "text": plan[0], "icon": plan[1]}
+	var side := Vector2(s.x - 130, s.y - 320)
+	var held: String = _game.held_item()
+	if Items.is_structure(held):
+		out["turn"] = {"at": side, "r": 54.0, "text": "Turn", "icon": ""}
+	elif held == "spear":
+		out["throw"] = {"at": side, "r": 54.0, "text": "Throw", "icon": "spear"}
+	elif _game._action == "structure":
+		out["pack"] = {"at": side, "r": 54.0, "text": "Pack up", "icon": ""}
+	return out
+
+
+func _slot_of(id: String) -> int:
+	for i in Inventory.SIZE:
+		if _game.inventory.id_at(i) == id:
+			return i
+	return -1
+
+
+## Puts something from the backpack into the camper's hands.
+func _take_out(id: String) -> void:
+	var i := _slot_of(id)
+	if i < 0:
+		return
+	if i >= Inventory.HOTBAR:
+		var to := _hud.selected
+		for j in Inventory.HOTBAR:
+			if _game.inventory.id_at(j) == "":
+				to = j
+				break
+		_game.inventory.swap(i, to)
+		i = to
+	_hud.select(i)
+	_game.player.hold(id)
+
+
+## What the big button would do: [word, icon, the tool to take out first, "interact" / "use" / ""].
+func _plan() -> Array:
+	var held: String = _game.held_item()
+	var action: String = _game._action
+	# A rabbit in reach, or a thirst already quenched by the pond: get the right thing out unasked.
+	if action in ["", "harvest", "drink"] and held != "spear" and _slot_of("spear") >= 0 \
+			and _game.hunting.nearest(_game.player.position, Hunting.STAB_REACH):
+		return ["Stab", "spear", "spear", "interact"]
+	var here: Vector3 = _game.player.position
+	if action == "drink" and _game.thirst > 85.0 and _slot_of("rod") >= 0 \
+			and Vector2(here.x, here.z).distance_to(Terrain.POND) < Terrain.POND_RADIUS + 1.4:
+		return ["Fish", "rod", "rod", "interact"]
+	match action:
+		"pickup":
+			return ["Pick up", (_game._target as Pickup).item, "", "interact"]
+		"bush":
+			return ["Pick", "berries", "", "interact"]
+		"fire":
+			if held == "wood":
+				return ["Add wood", "wood", "", "interact"]
+			return ["Cook", "cooked_fish", "", "interact"]
+		"fish":
+			var state: int = _game.fishing.state
+			var word := "Fish" if state == Fishing.State.IDLE else "Pull!" if state == Fishing.State.BITE else "Stop"
+			return [word, "rod", "", "interact"]
+		"drink":
+			return ["Drink", "water", "", "interact"]
+		"build":
+			return ["Place", held, "", "interact"]
+		"hunt":
+			return ["Stab", "spear", "", "interact"]
+		"harvest":
+			var h := _game._target as Harvestable
+			return ["Chop" if h.kind == "tree" else "Mine", h.tool_needed(), h.tool_needed(), "interact"]
+	if Items.food(held) > 0:
+		return ["Eat", held, "", "use"]
+	if Items.is_tool_item(held) and held != "rod":
+		return ["Swing", held, "", "use"]
+	return ["", "", "", ""]
+
+
+func _do_action() -> void:
+	var plan := _plan()
+	if plan[2] != "" and _game.held_item() != plan[2]:
+		_take_out(plan[2])
+	if plan[3] == "interact":
+		_game.interact()
+	elif plan[3] == "use":
+		_game.use_held()
+
+
+func _press(name_: String) -> void:
+	match name_:
+		"menu":
+			if _game.debug.panel.visible:
+				_game.debug.toggle()
+			elif _game.settings.is_open():
+				_game.settings.close()
+			else:
+				_release_all()
+				_game.settings.open()
+			_game._menu_sound()
+		"bag":
+			_release_all()
+			_hud.toggle_bag()
+			_game._menu_sound()
+		"make":
+			_release_all()
+			_hud.toggle_crafting()
+			_game._menu_sound()
+		"close":
+			_hud.close_menus()
+			_game._menu_sound()
+		"turn":
+			_game.builder.turn()
+		"throw":
+			_game._throw_spear()
+		"pack":
+			_game._pack_up()
+
+
+## True when the finger is on a panel or the hotbar, which look after themselves.
+func _on_panel(at: Vector2) -> bool:
+	for panel: Control in [_game.settings.panel, _game.debug.panel, _hud._bag, _hud._craft, _hud._cook]:
+		if panel.visible and panel.get_global_rect().has_point(at):
+			return true
+	return false
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			_touch_down(event.index, event.position)
+		else:
+			_touch_up(event.index)
+	elif event is InputEventScreenDrag:
+		_touch_move(event.index, event.position)
+
+
+func _touch_down(finger: int, at: Vector2) -> void:
+	if _game.dead or _on_panel(at):
+		return
+	var all := buttons()
+	for name_: String in all:
+		if at.distance_to(all[name_]["at"]) <= all[name_]["r"] * 1.1:
+			if name_ == "action":
+				_action_finger = finger
+				Input.action_press("interact")  # holding keeps gathering
+				_do_action()
+			else:
+				_press(name_)
+			return
+	if _game.settings.is_open() or _game.debug.panel.visible or _hud.menu_open():
+		return
+	for i in Inventory.HOTBAR:
+		if _hud._slots[i].get_global_rect().has_point(at):
+			# The first finger clicks the slot by itself; a second finger needs help.
+			if finger != 0:
+				_hud.select(i)
+			return
+	var s := _size()
+	if at.x < s.x * 0.45 and at.y > s.y * 0.25:
+		if _stick_finger < 0:
+			_stick_finger = finger
+			_stick_from = at
+			_stick_at = at
+	elif at.x >= s.x * 0.45:
+		_looking[finger] = at
+
+
+func _touch_move(finger: int, at: Vector2) -> void:
+	if finger == _stick_finger:
+		_stick_at = at
+		_steer()
+	elif _looking.has(finger):
+		var before: Vector2 = _looking[finger]
+		_looking[finger] = at
+		if _looking.size() == 1:
+			_game.look((at - before) * _game.settings.look_speed)
+		elif _looking.size() == 2:
+			for other: int in _looking:
+				if other != finger:
+					var was := before.distance_to(_looking[other])
+					var now := at.distance_to(_looking[other])
+					if now > 20.0 and was > 20.0:
+						_game.zoom_by(was / now)
+
+
+func _touch_up(finger: int) -> void:
+	_looking.erase(finger)
+	if finger == _stick_finger:
+		_stick_finger = -1
+		_steer()
+	if finger == _action_finger:
+		_action_finger = -1
+		Input.action_release("interact")
+
+
+func _release_all() -> void:
+	_looking.clear()
+	_stick_finger = -1
+	_action_finger = -1
+	Input.action_release("interact")
+	_steer()
+
+
+## Turns the stick into the same walk and run controls the keyboard uses.
+func _steer() -> void:
+	var push := Vector2.ZERO if _stick_finger < 0 else (_stick_at - _stick_from) / STICK
+	var v := push.limit_length(1.0)
+	for pair: Array in [["move_left", -v.x], ["move_right", v.x], ["move_up", -v.y], ["move_down", v.y]]:
+		if pair[1] > 0.0:
+			Input.action_press(pair[0], pair[1])
+		else:
+			Input.action_release(pair[0])
+	if push.length() > RUN_PUSH:
+		Input.action_press("run")
+	else:
+		Input.action_release("run")
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and _game:
+		_release_all()
+
+
+func _process(delta: float) -> void:
+	if _game.dead and (_stick_finger >= 0 or _action_finger >= 0):
+		_release_all()
+	# Holding the big button keeps chopping and mining.
+	if _action_finger >= 0 and _game._busy <= 0.0 and _game._action == "harvest" and not _hud.menu_open():
+		var h := _game._target as Harvestable
+		if _game.held_item() == h.tool_needed():
+			_game.interact()
+	_canvas.queue_redraw()
+
+
+func _draw_controls() -> void:
+	if _game.dead:
+		return
+	var s := _size()
+	var font := _canvas.get_theme_default_font()
+	if not (_game.settings.is_open() or _game.debug.panel.visible or _hud.menu_open()):
+		var base := Vector2(210, s.y - 350) if _stick_finger < 0 else _stick_from
+		var knob := base if _stick_finger < 0 else base + (_stick_at - _stick_from).limit_length(STICK)
+		var running := _stick_finger >= 0 and _stick_at.distance_to(_stick_from) > STICK * RUN_PUSH
+		var fade := 0.4 if _stick_finger < 0 else 0.75
+		_canvas.draw_circle(base, STICK, Color(Look.INSET, fade * 0.7), true, -1.0, true)
+		_canvas.draw_circle(base, STICK, Color(Look.FRAME, fade), false, 6.0, true)
+		_canvas.draw_circle(knob, 44.0, Color(Look.GOLD if running else Look.CREAM, fade), true, -1.0, true)
+	var all := buttons()
+	for name_: String in all:
+		var b: Dictionary = all[name_]
+		var at: Vector2 = b["at"]
+		var r: float = b["r"]
+		var idle: bool = b["text"] == ""
+		var down := name_ == "action" and _action_finger >= 0
+		_canvas.draw_circle(at, r, Color(Look.MOSS if down else Look.PANEL, 0.35 if idle else 0.92), true, -1.0, true)
+		_canvas.draw_circle(at, r, Color(Look.FRAME, 0.45 if idle else 1.0), false, 6.0, true)
+		var icon: String = b["icon"]
+		if icon == "water":
+			_canvas.draw_circle(at + Vector2(0, -2), r * 0.24, Color(0.40, 0.75, 1.0), true, -1.0, true)
+			_canvas.draw_colored_polygon(PackedVector2Array([at + Vector2(-r * 0.22, -r * 0.1),
+					at + Vector2(0, -r * 0.55), at + Vector2(r * 0.22, -r * 0.1)]), Color(0.40, 0.75, 1.0))
+		elif icon != "":
+			Items.draw_icon(_canvas, icon, at - Vector2(0, r * 0.16), r * 0.85)
+		var size := 27 if r > 70.0 else 20
+		var y := r * 0.64 if icon != "" else size * 0.35
+		var pos := at + Vector2(-r, y)
+		_canvas.draw_string_outline(font, pos, b["text"], HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, size, 7, Look.INK)
+		_canvas.draw_string(font, pos, b["text"], HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, size, Look.CREAM)

@@ -2,6 +2,8 @@ extends Node3D
 ## Puts the forest together and runs interaction, crafting, cooking, health, hunger and the camera.
 
 const CAMERA_YAW := PI / 6.0
+const CAMERA_PITCH := 0.6889  # how steeply the camera looks down
+const CAMERA_DISTANCE := 22.02
 const PICK_RANGE := 1.8
 const FIRE_RANGE := 2.4
 const CAMP_SPAWN := Vector3(1.0, 0.2, 2.0)
@@ -28,10 +30,14 @@ var hunger := 100.0
 var thirst := 100.0
 var hud := Hud.new()
 var debug := DebugMenu.new()
+var settings := SettingsMenu.new()
 var sounds := Sounds.new()
 var _terrain := Terrain.new()
 var _camera := Camera3D.new()
 var _zoom := 1.0
+var _yaw := CAMERA_YAW  # turned by dragging on the iPad
+var _pitch := CAMERA_PITCH
+var touch: TouchControls
 var _target: Node3D  # the bush, pickup, tree or rock in reach
 var _action := ""  # "bush", "pickup", "harvest", "fire", "fish", "drink", "build", "hunt", "structure" or ""
 var _aim_override := Vector3.INF  # the automatic test points here instead of using the mouse
@@ -99,6 +105,13 @@ func _ready() -> void:
 	add_child(hud)
 	add_child(debug)
 	debug.setup(self, hud)
+	add_child(settings)
+	settings.setup(self, hud)
+	hud.menu_pressed.connect(_toggle_settings)
+	if TouchControls.on:
+		touch = TouchControls.new()
+		add_child(touch)
+		touch.setup(self, hud)
 	hud.craft_pressed.connect(craft)
 	hud.cook_pressed.connect(start_cooking)
 	hud.eat_pressed.connect(eat)
@@ -165,8 +178,25 @@ func _setup_sky_and_sun() -> void:
 	add_child(sun)
 
 
+func _camera_offset() -> Vector3:
+	return Vector3(0, sin(_pitch), cos(_pitch)).rotated(Vector3.UP, _yaw) * CAMERA_DISTANCE * _zoom
+
+
+## A finger dragging across the screen swings the camera around the camper.
+func look(drag: Vector2) -> void:
+	var before := _camera_offset()
+	_yaw = wrapf(_yaw - drag.x * 0.006, -PI, PI)
+	_pitch = clampf(_pitch + drag.y * 0.004, 0.45, 1.05)
+	_camera.position += _camera_offset() - before
+	player.camera_yaw = _yaw
+
+
+func zoom_by(factor: float) -> void:
+	_zoom = clampf(_zoom * factor, 0.55, 1.45)
+
+
 func _place_camera(weight: float) -> void:
-	var offset := Vector3(0, 14.0, 17.0).rotated(Vector3.UP, CAMERA_YAW) * _zoom
+	var offset := _camera_offset()
 	var target := player.position + Vector3(0, 0.6, 0)
 	_camera.position = _camera.position.lerp(target + offset, weight)
 	_camera.look_at(_camera.position - offset)
@@ -182,6 +212,10 @@ func _flat_distance(a: Vector3, b: Vector3) -> float:
 
 func _process(delta: float) -> void:
 	_place_camera(1.0 - exp(-8.0 * delta))
+	# Stand still while the menu is up, so pressing a new key doesn't walk off.
+	player.frozen = dead or settings.is_open()
+	if touch:
+		scenery.clear_view(player.position, _yaw)
 	_busy = maxf(_busy - delta, 0.0)
 	if dead:
 		return
@@ -200,7 +234,7 @@ func _process(delta: float) -> void:
 	builder.preview(held_item() if Items.is_structure(held_item()) and not hud.menu_open() else "", aim_point())
 	if held_item() == "spear" and _spear_hint:
 		_spear_hint = false
-		hud.message("Left click to stab, right click to throw.")
+		hud.message("Tap Stab up close, or Throw from further away." if touch else "Left click to stab, right click to throw.")
 
 	_update_cooking(delta)
 
@@ -236,6 +270,7 @@ func _update_health(delta: float) -> void:
 func _pass_out() -> void:
 	dead = true
 	player.frozen = true
+	settings.close()
 	player.running = false
 	hud.close_menus()
 	hud.show_help(false)
@@ -287,6 +322,8 @@ func _pass_out() -> void:
 func aim_point() -> Vector3:
 	if _aim_override != Vector3.INF:
 		return _aim_override
+	if touch:
+		return _touch_aim()
 	var mouse := get_viewport().get_mouse_position()
 	var from := _camera.project_ray_origin(mouse)
 	var dir := _camera.project_ray_normal(mouse)
@@ -298,6 +335,15 @@ func aim_point() -> Vector3:
 		spot = from + dir * ((spot.y - from.y) / dir.y)
 		spot.y = _terrain.height(spot.x, spot.z)
 	return spot
+
+
+## With no mouse, things go just ahead of the camper, and a throw picks out a nearby rabbit.
+func _touch_aim() -> Vector3:
+	var ahead := Vector3(sin(player.body.rotation.y), 0, cos(player.body.rotation.y))
+	if held_item() == "spear":
+		var bunny := hunting.nearest(player.position, 10.0)
+		return bunny.position if bunny else player.position + ahead * 8.0
+	return player.position + ahead * 3.0
 
 
 func _place_structure() -> void:
@@ -519,7 +565,7 @@ func _swing_at(h: Harvestable) -> void:
 	if held_item() != h.tool_needed():
 		var need := Items.title(h.tool_needed()).to_lower()
 		if inventory.count(h.tool_needed()) == 0:
-			hud.message("You need %s. Press C to make one." % Items.a_title(h.tool_needed()))
+			hud.message("You need %s. %s to make one." % [Items.a_title(h.tool_needed()), "Tap Make" if touch else "Press " + SettingsMenu.key_name("craft")])
 		else:
 			hud.message("Hold your %s first (number keys)." % need)
 		return
@@ -716,12 +762,24 @@ func _toggle_help() -> void:
 	sounds.play("open" if hud.help_open() else "close", Vector3.INF, -10.0)
 
 
+func _toggle_settings() -> void:
+	if settings.is_open():
+		settings.close()
+	else:
+		settings.open()
+	sounds.play("open" if settings.is_open() else "close", Vector3.INF, -10.0)
+
+
 func _menu_sound() -> void:
 	sounds.play("open" if hud.menu_open() else "close", Vector3.INF, -10.0)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if dead:
+		return
+	if settings.is_open():
+		if event.is_action_pressed("close"):
+			_toggle_settings()
 		return
 	if event.is_action_pressed("interact"):
 		interact()
@@ -738,14 +796,21 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("pack"):
 		if not hud.menu_open():
 			_pack_up()
-	elif event.is_action_pressed("debug"):
+	elif event.is_action_pressed("debug") and not touch:
 		debug.toggle()
 	elif event.is_action_pressed("close"):
 		if hud.menu_open() or hud.help_open():
 			hud.close_menus()
 			hud.show_help(false)
 			_menu_sound()
+		elif debug.panel.visible:
+			debug.toggle()
+		else:
+			_toggle_settings()
 	elif event is InputEventMouseButton and event.pressed:
+		# On the iPad a tap on the world does nothing; the buttons do the work.
+		if touch and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+			return
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_zoom = maxf(_zoom - 0.08, 0.55)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:

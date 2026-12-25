@@ -1,0 +1,283 @@
+class_name SettingsMenu
+extends Node
+## The game menu: sound volumes, key controls and the debug sliders. On the iPad, the parts that
+## change how the game plays open only after a long press, so little fingers stay out.
+## Volumes, keys and look speed are remembered between games.
+
+const HOLD := 1.5
+const VOLUMES := ["nature_volume", "effects_volume", "cricket_volume"]
+## action -> what the player calls it
+const KEYS := {"move_up": "Walk up", "move_down": "Walk down", "move_left": "Walk left", "move_right": "Walk right",
+		"run": "Run", "interact": "Interact", "bag": "Backpack", "craft": "Crafting",
+		"turn": "Turn placing", "pack": "Pack up", "help": "Controls list"}
+
+static var path := "user://settings.cfg"  # the automatic test points this somewhere else
+
+var panel: PanelContainer
+var look_speed := 1.0
+var _game: Node3D
+var _hud: Hud
+var _pages := {}  # "main", "sound", "keys" -> its column
+var _locked: Array[Control] = []  # hidden until a grown-up holds the button
+var _grown: Button
+var _holding := -1.0
+var _volume_sliders := {}
+var _key_buttons := {}  # action -> Button
+var _waiting := ""  # the action waiting for a new key
+var _defaults := {}  # action -> its original key events
+var _saved := ConfigFile.new()
+
+
+static func key_name(action: String) -> String:
+	for e in InputMap.action_get_events(action):
+		if e is InputEventKey:
+			return OS.get_keycode_string(e.physical_keycode)
+	return "?"
+
+
+func setup(game: Node3D, hud: Hud) -> void:
+	_game = game
+	_hud = hud
+	for action: String in KEYS:
+		_defaults[action] = InputMap.action_get_events(action)
+	panel = hud._bubble(Control.PRESET_CENTER, Vector2.ZERO)
+	var holder := hud._column(panel, 0)
+	_build_main(holder)
+	_build_sound(holder)
+	_build_keys(holder)
+	panel.visible = false
+	_load()
+
+
+func _page(parent: Node, name_: String, title: String) -> VBoxContainer:
+	var column := _hud._column(parent, 12)
+	_hud._label(column, title, 32)
+	_pages[name_] = column
+	return column
+
+
+func _build_main(parent: Node) -> void:
+	var column := _page(parent, "main", "Menu")
+	if TouchControls.on:
+		for line: String in ["Left thumb: walk. Push far to run.", "Right side: drag to look, pinch to zoom.",
+				"Big button: do it!"]:
+			_hud._label(column, line, 24)
+	_button(column, "Keep playing", close, Look.MOSS, Look.MOSS_HOVER)
+	_button(column, "Sound", show_page.bind("sound"))
+	_locked = [_button(column, "Controls", show_page.bind("keys")),
+			_button(column, "Debug sliders", open_debug)]
+	if not TouchControls.on:
+		return
+	_grown = _button(column, "Grown-ups: hold for settings", Callable())
+	_grown.button_down.connect(func() -> void: _holding = 0.0)
+	_grown.button_up.connect(_stop_holding)
+
+
+func _build_sound(parent: Node) -> void:
+	var column := _page(parent, "sound", "Sound")
+	for s in Tuning.SLIDERS:
+		var key: String = s[0]
+		if key not in VOLUMES:
+			continue
+		var slider := _slider(column, s[1], s[2], s[3], s[4])
+		slider.value = Tuning.num(key)
+		slider.value_changed.connect(func(v: float) -> void:
+			_game.debug.sliders[key].value = v  # the same setting as in the debug sliders
+			_save("sound", key, v))
+		_volume_sliders[key] = slider
+	_button(column, "Back", show_page.bind("main"))
+
+
+func _build_keys(parent: Node) -> void:
+	var column := _page(parent, "keys", "Controls")
+	if TouchControls.on:
+		var slider := _slider(column, "Look speed", 0.4, 2.5, 0.1)
+		slider.value = look_speed
+		slider.value_changed.connect(func(v: float) -> void:
+			look_speed = v
+			_save("touch", "look_speed", v))
+		slider.set_meta("look", true)
+		_volume_sliders["look_speed"] = slider
+		_hud._label(column, "Keys, for a keyboard plugged into the iPad:", 20)
+	else:
+		_hud._label(column, "Click a key, then press the new one.", 20)
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 8)
+	column.add_child(grid)
+	for action: String in KEYS:
+		_hud._label(grid, KEYS[action], 20)
+		var b := _button(grid, "", func() -> void:
+			_waiting = action
+			_show_keys())
+		b.custom_minimum_size = Vector2(150, 46)
+		b.add_theme_font_size_override("font_size", 20)
+		_key_buttons[action] = b
+	_button(column, "Reset keys", reset_keys)
+	_button(column, "Back", show_page.bind("main"))
+
+
+func _button(parent: Node, text: String, action: Callable, normal := Look.INSET, hover := Look.INSET_HOVER) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(360, 56 if TouchControls.on else 44)
+	b.add_theme_font_size_override("font_size", 21)
+	Look.button(b, normal, hover)
+	if action.is_valid():
+		b.pressed.connect(action)
+	parent.add_child(b)
+	return b
+
+
+func _slider(parent: Node, text: String, low: float, high: float, step: float) -> HSlider:
+	var row := _hud._row(parent, 14)
+	_hud._label(row, text, 22).custom_minimum_size.x = 200
+	var slider := HSlider.new()
+	slider.min_value = low
+	slider.max_value = high
+	slider.step = step
+	slider.focus_mode = Control.FOCUS_NONE
+	slider.custom_minimum_size = Vector2(300, 44)
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(slider)
+	return slider
+
+
+func is_open() -> bool:
+	return panel.visible
+
+
+func open() -> void:
+	_hud.close_menus()
+	_hud.show_help(false)
+	_game.debug.panel.visible = false
+	for c in _locked:
+		c.visible = not TouchControls.on
+	if _grown:
+		_grown.visible = true
+	show_page("main")
+	panel.visible = true
+
+
+func close() -> void:
+	panel.visible = false
+	_waiting = ""
+	_stop_holding()
+
+
+func show_page(name_: String) -> void:
+	_waiting = ""
+	for key: String in _pages:
+		_pages[key].visible = key == name_
+	# Match anything changed in the debug sliders meanwhile.
+	for key: String in _volume_sliders:
+		_volume_sliders[key].set_value_no_signal(look_speed if key == "look_speed" else Tuning.num(key))
+	_show_keys()
+	# Shrink to the page and stay centred.
+	panel.offset_left = 0
+	panel.offset_right = 0
+	panel.offset_top = 0
+	panel.offset_bottom = 0
+
+
+func open_debug() -> void:
+	close()
+	_game.debug.toggle()
+
+
+func _show_keys() -> void:
+	for action: String in _key_buttons:
+		_key_buttons[action].text = "Press a key..." if action == _waiting else key_name(action)
+
+
+func _key(code: Key) -> InputEventKey:
+	var e := InputEventKey.new()
+	e.physical_keycode = code
+	return e
+
+
+## Gives `action` a new key. Whoever had that key gets the old one, so nothing is left without.
+func bind(action: String, code: Key) -> void:
+	var old := InputMap.action_get_events(action)
+	for other: String in KEYS:
+		if other != action and InputMap.action_has_event(other, _key(code)):
+			InputMap.action_erase_event(other, _key(code))
+			if InputMap.action_get_events(other).is_empty() and not old.is_empty():
+				InputMap.action_add_event(other, old[0])
+			_save("keys", other, _codes(other))
+	InputMap.action_erase_events(action)
+	InputMap.action_add_event(action, _key(code))
+	_save("keys", action, _codes(action))
+	_hud.refresh_keys()
+
+
+func _codes(action: String) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for e in InputMap.action_get_events(action):
+		out.append(e.physical_keycode)
+	return out
+
+
+func reset_keys() -> void:
+	_waiting = ""
+	for action: String in KEYS:
+		InputMap.action_erase_events(action)
+		for e: InputEvent in _defaults[action]:
+			InputMap.action_add_event(action, e)
+		if _saved.has_section_key("keys", action):
+			_saved.erase_section_key("keys", action)
+	_saved.save(path)
+	_show_keys()
+	_hud.refresh_keys()
+
+
+func _input(event: InputEvent) -> void:
+	if _waiting == "" or not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	get_viewport().set_input_as_handled()
+	var code: Key = event.physical_keycode
+	# Esc cancels; the number keys and F1 keep their jobs.
+	if code != KEY_ESCAPE and code != KEY_F1 and not (code >= KEY_1 and code <= KEY_8):
+		bind(_waiting, code)
+	_waiting = ""
+	_show_keys()
+
+
+func _stop_holding() -> void:
+	_holding = -1.0
+	if _grown:
+		_grown.text = "Grown-ups: hold for settings"
+
+
+func _process(delta: float) -> void:
+	if _holding < 0.0:
+		return
+	_holding += delta / maxf(Engine.time_scale, 0.01)
+	_grown.text = "Keep holding..."
+	if _holding >= HOLD:
+		_stop_holding()
+		_grown.visible = false
+		for c in _locked:
+			c.visible = true
+
+
+func _save(section: String, key: String, value: Variant) -> void:
+	_saved.set_value(section, key, value)
+	_saved.save(path)
+
+
+func _load() -> void:
+	if _saved.load(path) != OK:
+		return
+	for key: String in VOLUMES:
+		if _saved.has_section_key("sound", key):
+			_game.debug.sliders[key].value = _saved.get_value("sound", key)
+	look_speed = _saved.get_value("touch", "look_speed", 1.0)
+	for action: String in KEYS:
+		if _saved.has_section_key("keys", action):
+			InputMap.action_erase_events(action)
+			for code: int in _saved.get_value("keys", action):
+				InputMap.action_add_event(action, _key(code))
+	_hud.refresh_keys()

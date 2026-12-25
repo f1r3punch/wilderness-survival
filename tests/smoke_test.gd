@@ -84,6 +84,159 @@ func _drag(a: Control, b: Control) -> void:
 	await _wait(0.15)
 
 
+func _finger(index: int, at: Vector2, down: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.index = index
+	e.position = at
+	e.pressed = down
+	root.push_input(e, true)
+	await _wait(0.12)
+
+
+func _slide(index: int, from: Vector2, to: Vector2) -> void:
+	for i in range(1, 9):
+		var e := InputEventScreenDrag.new()
+		e.index = index
+		e.position = from.lerp(to, i / 8.0)
+		e.relative = (to - from) / 8.0
+		root.push_input(e, true)
+		await _wait(0.03)
+
+
+func _tap(name_: String, finger := 0) -> void:
+	var all: Dictionary = _game.touch.buttons()
+	if not all.has(name_):
+		_check(false, name_ + " button is on screen")
+		return
+	await _finger(finger, all[name_]["at"], true)
+	await _finger(finger, all[name_]["at"], false)
+
+
+## The iPad controls. Run with --touch after the part name.
+func _touching(inv) -> void:
+	var touch = _game.touch
+	_check(touch != null, "touch controls are on")
+	if touch == null:
+		return
+	var size: Vector2 = root.get_visible_rect().size
+	var player: CharacterBody3D = _game.player
+	await _go(Vector3(1.0, 0.2, 3.0))
+	await _shot("t1_start.png")
+
+	var from := Vector2(220, size.y - 320)
+	var start := player.position
+	await _finger(0, from, true)
+	await _slide(0, from, from + Vector2(100, 0))
+	await _wait(0.6)
+	_check(player.position.distance_to(start) > 1.0 and not player.running, "thumb stick walks")
+	await _slide(0, from + Vector2(100, 0), from + Vector2(200, 0))
+	await _wait(0.3)
+	_check(player.running, "pushing far runs")
+	await _shot("t2_running.png")
+
+	var right := Vector2(size.x * 0.65, size.y * 0.4)
+	var yaw: float = _game._yaw
+	await _finger(1, right, true)
+	await _slide(1, right, right + Vector2(-260, 0))
+	_check(absf(_game._yaw - yaw) > 1.0, "a second finger looks around while walking")
+	await _finger(1, right, false)
+	await _finger(0, from, false)
+	await _wait(0.6)
+	start = player.position
+	await _wait(0.4)
+	_check(player.position.distance_to(start) < 0.05, "lifting the thumb stops")
+	await _shot("t3_turned.png")
+
+	var zoom: float = _game._zoom
+	await _finger(0, right, true)
+	await _finger(1, right + Vector2(100, 0), true)
+	await _slide(1, right + Vector2(100, 0), right + Vector2(260, 0))
+	_check(_game._zoom < zoom, "spreading two fingers zooms in")
+	await _finger(0, right, false)
+	await _finger(1, right, false)
+
+	var bush = _game.bushes[0]
+	await _go(bush.position + Vector3(0, 0.2, 1.0))
+	var had: int = inv.count("berries")
+	await _shot("t4_bush.png")
+	await _tap("action")
+	await _wait(0.5)
+	_check(inv.count("berries") == had + 3, "big button picks berries")
+
+	inv.add("axe", 1)
+	var tree
+	for h in _game.scenery.harvestables:
+		if h.kind == "tree" and h.alive and Vector2(h.position.x, h.position.z).length() < 22.0:
+			tree = h
+			break
+	await _go(tree.position + Vector3(1.2, 0.3, 0.0))
+	_game.hud.select(5)
+	await _wait(0.2)
+	await _shot("t5_tree.png")
+	_check(touch.buttons()["action"]["text"] == "Chop", "button says Chop by a tree")
+	await _finger(0, touch.buttons()["action"]["at"], true)
+	await _wait(4.0)
+	await _finger(0, touch.buttons()["action"]["at"], false)
+	_check(_game.held_item() == "axe", "axe comes out by itself")
+	_check(not tree.alive, "holding the button fells the tree")
+
+	await _tap("bag")
+	_check(_game.hud.bag_open(), "Bag button opens the backpack")
+	await _shot("t6_bag.png")
+	await _tap("close")
+	_check(not _game.hud.menu_open(), "Close button shuts it")
+	await _tap("make")
+	_check(_game.hud.craft_open(), "Make button opens crafting")
+	await _tap("close")
+
+	await _tap("menu")
+	await _shot("t7_menu.png")
+	var menu = _game.settings
+	menu._grown.button_down.emit()
+	await _wait(0.5)
+	menu._grown.button_up.emit()
+	_check(not menu._locked[1].visible, "a quick tap does not open settings")
+	menu._grown.button_down.emit()
+	await _wait(2.0)
+	_check(menu._locked[0].visible and menu._locked[1].visible, "holding shows Controls and Debug sliders")
+	menu.show_page("sound")
+	await _wait(0.3)
+	await _shot("t8_sound.png")
+	menu._volume_sliders["effects_volume"].value = 60.0
+	_check(Tuning.num("effects_volume") == 60.0 and FileAccess.file_exists(SettingsMenu.path), "volume changes and is saved")
+	menu.show_page("keys")
+	await _wait(0.3)
+	await _shot("t8_keys.png")
+	menu.bind("interact", KEY_E)
+	_check(SettingsMenu.key_name("interact") == "E", "a key can be changed")
+	menu.bind("run", KEY_E)
+	_check(SettingsMenu.key_name("run") == "E" and SettingsMenu.key_name("interact") == "Shift", "taking a used key swaps them")
+	menu.reset_keys()
+	_check(SettingsMenu.key_name("interact") == "F" and SettingsMenu.key_name("run") == "Shift", "keys reset")
+	menu.open_debug()
+	await _wait(0.3)
+	_check(_game.debug.panel.visible, "Debug sliders open from the menu")
+	await _shot("t8_settings.png")
+	await _tap("menu")
+	_check(not _game.debug.panel.visible, "Menu closes them")
+
+	inv.add("spear", 1)
+	inv.add("tent", 1)
+	await _go(Vector3(3.0, 0.2, 7.0))
+	touch._take_out("spear")
+	await _wait(0.3)
+	await _tap("throw")
+	await _wait(1.5)
+	_check(inv.count("spear") == 0, "Throw button throws the spear")
+	touch._take_out("tent")
+	await _wait(0.5)
+	await _shot("t9_tent.png")
+	await _tap("turn")
+	await _tap("action")
+	await _wait(0.8)
+	_check(_game.builder.structures.size() == 1, "big button places the tent")
+
+
 ## Clicks the button for a recipe in whichever menu is open.
 func _click_recipe(makes: String) -> void:
 	for entry in _game.hud._recipe_buttons:
@@ -105,6 +258,9 @@ func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() > 0:
 		_folder = args[0]
+	# Never read or overwrite the player's own saved settings.
+	SettingsMenu.path = _folder.path_join("test_settings.cfg")
+	DirAccess.remove_absolute(SettingsMenu.path)
 	_game = load("res://main.tscn").instantiate()
 	root.add_child(_game)
 	await _wait(3.0)
@@ -138,6 +294,8 @@ func _run() -> void:
 		await _survive(inv)
 	if part in ["all", "discard"]:
 		await _discarding(inv)
+	if part == "touch":
+		await _touching(inv)
 	print("FPS ", Engine.get_frames_per_second())
 	print("RESULT: ", "OK" if _failures == 0 else "%d failures" % _failures)
 	quit(_failures)
