@@ -2,6 +2,8 @@ class_name Fishing
 extends Node3D
 ## Cast, wait for a bite, then reel in. Also the fish shadows swimming in the pond.
 
+signal bite
+
 enum State { IDLE, WAITING, BITE }
 
 var state := State.IDLE
@@ -68,6 +70,10 @@ func _stop() -> void:
 	_line.visible = false
 
 
+func bobber_position() -> Vector3:
+	return _bobber.position
+
+
 func force_bite() -> void:
 	if state == State.WAITING:
 		_timer = 0.0
@@ -101,6 +107,7 @@ func _process(delta: float) -> void:
 			state = State.BITE
 			_timer = 1.6
 			_bang.visible = true
+			bite.emit()
 	else:
 		_bobber.position.y = Terrain.WATER_LEVEL - 0.03 + sin(_time * 22.0) * 0.06
 		if _timer <= 0.0:

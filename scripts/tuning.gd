@@ -17,6 +17,9 @@ const SLIDERS: Array[Array] = [
 	["berry_regrow", "Berries return", 5.0, 900.0, 5.0, "s", 30.0],
 	["cook_time", "Cooking time", 0.5, 20.0, 0.5, "s", 2.0],
 	["bite_time", "Longest wait for a fish", 0.5, 30.0, 0.5, "s", 5.0],
+	["nature_volume", "Nature volume", 0.0, 200.0, 5.0, "%", 100.0],
+	["cricket_volume", "Crickets volume", 0.0, 200.0, 5.0, "%", 25.0],
+	["effects_volume", "Action volume", 0.0, 200.0, 5.0, "%", 100.0],
 	["game_speed", "Whole game speed", 0.2, 5.0, 0.1, "x", 1.0],
 ]
 

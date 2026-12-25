@@ -1,0 +1,22 @@
+# Sound credits
+
+All recordings come from https://opengameart.org and were trimmed, layered and looped for this game.
+
+## Credit required (Creative Commons Attribution 3.0, https://creativecommons.org/licenses/by/3.0/)
+
+- "Stream Sounds" by kurt: waterfall and lapping water. https://opengameart.org/content/stream-sounds (changed: cut, filtered, looped)
+
+If the game is ever shared, this credit has to go with it.
+
+## Free with no credit needed (CC0), thanks to
+
+- Birds and wind: Spring Spring. https://opengameart.org/content/birds-and-wind-ambient-birds-wind-and-synth
+- Bird calls: isaiah658, https://opengameart.org/content/ambient-bird-sounds and syncopika, https://opengameart.org/content/bird-chirping-sounds
+- River and distant birds: Thimras. https://opengameart.org/content/park-ambiences
+- Campfire: PagDev. https://opengameart.org/content/fireplace-sound-loop
+- Crickets: Wolfgang_. https://opengameart.org/content/crickets-ambient-noise-loopable
+- Footsteps: Fantozzi, https://opengameart.org/content/fantozzis-footsteps-grasssand-stone and Kenney, https://opengameart.org/content/50-rpg-sound-effects
+- Chopping, mining, breaking, crafting: rubberduck, https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx and https://opengameart.org/content/100-cc0-metal-and-wood-sfx
+- Falling tree: Independent.nu. https://opengameart.org/content/35-wooden-crackshitsdestructions
+- Splashes and sizzling: rubberduck. https://opengameart.org/content/40-cc0-water-splash-slime-sfx
+- Eating: StarNinjas. https://opengameart.org/content/7-eating-crunches

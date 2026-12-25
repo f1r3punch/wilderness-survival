@@ -37,14 +37,18 @@ Core mechanics first, polish later.
 
 Look to aim for: the "Split-Level Lives" concept set, https://opengame.io/gui?set=split-level-lives
 
-## Agreed next
+## Sound
 
-1. Sound: birds, wind, waterfall, river, campfire, crickets, then footsteps and tool sounds. No music for now. Free recordings, each approved by the user before downloading.
+Birds, wind, waterfall, river, pond, campfire, faint crickets, footsteps for each kind of ground, and every action. No music for now. Volumes are in the F1 menu. The recordings are free ones from OpenGameArt; `sounds/CREDITS.md` lists them. The waterfall one legally needs its credit if the game is ever shared.
+
+## Next
+
+Nothing agreed yet. Ask the user how the sound volumes feel, then pick from the ideas below.
 
 ## Other ideas (not built yet)
 
 - Using wood to keep the campfire burning
-- Day and night (the user has put this on hold for later)
+- Day and night (the user has put this on hold for later; crickets should get louder at night)
 - Animals to hunt or avoid (gives the spear a purpose)
 - Building a shelter
 - Saving your game (nothing is saved yet)
@@ -56,10 +60,11 @@ Carved wood and cream, set in `scripts/look.gd`. Food and water sit bottom left 
 
 ## For Claude
 
-- `scripts/camper.gd` is the character: body, walking, running, idling and every action, as poses with timings. `player.gd` moves it and sends a `stepped` signal with the ground type (grass, dirt, stone, water), ready for footstep sounds.
+- `scripts/camper.gd` is the character: body, walking, running, idling and every action, as poses with timings. `player.gd` moves it and sends a `stepped` signal with the ground type (grass, dirt, stone, water) for footstep sounds.
+- `scripts/sounds.gd` plays everything. Files named `chop_1`, `chop_2` and so on in `sounds/` are picked at random by `play("chop")`.
 
 - The debug menu's defaults in `scripts/tuning.gd` are the real game balance. Debug changes are not saved, so ask the user for numbers they like and put them there.
 - `terrain.gd` decides where the river runs; `river.gd` draws it.
-- All shapes and icons are built by the scripts in `scripts/`; there are no imported art files.
+- All shapes and icons are built by the scripts in `scripts/`; there are no imported art files (only sounds).
 - Automatic play test (saves screenshots):
-  `godot --path . -s res://tests/smoke_test.gd -- <screenshot folder> [gather|camp|world|moves]`  (run the four parts side by side to save time)
+  `godot --path . -s res://tests/smoke_test.gd -- <screenshot folder> [gather|camp|world|moves|sound]`  (add `--audio-driver Dummy` so tests stay silent; run the five parts side by side to save time)

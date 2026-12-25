@@ -1,7 +1,7 @@
 extends SceneTree
 ## Automatic check: plays through gathering, crafting, chopping, mining, fishing,
 ## cooking and eating, saving screenshots along the way.
-## Run with:  godot --path . -s res://tests/smoke_test.gd -- <folder for screenshots> [gather|camp|world|moves]
+## Run with:  godot --path . -s res://tests/smoke_test.gd -- <folder for screenshots> [gather|camp|world|moves|sound]
 ## Leave the last word off to run everything, or run the parts side by side to save time.
 
 var _failures := 0
@@ -132,9 +132,85 @@ func _run() -> void:
 		await _world()
 	if part in ["all", "moves"]:
 		await _moves(inv)
+	if part in ["all", "sound"]:
+		await _sound()
 	print("FPS ", Engine.get_frames_per_second())
 	print("RESULT: ", "OK" if _failures == 0 else "%d failures" % _failures)
 	quit(_failures)
+
+
+## Loudness on a bus over a moment, in decibels.
+func _loudness(bus: String) -> float:
+	var i := AudioServer.get_bus_index(bus)
+	var total := 0.0
+	for n in 40:
+		await _wait(0.025)
+		total += db_to_linear(maxf(AudioServer.get_bus_peak_volume_left_db(i, 0), AudioServer.get_bus_peak_volume_right_db(i, 0)))
+	return linear_to_db(maxf(total / 40.0, 0.00001))
+
+
+func _heard(what: String) -> int:
+	return _game.sounds.played.get(what, 0)
+
+
+## Is everything audible, does water get louder up close, and do actions make their sounds?
+func _sound() -> void:
+	var s = _game.sounds
+	var inv = _game.inventory
+	var spots := {"waterfall": Vector3(-10.4, 0.3, -6.4), "campfire": Vector3(1.4, 0.2, 1.2),
+			"river": Vector3(-9.2, 0.3, 8.0), "deep forest": Vector3(15.0, 1.0, 12.0)}
+	var level := {}
+	for spot: String in spots:
+		await _go(spots[spot])
+		level[spot] = await _loudness("Nature")
+		print("LEVEL %s %.1f dB" % [spot, level[spot]])
+	_check(level["deep forest"] > -50.0, "the forest is never silent")
+	_check(level["waterfall"] > level["deep forest"] + 5.0, "the waterfall is much louder up close")
+	_check(level["river"] > level["deep forest"], "the river can be heard beside it")
+	_check(level["campfire"] < -3.0 and level["waterfall"] < -3.0, "nothing is loud enough to distort")
+
+	Tuning.values["nature_volume"] = 0.0
+	await _wait(0.3)
+	_check(await _loudness("Nature") < -60.0, "the nature slider can silence it")
+	Tuning.values["nature_volume"] = 100.0
+
+	s._sing()
+	_check(_heard("bird") > 0, "birds call from the trees")
+	await _go(Vector3(3.0, 0.2, 6.0))
+	Input.action_press("move_right")
+	await _wait(1.0)
+	Input.action_release("move_right")
+	_check(_heard("step_grass") + _heard("step_dirt") >= 2, "footsteps are heard")
+
+	for id in ["axe", "pickaxe"]:
+		inv.add(id, 1)
+		await _hold(id)
+		var kind := "tree" if id == "axe" else "rock"
+		var target = _game.scenery.harvestables.filter(func(h): return h.kind == kind and h.alive and h.position.length() < 18.0)[0]
+		await _go(target.position + Vector3(0, 0.3, target.reach - 0.25))
+		for i in 3:
+			_game._swing_at(target)
+			await _wait(0.6)
+		await _wait(0.8)
+	_check(_heard("chop") == 3 and _heard("tree_fall") == 1 and _heard("logs_drop") == 1, "chopping, a falling tree and its logs")
+	_check(_heard("mine") == 3 and _heard("rock_break") == 1 and _heard("stones_drop") == 1, "mining and a breaking boulder")
+	inv.add("berries", 6)
+	_game.hunger = 40.0
+	_game.thirst = 40.0
+	_game.eat("berries")
+	await _wait(1.0)
+	_check(_heard("eat") == 3, "eating crunches")
+	await _go(Vector3(-3.4, 0.2, 1.0))
+	_game._drink()
+	_check(_heard("drink") == 1, "drinking")
+	await _go(Vector3(1.6, 0.2, 1.2))
+	_game.hud.set_cooking(true)
+	_game.start_cooking(Items.COOK.filter(func(r): return r["needs"].has("berries"))[0])
+	await _wait(0.5)
+	_check(not s.loops["sizzle"].stream_paused, "food sizzles while cooking")
+	await _wait(2.0)
+	_check(s.loops["sizzle"].stream_paused, "the sizzle stops when it's done")
+	_game.hud.close_menus()
 
 
 ## Running and every action's animation. Saves a strip of poses to look over.

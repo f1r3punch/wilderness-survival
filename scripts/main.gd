@@ -19,6 +19,7 @@ var hunger := 100.0
 var thirst := 100.0
 var hud := Hud.new()
 var debug := DebugMenu.new()
+var sounds := Sounds.new()
 var _terrain := Terrain.new()
 var _camera := Camera3D.new()
 var _zoom := 1.0
@@ -54,6 +55,13 @@ func _ready() -> void:
 	player.camera_yaw = CAMERA_YAW
 	player.terrain = _terrain
 	add_child(player)
+
+	sounds.terrain = _terrain
+	sounds.player = player
+	sounds.scenery = scenery
+	add_child(sounds)
+	player.stepped.connect(sounds.footstep)
+	fishing.bite.connect(func() -> void: sounds.play("bite", fishing.bobber_position(), -4.0))
 
 	_camera.fov = 36.0
 	add_child(_camera)
@@ -260,6 +268,7 @@ func interact() -> void:
 			if _gain({p.item: p.amount}, p.position):
 				player.face(p.position)
 				player.play("pickup")
+				sounds.play_later(0.12, "pick_stone" if p.item == "stone" else "pick_wood", p.position, -9.0)
 				if p.once:
 					scenery.pickups.erase(p)
 				p.take()
@@ -268,9 +277,11 @@ func interact() -> void:
 			if _gain({"berries": BerryBush.BERRIES_PER_PICK}, bush.position):
 				player.face(bush.position)
 				player.play("gather")
+				sounds.play_later(0.12, "pick_berries", bush.position, -7.0)
 				bush.harvest()
 		"fire":
 			hud.set_cooking(true)
+			sounds.play("open", Vector3.INF, -10.0)
 		"harvest":
 			_swing_at(_target as Harvestable)
 		"fish":
@@ -292,20 +303,26 @@ func _swing_at(h: Harvestable) -> void:
 	_busy = 0.5
 	player.face(h.position)
 	player.swing()
+	sounds.play_later(0.1, "whoosh", Vector3.INF, -14.0)
 	# The blow lands part-way through the swing.
 	await get_tree().create_timer(0.25).timeout
 	if not h.alive:
 		return
+	sounds.play("chop" if h.kind == "tree" else "mine", h.position, -5.0)
 	var loot := h.hit()
 	if loot.is_empty():
 		return
 	if h.kind == "tree":
+		sounds.play("tree_fall", h.position, -1.0)
 		# Wait for the tree to hit the ground, then leave its logs there.
 		await get_tree().create_timer(0.7).timeout
 		scenery.drop_from_tree(loot, h.position)
+		sounds.play("logs_drop", h.position, -7.0)
 	else:
+		sounds.play("rock_break", h.position, -2.0)
 		await get_tree().create_timer(0.25).timeout
 		scenery.drop_from_boulder(loot, h.position)
+		sounds.play("stones_drop", h.position, -7.0)
 
 
 func _drink() -> void:
@@ -318,6 +335,7 @@ func _drink() -> void:
 		player.face(Vector3(Terrain.POND.x, 0, Terrain.POND.y))
 	_busy = 0.8
 	player.play("drink")
+	sounds.play("drink", Vector3.INF, -6.0)
 	thirst = minf(thirst + Tuning.num("water_gain"), 100.0)
 	hud.message("Refreshing!")
 
@@ -329,11 +347,14 @@ func _fish() -> void:
 		_busy = 0.7
 		player.face(Vector3(Terrain.POND.x, 0, Terrain.POND.y))
 		player.swing()
+		sounds.play_later(0.2, "whoosh", Vector3.INF, -10.0)
 		await get_tree().create_timer(0.4).timeout
 		if held_item() == "rod":
 			fishing.cast(player.position)
+			sounds.play("plop", fishing.bobber_position(), -6.0)
 	elif fishing.reel():
 		player.play("reel")
+		sounds.play("catch", Vector3.INF, -5.0)
 		_gain({"fish": 1}, player.position)
 	else:
 		player.play("reel")
@@ -370,6 +391,7 @@ func craft(recipe: Dictionary) -> void:
 		return
 	var id: String = recipe["makes"]
 	hud.message("You made %s!" % Items.a_title(id))
+	sounds.play("craft", Vector3.INF, -7.0, 0.03)
 	# Put a new tool straight into the hotbar if it landed in the backpack.
 	for i in range(Inventory.HOTBAR, Inventory.SIZE):
 		if inventory.id_at(i) == id:
@@ -383,6 +405,7 @@ func start_cooking(recipe: Dictionary) -> void:
 	if _cooking.is_empty() and inventory.can_make(recipe):
 		_cooking = recipe
 		_cook_time = 0.0
+		sounds.cooking(true)
 
 
 func _update_cooking(delta: float) -> void:
@@ -390,6 +413,7 @@ func _update_cooking(delta: float) -> void:
 		hud.set_cooking(false)
 	if not hud.cooking_open():
 		# Walking away cancels; nothing has been used up yet.
+		sounds.cooking(false)
 		_cooking = {}
 		hud.set_cook_progress(0.0)
 		return
@@ -400,6 +424,8 @@ func _update_cooking(delta: float) -> void:
 	if _cook_time >= Tuning.num("cook_time"):
 		if inventory.make(_cooking):
 			hud.message("%s is ready!" % Items.title(_cooking["makes"]))
+			sounds.play("pick_berries", Vector3.INF, -6.0)
+		sounds.cooking(false)
 		_cooking = {}
 		hud.set_cook_progress(0.0)
 
@@ -409,6 +435,7 @@ func eat(id: String) -> void:
 		hud.message("You're full.")
 	elif inventory.remove(id, 1):
 		player.eat(id)
+		sounds.eating()
 		hunger = minf(hunger + Items.food(id) * Tuning.num("food_gain"), 100.0)
 		hud.message("You ate: %s" % Items.title(id).to_lower())
 
@@ -426,7 +453,12 @@ func use_held() -> void:
 			_swing_at(_target as Harvestable)
 		else:
 			_busy = 0.5
+			sounds.play_later(0.1, "whoosh", Vector3.INF, -10.0)
 			player.swing()
+
+
+func _menu_sound() -> void:
+	sounds.play("open" if hud.menu_open() else "close", Vector3.INF, -10.0)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -434,12 +466,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		interact()
 	elif event.is_action_pressed("bag"):
 		hud.toggle_bag()
+		_menu_sound()
 	elif event.is_action_pressed("craft"):
 		hud.toggle_crafting()
+		_menu_sound()
 	elif event.is_action_pressed("debug"):
 		debug.toggle()
 	elif event.is_action_pressed("close"):
-		hud.close_menus()
+		if hud.menu_open():
+			hud.close_menus()
+			_menu_sound()
 	elif event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_zoom = maxf(_zoom - 0.08, 0.55)
@@ -451,3 +487,4 @@ func _unhandled_input(event: InputEvent) -> void:
 		for i in Inventory.HOTBAR:
 			if event.is_action_pressed("slot_%d" % (i + 1)):
 				hud.select(i)
+				sounds.play("click", Vector3.INF, -12.0)
