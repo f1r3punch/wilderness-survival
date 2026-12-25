@@ -2,15 +2,20 @@ class_name Pickup
 extends Node3D
 ## Something lying on the ground: loose sticks and stones, or what a felled tree or broken boulder leaves.
 
+signal expired
+
+const BLINK_TIME := 10.0  # seconds of flickering before a discarded item vanishes
+
 var item := "stick"
 var amount := 2
 var once := false  # dropped by a tree or boulder: gone for good once taken
+var discarded := false  # thrown out of the backpack: vanishes after a while
 var ready_to_take := true
 var _waited := 0.0
 
 
 func _ready() -> void:
-	set_process(false)
+	set_process(discarded)
 	if item == "stick":
 		var bark := Make.mat(Color(0.62, 0.42, 0.22))
 		Make.part(self, Make.cylinder(0.035, 0.05, 0.75, 6), bark, Vector3(0, 0.07, 0), Vector3(0, 0, PI / 2))
@@ -30,6 +35,21 @@ func _ready() -> void:
 		Make.part(self, Make.sphere(0.16), Make.mat(Color(0.80, 0.33, 0.28), 0.5), Vector3(0, 0.14, 0), Vector3.ZERO, Vector3(1.4, 0.8, 1.0))
 		Make.part(self, Make.cylinder(0.035, 0.035, 0.3, 7), Make.mat(Color(0.97, 0.93, 0.85)), Vector3(0.26, 0.15, 0), Vector3(0, 0, PI / 2))
 		Make.part(self, Make.sphere(0.055, 8), Make.mat(Color(0.97, 0.93, 0.85)), Vector3(0.41, 0.15, 0))
+	elif Items.is_tool_item(item):
+		var tool := HeldTool.build(item)
+		tool.position = Vector3(0, 0.08, 0)
+		tool.rotation = Vector3(0, 0, PI / 2)
+		add_child(tool)
+	elif Items.food(item) > 0:
+		var food := HeldTool.build_food(item)
+		food.position = Vector3(0, 0.14, 0)
+		food.scale = Vector3.ONE * 1.4
+		add_child(food)
+	elif Items.is_structure(item):
+		# Rolled up and tied.
+		Make.part(self, Make.cylinder(0.2, 0.2, 0.9, 12), Make.mat(Color(0.80, 0.62, 0.38)), Vector3(0, 0.2, 0), Vector3(0, 0, PI / 2))
+		for side in [-0.25, 0.25]:
+			Make.part(self, Make.cylinder(0.215, 0.215, 0.05, 12), Make.mat(Color(0.38, 0.23, 0.12)), Vector3(side, 0.2, 0), Vector3(0, 0, PI / 2))
 	else:
 		var grey := Make.mat(Color(0.72, 0.72, 0.78), 0.6)
 		Make.part(self, Make.rock(3, 0.17), grey, Vector3(0, 0.08, 0))
@@ -49,6 +69,14 @@ func take() -> void:
 
 func _process(delta: float) -> void:
 	_waited += delta
+	if discarded:
+		var left := Tuning.num("drop_life") - _waited
+		visible = left > BLINK_TIME or fmod(left, 0.5) > 0.2
+		if left <= 0.0:
+			ready_to_take = false
+			expired.emit()
+			queue_free()
+		return
 	if _waited >= Tuning.num("loose_regrow"):
 		regrow()
 

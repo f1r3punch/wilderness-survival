@@ -8,6 +8,7 @@ signal eat_pressed(id: String)
 
 signal help_pressed
 signal fuel_pressed
+signal discard_pressed(index: int)
 signal slot_clicked
 
 const CONTROLS := [
@@ -16,6 +17,7 @@ const CONTROLS := [
 	["Mouse wheel", "Zoom"], ["Esc", "Close menus"], ["F1", "Debug sliders"], ["H", "Show or hide this"]]
 
 var inventory: Inventory
+var _drop_zone := Control.new()
 var help_button := Button.new()
 var _help: PanelContainer
 var selected := 0
@@ -47,6 +49,7 @@ func _ready() -> void:
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
+	_build_drop_zone()
 	_build_status()
 	_build_hotbar()
 	_build_bag()
@@ -83,6 +86,17 @@ func _ready() -> void:
 
 	inventory.changed.connect(refresh)
 	refresh()
+
+
+## Fills the screen behind the panels while the backpack is open: letting go of an item here discards it.
+func _build_drop_zone() -> void:
+	_drop_zone.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_drop_zone.mouse_filter = Control.MOUSE_FILTER_PASS
+	_drop_zone.visible = false
+	_drop_zone.set_drag_forwarding(Callable(),
+			func(_at: Vector2, data: Variant) -> bool: return data is Dictionary and data.has("slot"),
+			func(_at: Vector2, data: Variant) -> void: discard_pressed.emit(int(data["slot"])))
+	_root.add_child(_drop_zone)
 
 
 ## Health, food and water in the bottom left corner, with no panel behind them.
@@ -171,7 +185,8 @@ func _build_bag() -> void:
 	left.add_child(grid)
 	for i in range(Inventory.HOTBAR, Inventory.SIZE):
 		_slot(grid, i)
-	_label(left, "Drag items to move them. Right-click food to eat it.", 17)
+	_label(left, "Drag items to move them, or outside to drop them. Right-click food to eat it.", 17)
+	_bag.visibility_changed.connect(func() -> void: _drop_zone.visible = _bag.visible)
 	_bag.visible = false
 
 

@@ -102,6 +102,7 @@ func _ready() -> void:
 	hud.craft_pressed.connect(craft)
 	hud.cook_pressed.connect(start_cooking)
 	hud.eat_pressed.connect(eat)
+	hud.discard_pressed.connect(discard)
 	hud.help_pressed.connect(_toggle_help)
 	hud.fuel_pressed.connect(feed_fire)
 	hud.slot_clicked.connect(func() -> void: sounds.play("click", Vector3.INF, -14.0))
@@ -452,7 +453,7 @@ func _find_action() -> void:
 		"drink":
 			hud.show_prompt("F  Drink water")
 		"pickup":
-			hud.show_prompt("F  Pick up %s" % {"stick": "sticks", "stone": "stones", "wood": "log", "meat": "meat", "spear": "spear"}[(_target as Pickup).item])
+			hud.show_prompt("F  Pick up %s" % {"stick": "sticks", "stone": "stones", "wood": "log", "meat": "meat", "spear": "spear"}.get((_target as Pickup).item, Items.title((_target as Pickup).item).to_lower()))
 		"bush":
 			hud.show_prompt("F  Pick berries")
 		"fire":
@@ -480,8 +481,8 @@ func interact() -> void:
 		"pickup":
 			var p := _target as Pickup
 			_busy = 0.3
-			if _gain({p.item: p.amount}, p.position):
-				if p.item == "spear":
+			if _gain({p.item: p.amount}, p.position, not p.discarded):
+				if p.item == "spear" and not p.discarded:
 					_return_spear()
 				player.face(p.position)
 				player.play("pickup")
@@ -586,10 +587,10 @@ func _fish() -> void:
 
 
 ## Puts items in the backpack and floats a "+3 Wood" note over the spot.
-func _gain(loot: Dictionary, at: Vector3) -> bool:
+func _gain(loot: Dictionary, at: Vector3, bonus := true) -> bool:
 	var lines: PackedStringArray = []
 	for id: String in loot:
-		var amount := int(loot[id] * (1.0 if Items.is_tool_item(id) else Tuning.num("loot")))
+		var amount := int(loot[id] * (1.0 if Items.is_tool_item(id) or not bonus else Tuning.num("loot")))
 		if not inventory.add(id, amount):
 			hud.message("Your backpack is full.")
 			return false
@@ -608,6 +609,18 @@ func _gain(loot: Dictionary, at: Vector3) -> bool:
 	t.tween_property(pop, "modulate:a", 0.0, 1.1).set_delay(0.4)
 	t.chain().tween_callback(pop.queue_free)
 	return true
+
+
+## Drops a whole slot on the ground just in front of the camper.
+func discard(index: int) -> void:
+	if dead or inventory.id_at(index) == "":
+		return
+	var stack := inventory.take_slot(index)
+	var at := player.position + Vector3(sin(player.body.rotation.y), 0, cos(player.body.rotation.y)).rotated(Vector3.UP, randf_range(-0.9, 0.9)) * randf_range(0.7, 1.1)
+	if _terrain.pond_distance(at.x, at.z) < Terrain.POND_RADIUS + 0.3 or _terrain.in_river(at.x, at.z, 0.3):
+		at = player.position  # not into the water
+	scenery.discard(stack["id"], int(stack["count"]), at.x, at.z)
+	sounds.play("logs_drop", at, -12.0)
 
 
 ## Puts a picked-up spear back in the hotbar slot it was thrown from.

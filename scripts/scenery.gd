@@ -240,6 +240,20 @@ func leave(item: String, amount: int, x: float, z: float) -> void:
 	pickups.append(p)
 
 
+## Something thrown out of the backpack. It vanishes if nobody picks it up again.
+func discard(item: String, amount: int, x: float, z: float) -> void:
+	var p := Pickup.new()
+	p.item = item
+	p.amount = amount
+	p.once = true
+	p.discarded = true
+	p.position = _ground(x, z)
+	p.rotation.y = randf() * TAU
+	p.expired.connect(func() -> void: pickups.erase(p))
+	add_child(p)
+	pickups.append(p)
+
+
 func _pickup(item: String, x: float, z: float) -> void:
 	var p := Pickup.new()
 	p.item = item

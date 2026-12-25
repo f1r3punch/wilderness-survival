@@ -81,4 +81,8 @@ Carved wood and cream, set in `scripts/look.gd`. Health, food and water sit bott
 - `terrain.gd` decides where the river runs; `river.gd` draws it.
 - All shapes and icons are built by the scripts in `scripts/`; there are no imported art files (only sounds).
 - Automatic play test (saves screenshots):
-  `godot --path . -s res://tests/smoke_test.gd -- <screenshot folder> [gather|camp|world|moves|sound|survive]`  (add `--audio-driver Dummy` so tests stay silent; run the six parts side by side to save time)
+  `godot --path . -s res://tests/smoke_test.gd -- <screenshot folder> [gather|camp|world|moves|sound|survive|discard]`  (add `--audio-driver Dummy` so tests stay silent; run the seven parts side by side to save time)
+
+## Discarding items (added 2026-12-25)
+- With the backpack open, drag an item outside the panels to drop the whole stack in front of you. F picks it up again.
+- Dropped items flicker for the last 10 seconds, then vanish after 2 minutes ("Dropped items vanish" in the F1 debug menu).

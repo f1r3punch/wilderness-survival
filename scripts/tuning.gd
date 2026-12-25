@@ -18,6 +18,7 @@ const SLIDERS: Array[Array] = [
 	["loose_regrow", "Sticks & stones return", 5.0, 900.0, 5.0, "s", 300.0],
 	["node_regrow", "Trees & boulders return", 5.0, 900.0, 5.0, "s", 300.0],
 	["berry_regrow", "Berries return", 5.0, 900.0, 5.0, "s", 30.0],
+	["drop_life", "Dropped items vanish", 5.0, 900.0, 5.0, "s", 120.0],
 	["bunny_return", "Bunnies return", 5.0, 900.0, 5.0, "s", 180.0],
 	["cook_time", "Cooking time", 0.5, 20.0, 0.5, "s", 2.0],
 	["bite_time", "Longest wait for a fish", 0.5, 30.0, 0.5, "s", 5.0],

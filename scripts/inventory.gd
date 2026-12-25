@@ -89,6 +89,14 @@ func lose_loot() -> bool:
 	return lost
 
 
+## Empties one slot and returns what was in it.
+func take_slot(index: int) -> Dictionary:
+	var stack := slots[index]
+	slots[index] = {}
+	changed.emit()
+	return stack
+
+
 func swap(a: int, b: int) -> void:
 	var held := slots[a]
 	slots[a] = slots[b]

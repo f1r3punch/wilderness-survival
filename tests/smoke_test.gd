@@ -1,7 +1,7 @@
 extends SceneTree
 ## Automatic check: plays through gathering, crafting, chopping, mining, fishing,
 ## cooking and eating, saving screenshots along the way.
-## Run with:  godot --path . -s res://tests/smoke_test.gd -- <folder for screenshots> [gather|camp|world|moves|sound|survive]
+## Run with:  godot --path . -s res://tests/smoke_test.gd -- <folder for screenshots> [gather|camp|world|moves|sound|survive|discard]
 ## Leave the last word off to run everything, or run the parts side by side to save time.
 
 var _failures := 0
@@ -136,9 +136,50 @@ func _run() -> void:
 		await _sound()
 	if part in ["all", "survive"]:
 		await _survive(inv)
+	if part in ["all", "discard"]:
+		await _discarding(inv)
 	print("FPS ", Engine.get_frames_per_second())
 	print("RESULT: ", "OK" if _failures == 0 else "%d failures" % _failures)
 	quit(_failures)
+
+
+## Dragging things out of the backpack onto the ground.
+func _discarding(inv) -> void:
+	for i in inv.SIZE:
+		inv.take_slot(i)
+	await _go(Vector3(3, 0.2, 5))
+	inv.add("berries", 7)
+	inv.add("axe", 1)
+	inv.add("tent", 1)
+	inv.add("rod", 1)
+	inv.add("cooked_fish", 2)
+	var spot := Control.new()
+	spot.position = Vector2(60, 200)
+	spot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(spot)
+	var dropped := func(): return _game.scenery.pickups.filter(func(p): return p.discarded)
+	await _press(KEY_TAB)
+	await _drag(_game.hud._slots[0], _game.hud._bag.get_child(0).get_child(0))
+	_check(inv.count("berries") == 7, "letting go on the backpack panel keeps the item")
+	for i in 5:
+		await _drag(_game.hud._slots[i], spot)
+	_check(inv.count("berries") == 0 and inv.count("axe") == 0 and dropped.call().size() == 5, "dragging outside drops whole stacks")
+	await _press(KEY_TAB)
+	await _wait(0.4)
+	await _shot("20_discarded.png")
+	Tuning.values["loot"] = 3.0
+	var tries := 0
+	while dropped.call().size() > 1 and tries < 8:
+		tries += 1
+		await _press(KEY_F)
+		await _wait(0.5)
+	Tuning.values["loot"] = 1.0
+	_check(dropped.call().size() == 1 and inv.count("berries") in [0, 7], "dropped things can be picked up, same amount")
+	Tuning.values["drop_life"] = 5.0
+	await _wait(6.0)
+	_check(dropped.call().is_empty(), "dropped things vanish after a while")
+	Tuning.values["drop_life"] = 120.0
+	await _wait(0.5)
 
 
 ## Tent, rabbits, spear, campfire wood, health and collapsing.
