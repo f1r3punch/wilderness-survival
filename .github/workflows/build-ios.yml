@@ -33,7 +33,14 @@ jobs:
       - name: Export Xcode project from Godot
         run: |
           mkdir -p build/ios
-          ./Godot.app/Contents/MacOS/Godot --headless --export-release "iOS" "build/ios/${PROJECT_NAME}.xcodeproj"
+          GODOT=./Godot.app/Contents/MacOS/Godot
+          "$GODOT" --headless --import
+          # Godot only prepares the Xcode project here; the next step builds it.
+          "$GODOT" --headless --export-release "iOS" "build/ios/${PROJECT_NAME}.xcodeproj" 2>&1 | tee build/export.log
+          if [ ! -d "build/ios/${PROJECT_NAME}.xcodeproj" ]; then
+            grep -A3 "ERROR" build/export.log | head -20 | sed 's/^/::error::/'
+            exit 1
+          fi
 
       - name: Archive unsigned app via Xcode
         run: |
@@ -41,6 +48,7 @@ jobs:
             -scheme "${PROJECT_NAME}" \
             -configuration Release \
             -sdk iphoneos \
+            -destination "generic/platform=iOS" \
             -archivePath "build/ios/${PROJECT_NAME}.xcarchive" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
@@ -50,7 +58,7 @@ jobs:
       - name: Package into unsigned .ipa
         run: |
           mkdir -p build/Payload
-          cp -r "build/ios/${PROJECT_NAME}.xcarchive/Products/Applications/${PROJECT_NAME}.app" build/Payload/
+          cp -R "build/ios/${PROJECT_NAME}.xcarchive/Products/Applications/"*.app build/Payload/
           cd build && zip -qr "${PROJECT_NAME}.ipa" Payload
 
       - name: Upload IPA artifact
@@ -58,3 +66,4 @@ jobs:
         with:
           name: WildernessSurvival-iOS-Unsigned
           path: build/WildernessSurvival.ipa
+          if-no-files-found: error

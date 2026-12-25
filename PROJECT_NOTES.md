@@ -54,6 +54,14 @@ Waiting for the user:
 1. Do the new drinking, hotbar click and spear thud sounds feel right? (Claude can't hear them.)
 2. How do the numbers feel: bunny speed, fire burn time, health loss?
 
+## iPad version (started 2026-12-25)
+
+- Every upload to GitHub makes GitHub's Mac build an iPad file (`.github/workflows/build-ios.yml`). When it succeeds, open Actions, then the newest run, then Artifacts: `WildernessSurvival-iOS-Unsigned`. Unzip it and give the `.ipa` inside to Sideloadly, which signs it with an Apple ID.
+- With a free Apple ID the app stops opening after 7 days and must be installed again.
+- The user chose to keep the GitHub repository public, which also keeps the builds free.
+- Godot only prepares the Xcode project (`export_project_only`), because signing needs a developer account. The app icon is `icon.svg`; Godot refuses to export for iPad without one.
+- The game has no touch controls. Without a keyboard on the iPad you can tap menus but not walk or gather. On-screen controls are the next step.
+
 ## Agreed for later
 
 - Everything built can be taken apart, including the starting campfire and its log seats, with many more structures to build, so the whole place is customizable
