@@ -78,7 +78,7 @@ func _ready() -> void:
 	_night.visible = false
 	_root.add_child(_night)
 	_night_label = _label(_night, "", 40)
-	_night_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_night_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_night_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 	inventory.changed.connect(refresh)
