@@ -22,7 +22,7 @@ A cosy forest survival game made in Godot 4.8.
 
 1. Pick up loose sticks and stones near camp.
 2. Press C and make an axe (3 sticks, 2 stones) and a pickaxe (3 sticks, 3 stones).
-3. Chop trees, then pick the logs and sticks up off the ground. Mine boulders for stone. Trees and boulders grow back after a minute; loose sticks and stones after 5 minutes.
+3. Chop trees, then pick the logs and sticks up off the ground. Mine boulders and pick up their stones the same way. Everything (trees, boulders, loose sticks and stones) comes back after 5 minutes.
 4. Make a fishing pole (4 sticks, 1 wood), stand by the pond, press F to cast, and press F again when the "!" appears.
 5. Cook at the campfire: 1 raw fish, or 5 berries.
 6. Eat to keep your food bar up, and drink at the pond's edge with F to keep your water bar up. If either empties you walk slowly (you can't die).

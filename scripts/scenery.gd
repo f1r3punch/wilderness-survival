@@ -182,20 +182,33 @@ func drop_from_tree(loot: Dictionary, at: Vector3) -> void:
 		pieces.append("wood")
 	pieces.append("stick")
 	for i in pieces.size():
+		# Laid out along the fallen trunk.
 		var x := at.x - 0.7 - i * 0.45
 		if terrain.pond_distance(x, at.z) < Terrain.POND_RADIUS + 0.3:
 			x = at.x + 0.7 + i * 0.45
-		var z := at.z + randf_range(-0.5, 0.5)
-		var p := Pickup.new()
-		p.item = pieces[i]
-		p.amount = 1 if pieces[i] == "wood" else int(loot["stick"])
-		p.once = true
-		var ground := _ground(x, z)
-		p.position = ground + Vector3(0, 0.7, 0)
-		p.rotation.y = randf() * TAU
-		add_child(p)
-		pickups.append(p)
-		p.create_tween().tween_property(p, "position", ground, 0.5).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+		_drop(pieces[i], 1 if pieces[i] == "wood" else int(loot["stick"]), x, at.z + randf_range(-0.5, 0.5))
+
+
+## Leaves a broken boulder's stones in small piles where it stood.
+func drop_from_boulder(loot: Dictionary, at: Vector3) -> void:
+	var piles := 2
+	var turn := randf() * TAU
+	for i in piles:
+		var a := turn + i * TAU / piles
+		_drop("stone", int(loot["stone"]) / piles, at.x + cos(a) * 0.45, at.z + sin(a) * 0.45)
+
+
+func _drop(item: String, amount: int, x: float, z: float) -> void:
+	var p := Pickup.new()
+	p.item = item
+	p.amount = amount
+	p.once = true
+	var ground := _ground(x, z)
+	p.position = ground + Vector3(0, 0.7, 0)
+	p.rotation.y = randf() * TAU
+	add_child(p)
+	pickups.append(p)
+	p.create_tween().tween_property(p, "position", ground, 0.5).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 
 
 func _pickup(item: String, x: float, z: float) -> void:

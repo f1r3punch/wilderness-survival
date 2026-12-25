@@ -53,6 +53,13 @@ func _click(control: Control, button := MOUSE_BUTTON_LEFT) -> void:
 		await _wait(0.12)
 
 
+func _collect_drops() -> void:
+	for drop in _game.scenery.pickups.filter(func(p): return p.once):
+		if is_instance_valid(drop):
+			await _go(drop.position + Vector3(0, 0.2, 0.2))
+			await _press(KEY_F)
+
+
 func _drag(a: Control, b: Control) -> void:
 	var start := a.get_global_rect().get_center()
 	var end := b.get_global_rect().get_center()
@@ -174,10 +181,7 @@ func _gathering(inv) -> void:
 	await _wait(1.2)
 	await _shot("3b_logs.png")
 	var sticks: int = inv.count("stick")
-	for drop in _game.scenery.pickups.filter(func(p): return p.once):
-		if is_instance_valid(drop):
-			await _go(drop.position + Vector3(0, 0.2, 0.2))
-			await _press(KEY_F)
+	await _collect_drops()
 	_check(inv.count("wood") == 4 and inv.count("stick") >= sticks + 2, "logs and sticks are picked up off the ground")
 	await _hold("pickaxe")
 	await _go(rock.position + Vector3(0.0, 0.3, rock.reach - 0.2))
@@ -185,7 +189,11 @@ func _gathering(inv) -> void:
 	for i in 3:
 		await _press(KEY_F)
 		await _wait(0.4)
-	_check(not rock.alive and inv.count("stone") == before + 4, "pickaxe breaks the boulder for stone")
+	_check(not rock.alive and inv.count("stone") == before, "broken boulder puts nothing straight in the backpack")
+	await _wait(0.8)
+	await _shot("3c_stones.png")
+	await _collect_drops()
+	_check(inv.count("stone") >= before + 4, "its stones are picked up off the ground")
 
 
 func _camp_life(inv) -> void:

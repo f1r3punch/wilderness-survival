@@ -1,12 +1,12 @@
 class_name Pickup
 extends Node3D
-## Something lying on the ground: loose sticks and stones, or logs from a felled tree.
+## Something lying on the ground: loose sticks and stones, or what a felled tree or broken boulder leaves.
 
 const REGROW_SECONDS := 300.0  # loose sticks and stones come back after 5 minutes
 
 var item := "stick"
 var amount := 2
-var once := false  # dropped by a tree: gone for good once taken
+var once := false  # dropped by a tree or boulder: gone for good once taken
 var ready_to_take := true
 
 

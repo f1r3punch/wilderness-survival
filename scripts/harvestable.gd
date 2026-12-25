@@ -2,7 +2,7 @@ class_name Harvestable
 extends Node3D
 ## A tree or boulder that gives materials after a few hits, then grows back.
 
-const REGROW_SECONDS := 60.0
+const REGROW_SECONDS := 300.0  # 5 minutes, same as loose sticks and stones
 const HITS := 3
 
 var kind := "tree"  # "tree" or "rock"

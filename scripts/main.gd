@@ -274,7 +274,8 @@ func _swing_at(h: Harvestable) -> void:
 		await get_tree().create_timer(0.7).timeout
 		scenery.drop_from_tree(loot, h.position)
 	else:
-		_gain(loot, h.position)
+		await get_tree().create_timer(0.25).timeout
+		scenery.drop_from_boulder(loot, h.position)
 
 
 func _drink() -> void:
