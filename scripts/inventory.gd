@@ -1,0 +1,105 @@
+class_name Inventory
+extends RefCounted
+## What the camper is carrying: slots 0-7 are the hotbar, the rest the backpack.
+
+signal changed
+
+const HOTBAR := 8
+const SIZE := 32
+const STACK := 99
+const MATERIALS: Array[String] = ["stick", "stone", "wood"]
+
+var slots: Array[Dictionary] = []  # {} when empty, else {"id": ..., "count": ...}
+
+
+func _init() -> void:
+	for i in SIZE:
+		slots.append({})
+
+
+func count(id: String) -> int:
+	var total := 0
+	for s in slots:
+		if s.get("id", "") == id:
+			total += int(s["count"])
+	return total
+
+
+func id_at(index: int) -> String:
+	return slots[index].get("id", "")
+
+
+func _room_for(id: String) -> int:
+	var limit := 1 if Items.is_tool_item(id) else STACK
+	var room := 0
+	for s in slots:
+		if s.is_empty():
+			room += limit
+		elif s["id"] == id:
+			room += limit - int(s["count"])
+	return room
+
+
+## Adds items; returns false (and adds nothing) if there isn't room for all of them.
+func add(id: String, amount: int) -> bool:
+	if _room_for(id) < amount:
+		return false
+	var limit := 1 if Items.is_tool_item(id) else STACK
+	for s in slots:
+		if amount > 0 and s.get("id", "") == id:
+			var take := mini(limit - int(s["count"]), amount)
+			s["count"] += take
+			amount -= take
+	# Raw materials go to the backpack first, leaving the hotbar for tools and food.
+	var order: Array = range(SIZE)
+	if id in MATERIALS:
+		order = range(HOTBAR, SIZE) + range(HOTBAR)
+	for i: int in order:
+		if amount > 0 and slots[i].is_empty():
+			var take := mini(limit, amount)
+			slots[i] = {"id": id, "count": take}
+			amount -= take
+	changed.emit()
+	return true
+
+
+func remove(id: String, amount: int) -> bool:
+	if count(id) < amount:
+		return false
+	for i in range(SIZE - 1, -1, -1):
+		if amount > 0 and slots[i].get("id", "") == id:
+			var take := mini(int(slots[i]["count"]), amount)
+			slots[i]["count"] -= take
+			amount -= take
+			if slots[i]["count"] <= 0:
+				slots[i] = {}
+	changed.emit()
+	return true
+
+
+func swap(a: int, b: int) -> void:
+	var held := slots[a]
+	slots[a] = slots[b]
+	slots[b] = held
+	changed.emit()
+
+
+func can_make(recipe: Dictionary) -> bool:
+	for id: String in recipe["needs"]:
+		if count(id) < int(recipe["needs"][id]):
+			return false
+	return true
+
+
+## Uses up the ingredients and adds the result. Returns false if it can't.
+func make(recipe: Dictionary) -> bool:
+	if not can_make(recipe):
+		return false
+	var before := slots.duplicate(true)
+	for id: String in recipe["needs"]:
+		remove(id, int(recipe["needs"][id]))
+	if not add(recipe["makes"], 1):
+		slots = before
+		changed.emit()
+		return false
+	return true

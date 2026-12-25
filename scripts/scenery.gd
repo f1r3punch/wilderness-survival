@@ -5,6 +5,8 @@ extends Node3D
 var terrain: Terrain
 var _rng := RandomNumberGenerator.new()
 var _taken: Array[Vector3] = []  # x, z, radius
+var harvestables: Array[Harvestable] = []
+var pickups: Array[Pickup] = []
 
 
 func _ready() -> void:
@@ -14,6 +16,7 @@ func _ready() -> void:
 	_pond_details()
 	_grass()
 	_flowers()
+	_loose_things()
 
 
 ## Marks a spot as used so nothing else is planted on top of it.
@@ -59,11 +62,17 @@ func _trees() -> void:
 			continue
 		reserve(x, z, 1.4)
 		placed += 1
-		var tree := Node3D.new()
-		tree.position = _ground(x, z)
+		var node := Harvestable.new()
+		var trunk := CylinderShape3D.new()
+		trunk.radius = 0.35
+		trunk.height = 3.0
+		node.setup("tree", trunk, 1.5, 1.7)
+		node.position = _ground(x, z)
+		add_child(node)
+		harvestables.append(node)
+		var tree := node.visual
 		tree.rotation.y = _rng.randf() * TAU
 		tree.scale = Vector3.ONE * _rng.randf_range(0.8, 1.35)
-		add_child(tree)
 		if _rng.randf() < 0.68:
 			var m: Material = pine_mats[_rng.randi() % pine_mats.size()]
 			Make.part(tree, Make.cylinder(0.14, 0.24, 1.3), trunk_mat, Vector3(0, 0.6, 0))
@@ -77,19 +86,20 @@ func _trees() -> void:
 			Make.part(tree, Make.sphere(0.8), m, Vector3(0.75, 2.3, 0.2))
 			Make.part(tree, Make.sphere(0.75), m, Vector3(-0.65, 2.4, -0.35))
 			Make.part(tree, Make.sphere(0.65), m, Vector3(0.1, 3.5, 0.15))
-		var trunk := CylinderShape3D.new()
-		trunk.radius = 0.35
-		trunk.height = 3.0
-		Make.solid(self, trunk, tree.position + Vector3(0, 1.5, 0))
+
 
 
 func _boulder(x: float, z: float, size: float, mat: Material) -> void:
 	var pos := _ground(x, z) + Vector3(0, size * 0.25, 0)
-	Make.part(self, Make.rock(_rng.randi(), size), mat, pos,
-			Vector3(0, _rng.randf() * TAU, 0), Vector3(1.15, 0.75, 1.0))
 	var shape := SphereShape3D.new()
 	shape.radius = size * 0.95
-	Make.solid(self, shape, pos)
+	var node := Harvestable.new()
+	node.setup("rock", shape, size * 0.25, size * 1.1 + 0.9)
+	node.position = _ground(x, z)
+	add_child(node)
+	harvestables.append(node)
+	Make.part(node.visual, Make.rock(_rng.randi(), size), mat, pos - node.position,
+			Vector3(0, _rng.randf() * TAU, 0), Vector3(1.15, 0.75, 1.0))
 	reserve(x, z, size * 1.2)
 
 
@@ -149,6 +159,30 @@ func _pond_details() -> void:
 	proc.initial_velocity_max = 0.35
 	flies.position = Vector3(Terrain.POND.x + 1.0, 1.1, Terrain.POND.y)
 	add_child(flies)
+
+
+func _loose_things() -> void:
+	# A starter set close to camp, then more scattered through the clearing.
+	var near := {"stick": [Vector2(2.8, 3.6), Vector2(-2.6, 3.0), Vector2(4.6, -0.4), Vector2(0.8, -3.6), Vector2(-3.4, 4.6)],
+			"stone": [Vector2(-1.2, 4.2), Vector2(3.4, 3.4), Vector2(2.6, -4.2)]}
+	for item: String in near:
+		for spot: Vector2 in near[item]:
+			_pickup(item, spot.x, spot.y)
+	for i in 26:
+		var x := _rng.randf_range(-18.0, 18.0)
+		var z := _rng.randf_range(-18.0, 18.0)
+		if Vector2(x, z).length() > 5.0 and _free_spot(x, z, 0.5):
+			_pickup("stick" if i % 5 < 3 else "stone", x, z)
+
+
+func _pickup(item: String, x: float, z: float) -> void:
+	var p := Pickup.new()
+	p.item = item
+	p.position = _ground(x, z)
+	p.rotation.y = _rng.randf() * TAU
+	reserve(x, z, 0.5)
+	add_child(p)
+	pickups.append(p)
 
 
 func _grass() -> void:

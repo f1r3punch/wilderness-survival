@@ -10,6 +10,11 @@ var _model := Node3D.new()
 var _legs: Array[Node3D] = []
 var _arms: Array[Node3D] = []
 var _stride := 0.0
+var _hand := Node3D.new()
+var _tool: Node3D
+var _held_id := ""
+var _swing := 0.0
+var speed_scale := 1.0
 
 
 func _ready() -> void:
@@ -23,6 +28,7 @@ func _ready() -> void:
 	floor_snap_length = 0.4
 	floor_max_angle = deg_to_rad(55.0)
 	add_child(_model)
+	add_to_group("camper")
 
 	var shirt := Make.mat(Color(0.85, 0.36, 0.20))
 	var pants := Make.mat(Color(0.20, 0.28, 0.45))
@@ -53,13 +59,16 @@ func _ready() -> void:
 		Make.part(arm, Make.capsule(0.085, 0.5), shirt, Vector3(0, -0.2, 0))
 		Make.part(arm, Make.sphere(0.085, 8), skin, Vector3(0, -0.46, 0))
 		_arms.append(arm)
+	_hand.position = Vector3(0, -0.46, 0.03)
+	_hand.rotation.x = 0.35
+	_arms[0].add_child(_hand)
 
 
 func _physics_process(delta: float) -> void:
 	var input := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	var dir := Vector3(input.x, 0, input.y).rotated(Vector3.UP, camera_yaw)
-	velocity.x = move_toward(velocity.x, dir.x * SPEED, 30.0 * delta)
-	velocity.z = move_toward(velocity.z, dir.z * SPEED, 30.0 * delta)
+	velocity.x = move_toward(velocity.x, dir.x * SPEED * speed_scale, 30.0 * delta)
+	velocity.z = move_toward(velocity.z, dir.z * SPEED * speed_scale, 30.0 * delta)
 	velocity.y = -1.0 if is_on_floor() else velocity.y - 20.0 * delta
 	move_and_slide()
 
@@ -82,3 +91,34 @@ func _physics_process(delta: float) -> void:
 		_legs[i].rotation.x = swing * sign_
 		_arms[i].rotation.x = -swing * sign_ * 0.8
 	_model.position.y = absf(swing) * 0.08
+	# Holding something raises the arm a little; using it swings it down.
+	if _held_id != "":
+		_arms[0].rotation.x = swing * -0.3 - 0.45
+	if _swing > 0.0:
+		_swing = maxf(_swing - delta * 3.2, 0.0)
+		_arms[0].rotation.x = -0.45 - sin(_swing * PI) * (1.9 if _held_id != "spear" else 1.2)
+
+
+func hold(id: String) -> void:
+	var shown := id if Items.is_tool_item(id) else ""
+	if shown == _held_id:
+		return
+	_held_id = shown
+	if _tool:
+		_tool.queue_free()
+		_tool = null
+	if shown != "":
+		_tool = HeldTool.build(shown)
+		_hand.add_child(_tool)
+
+
+func swing() -> void:
+	_swing = 1.0
+
+
+func face(point: Vector3) -> void:
+	_model.rotation.y = atan2(point.x - position.x, point.z - position.z)
+
+
+func rod_tip() -> Vector3:
+	return _tool.to_global(HeldTool.ROD_TIP) if _tool else position + Vector3(0, 1.4, 0)

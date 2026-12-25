@@ -4,32 +4,48 @@ A cosy forest survival game made in Godot 4.8.
 
 **To play:** double-click `Play Wilderness Survival.bat`.
 
-**Controls:** W A S D (or arrow keys) to walk, F to pick berries, mouse wheel to zoom.
+## Controls
 
-## The look we're aiming for
+| Key | What it does |
+| --- | --- |
+| W A S D / arrows | Walk |
+| F | Pick up, harvest, chop, mine, fish, cook |
+| 1 to 8 | Hold a hotbar item |
+| Left click | Eat the food in your hand, or swing your tool |
+| Tab (or I) | Open the backpack and make tools |
+| Right click in backpack | Eat food |
+| Esc | Close a menu |
+| Mouse wheel | Zoom |
 
-The "Split-Level Lives" concept set: https://opengame.io/gui?set=split-level-lives
-(angled view, warm cartoon 3D, glossy blue menus). It is only a guide for the look.
+## How to play
 
-## Built so far (first version)
+1. Pick up loose sticks and stones near camp.
+2. Press Tab and make an axe (3 sticks, 2 stones) and a pickaxe (3 sticks, 3 stones).
+3. Chop trees for wood and mine boulders for stone. Both grow back after a minute.
+4. Make a fishing pole (4 sticks, 1 wood), stand by the pond, press F to cast, and press F again when the "!" appears.
+5. Cook at the campfire: 1 raw fish, or 5 berries.
+6. Eat to keep your food bar up. If it empties you walk slowly (you can't die).
 
-- Forest clearing at evening with gentle hills
-- Campfire with flames, sparks, smoke, flickering light and two log seats
-- Pond with moving water, shore foam, twinkles, lily pads, reeds and fireflies
-- Trees, boulders, grass and flowers
-- 8 berry bushes; each gives 3 berries and grows back after 30 seconds
-- A walking character and a berry counter
+A spear (4 sticks, 1 stone) can be made and swung; there is nothing to fight yet.
+
+## Direction
+
+Core mechanics first, polish later.
+
+Look to aim for: the "Split-Level Lives" concept set, https://opengame.io/gui?set=split-level-lives
 
 ## Ideas for next (not built yet)
 
-- Hunger that berries can satisfy
-- Chopping trees and feeding the campfire
-- Day and night cycle
+- Using wood to keep the campfire burning
+- Night time and cold
+- Animals to hunt or avoid (gives the spear a purpose)
+- Building a shelter
+- Saving your game (nothing is saved yet)
 - Sounds and music
-- Nicer models made in Blender
+- Later polish: nicer models, possibly made in Blender
 
 ## For Claude
 
-- All shapes are built by the scripts in `scripts/`; there are no imported art files.
-- Automatic check (walks, picks, saves screenshots):
+- All shapes and icons are built by the scripts in `scripts/`; there are no imported art files.
+- Automatic play test (saves screenshots):
   `godot --path . -s res://tests/smoke_test.gd -- <screenshot folder>`
