@@ -21,8 +21,8 @@ jobs:
         run: |
           HOST="https://github.com"
           REPO="godotengine/godot-builds/releases/download/${GODOT_VERSION}-${GODOT_RELEASE}"
-          curl -fLO "${HOST}/${REPO}/Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_macos.universal.zip"
-          unzip -q "Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_macos.universal.zip"
+          curl -fLO "${HOST}/${REPO}/Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_macos.arm64.zip"
+          unzip -q "Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_macos.arm64.zip"
 
           TEMPLATE_DIR="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.${GODOT_RELEASE}"
           mkdir -p "$TEMPLATE_DIR"
