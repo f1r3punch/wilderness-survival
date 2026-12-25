@@ -73,13 +73,14 @@ func _ready() -> void:
 	hud.craft_pressed.connect(craft)
 	hud.cook_pressed.connect(start_cooking)
 	hud.eat_pressed.connect(eat)
+	hud.help_pressed.connect(_toggle_help)
 
 
 func _setup_input() -> void:
 	var keys := {
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
 		"move_up": [KEY_W, KEY_UP], "move_down": [KEY_S, KEY_DOWN],
-		"interact": [KEY_F], "bag": [KEY_TAB, KEY_I], "craft": [KEY_C], "run": [KEY_SHIFT], "debug": [KEY_F1], "close": [KEY_ESCAPE]}
+		"interact": [KEY_F], "bag": [KEY_TAB, KEY_I], "craft": [KEY_C], "help": [KEY_H], "run": [KEY_SHIFT], "debug": [KEY_F1], "close": [KEY_ESCAPE]}
 	for i in Inventory.HOTBAR:
 		keys["slot_%d" % (i + 1)] = [KEY_1 + i]
 	for action: String in keys:
@@ -457,6 +458,12 @@ func use_held() -> void:
 			player.swing()
 
 
+func _toggle_help() -> void:
+	hud.show_help(not hud.help_open())
+	debug.panel.visible = false
+	sounds.play("open" if hud.help_open() else "close", Vector3.INF, -10.0)
+
+
 func _menu_sound() -> void:
 	sounds.play("open" if hud.menu_open() else "close", Vector3.INF, -10.0)
 
@@ -470,11 +477,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("craft"):
 		hud.toggle_crafting()
 		_menu_sound()
+	elif event.is_action_pressed("help"):
+		_toggle_help()
 	elif event.is_action_pressed("debug"):
 		debug.toggle()
 	elif event.is_action_pressed("close"):
-		if hud.menu_open():
+		if hud.menu_open() or hud.help_open():
 			hud.close_menus()
+			hud.show_help(false)
 			_menu_sound()
 	elif event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:

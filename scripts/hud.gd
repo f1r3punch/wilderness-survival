@@ -6,7 +6,16 @@ signal craft_pressed(recipe: Dictionary)
 signal cook_pressed(recipe: Dictionary)
 signal eat_pressed(id: String)
 
+signal help_pressed
+
+const CONTROLS := [
+	["W A S D", "Walk"], ["Shift", "Run"], ["F", "Interact"], ["1 - 8", "Hold an item"],
+	["Left click", "Eat or swing"], ["Tab", "Backpack"], ["C", "Crafting"],
+	["Mouse wheel", "Zoom"], ["Esc", "Close menus"], ["F1", "Debug sliders"], ["H", "Show or hide this"]]
+
 var inventory: Inventory
+var help_button := Button.new()
+var _help: PanelContainer
 var selected := 0
 var _root := Control.new()
 var _hunger := Meter.new()
@@ -36,17 +45,11 @@ func _ready() -> void:
 	_build_crafting()
 	_build_cooking()
 
-	var help := _bubble(Control.PRESET_TOP_RIGHT, Vector2(-24, 24))
-	_label(help, "WASD walk    Shift run    F interact    1-8 hold item\nLeft click eat or swing    Tab backpack    C crafting    F1 debug", 15)
+	_build_help()
 
 	_prompt = _bubble(Control.PRESET_CENTER_BOTTOM, Vector2(0, -130))
 	var line := _row(_prompt, 12)
-	_prompt_key = _label(line, "F", 24)
-	_prompt_key.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_prompt_key.custom_minimum_size = Vector2(38, 38)
-	_prompt_key.add_theme_color_override("font_color", Look.INK)
-	_prompt_key.add_theme_constant_override("outline_size", 0)
-	_prompt_key.add_theme_stylebox_override("normal", Look.box(Look.CREAM, Look.FRAME, 3, 9))
+	_prompt_key = _key(line, "F", 24)
 	_prompt_label = _label(line, "", 25)
 	_prompt.visible = false
 
@@ -77,6 +80,56 @@ func _build_status() -> void:
 		meter.offset_bottom = bottom
 		meter.offset_top = bottom - meter.custom_minimum_size.y
 		bottom -= meter.custom_minimum_size.y + 6
+
+
+## A small round "?" in the corner; the list of controls opens under it.
+func _build_help() -> void:
+	help_button.text = "?"
+	help_button.focus_mode = Control.FOCUS_NONE
+	help_button.add_theme_font_size_override("font_size", 28)
+	Look.button(help_button, Look.PANEL, Look.INSET_HOVER, Look.FRAME, 24)
+	_root.add_child(help_button)
+	help_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	help_button.offset_left = -70
+	help_button.offset_right = -22
+	help_button.offset_top = 20
+	help_button.offset_bottom = 68
+	help_button.pressed.connect(func() -> void: help_pressed.emit())
+
+	_help = _bubble(Control.PRESET_TOP_RIGHT, Vector2(-22, 80))
+	var column := _column(_help, 10)
+	_label(column, "Controls", 24)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 16)
+	grid.add_theme_constant_override("v_separation", 7)
+	column.add_child(grid)
+	for control: Array in CONTROLS:
+		_key(grid, control[0], 16)
+		_label(grid, control[1], 18)
+	_help.visible = false
+
+
+## A cream key cap, like a key on the keyboard.
+func _key(parent: Node, text: String, size: int) -> Label:
+	var cap := _label(parent, text, size)
+	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cap.custom_minimum_size = Vector2(size * 1.6, size * 1.6)
+	cap.add_theme_color_override("font_color", Look.INK)
+	cap.add_theme_constant_override("outline_size", 0)
+	var style := Look.box(Look.CREAM, Look.FRAME, 3, 9)
+	style.content_margin_left = 9
+	style.content_margin_right = 9
+	cap.add_theme_stylebox_override("normal", style)
+	return cap
+
+
+func help_open() -> bool:
+	return _help.visible
+
+
+func show_help(open: bool) -> void:
+	_help.visible = open
 
 
 func _build_hotbar() -> void:

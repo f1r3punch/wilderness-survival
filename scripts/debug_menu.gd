@@ -12,7 +12,7 @@ var _levels := {}  # "hunger" / "thirst" -> HSlider
 func setup(game: Node3D, hud: Hud) -> void:
 	_game = game
 	_hud = hud
-	panel = hud._bubble(Control.PRESET_TOP_RIGHT, Vector2(-24, 108))
+	panel = hud._bubble(Control.PRESET_TOP_RIGHT, Vector2(-22, 80))
 	var column := hud._column(panel, 3)
 	hud._label(column, "Debug  (F1 to close)", 22)
 	for level: Array in [["hunger", "Food level now"], ["thirst", "Water level now"]]:
@@ -47,6 +47,8 @@ func reset() -> void:
 
 func toggle() -> void:
 	panel.visible = not panel.visible
+	if panel.visible:
+		_hud.show_help(false)  # they share the same corner
 
 
 func _process(_delta: float) -> void:

@@ -16,6 +16,7 @@ A cosy forest survival game made in Godot 4.8.
 | Tab (or I) | Open the backpack; drag items to move them |
 | C | Open the crafting menu |
 | Right click in backpack | Eat food |
+| H, or the ? button | Show or hide the list of controls |
 | Esc | Close a menu |
 | Mouse wheel | Zoom |
 | F1 | Debug menu: sliders for drain rates, regrow times, speeds and more |
