@@ -1,6 +1,6 @@
 class_name TouchControls
 extends CanvasLayer
-## iPad controls: a thumb stick on the left, drag or pinch on the right to look around, one big
+## iPad controls: an unseen thumb stick on the left, drag or pinch on the right to look around, one big
 ## button that does whatever makes sense, and a Menu button.
 ## Fingers are read directly, so walking and pressing a button at the same time both work.
 
@@ -292,14 +292,6 @@ func _draw_controls() -> void:
 		return
 	var s := _size()
 	var font := _canvas.get_theme_default_font()
-	if not (_game.settings.is_open() or _game.debug.panel.visible or _hud.menu_open()):
-		var base := Vector2(210, s.y - 350) if _stick_finger < 0 else _stick_from
-		var knob := base if _stick_finger < 0 else base + (_stick_at - _stick_from).limit_length(STICK)
-		var running := _stick_finger >= 0 and _stick_at.distance_to(_stick_from) > STICK * RUN_PUSH
-		var fade := 0.4 if _stick_finger < 0 else 0.75
-		_canvas.draw_circle(base, STICK, Color(Look.INSET, fade * 0.7), true, -1.0, true)
-		_canvas.draw_circle(base, STICK, Color(Look.FRAME, fade), false, 6.0, true)
-		_canvas.draw_circle(knob, 44.0, Color(Look.GOLD if running else Look.CREAM, fade), true, -1.0, true)
 	var all := buttons()
 	for name_: String in all:
 		var b: Dictionary = all[name_]

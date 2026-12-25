@@ -62,7 +62,7 @@ Waiting for the user:
 - With a free Apple ID the app stops opening after 7 days and must be installed again.
 - The user chose to keep the GitHub repository public, which also keeps the builds free.
 - Godot only prepares the Xcode project (`export_project_only`), because signing needs a developer account. The app icon is `icon.svg`; Godot refuses to export for iPad without one.
-- Touch controls (added 2026-12-25, for kids of 5 and 8): thumb stick on the left (push far to run), drag the right side to look, pinch to zoom, one big button that does whatever fits and takes out the right tool itself. Extra buttons: Menu, Bag, Make, Throw, Turn, Pack up.
+- Touch controls (added 2026-12-25, for kids of 5 and 8): invisible thumb stick on the lower left (push far to run), drag the right side to look, pinch to zoom, one big button that does whatever fits and takes out the right tool itself. Extra buttons: Menu, Bag, Make, Throw, Turn, Pack up.
 - On the iPad, Controls and Debug sliders in the Menu open only after holding the Grown-ups button. Sound is open to everyone.
 - Volumes, keys and look speed are remembered. Keys can be changed in Menu, then Controls.
 - Not yet tried on a real iPad. The touch changes are saved on the PC but not uploaded to GitHub (on hold at the user's request). The last GitHub build was cancelled because no Mac was free, so the iPad build has never succeeded.
