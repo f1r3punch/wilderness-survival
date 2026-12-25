@@ -65,7 +65,7 @@ Waiting for the user:
 - Touch controls (added 2026-12-25, for kids of 5 and 8): invisible thumb stick on the lower left (push far to run), drag the right side to look, pinch to zoom, one big button that does whatever fits and takes out the right tool itself. Extra buttons: Menu, Bag, Make, Throw, Turn, Pack up.
 - On the iPad, Controls and Debug sliders in the Menu open only after holding the Grown-ups button. Sound is open to everyone.
 - Volumes, keys and look speed are remembered. Keys can be changed in Menu, then Controls.
-- Not yet tried on a real iPad. The touch changes are saved on the PC but not uploaded to GitHub (on hold at the user's request). The last GitHub build was cancelled because no Mac was free, so the iPad build has never succeeded.
+- Not yet tried on a real iPad. Touch controls were uploaded to GitHub on 2026-12-25 for the first iPad test; check Actions for the result.
 
 ## Agreed for later
 
