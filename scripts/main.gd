@@ -1,9 +1,13 @@
 extends Node3D
-## Puts the forest together and runs interaction, crafting, cooking, hunger and the camera.
+## Puts the forest together and runs interaction, crafting, cooking, health, hunger and the camera.
 
 const CAMERA_YAW := PI / 6.0
 const PICK_RANGE := 1.8
 const FIRE_RANGE := 2.4
+const CAMP_SPAWN := Vector3(1.0, 0.2, 2.0)
+const HEALTH_PER_SECOND := 1.0  # lost for each empty bar: 100 seconds with one, 50 with both
+const HEAL_PER_SECOND := 0.6
+const HEAL_ABOVE := 40.0  # food and water both need to be over this to heal
 const HUNGER_PER_SECOND := 0.22  # a full bar lasts about seven and a half minutes
 const THIRST_PER_SECOND := 0.3  # a full bar lasts about five and a half minutes
 const BUSH_SPOTS: Array[Vector2] = [
@@ -15,6 +19,11 @@ var inventory := Inventory.new()
 var bushes: Array[BerryBush] = []
 var scenery := Scenery.new()
 var fishing := Fishing.new()
+var campfire := Campfire.new()
+var builder := Builder.new()
+var hunting := Hunting.new()
+var health := 100.0
+var dead := false
 var hunger := 100.0
 var thirst := 100.0
 var hud := Hud.new()
@@ -24,7 +33,11 @@ var _terrain := Terrain.new()
 var _camera := Camera3D.new()
 var _zoom := 1.0
 var _target: Node3D  # the bush, pickup, tree or rock in reach
-var _action := ""  # "bush", "pickup", "harvest", "fire", "fish", "drink" or ""
+var _action := ""  # "bush", "pickup", "harvest", "fire", "fish", "drink", "build", "hunt", "structure" or ""
+var _aim_override := Vector3.INF  # the automatic test points here instead of using the mouse
+var _was_starving := false
+var _spear_slot := 0  # where the spear goes back to after a throw
+var _spear_hint := true
 var _busy := 0.0  # short pause between swings
 var _cooking: Dictionary = {}
 var _cook_time := 0.0
@@ -48,15 +61,31 @@ func _ready() -> void:
 		add_child(bush)
 	add_child(scenery)
 
-	add_child(Campfire.new())
+	add_child(campfire)
 	add_child(fishing)
 
-	player.position = Vector3(1.0, 0.2, 2.0)
+	player.position = CAMP_SPAWN
 	player.camera_yaw = CAMERA_YAW
 	player.terrain = _terrain
 	add_child(player)
 
+	builder.terrain = _terrain
+	builder.scenery = scenery
+	builder.player = player
+	builder.obstacles.assign(bushes)
+	builder.obstacles.append(campfire)
+	add_child(builder)
+	hunting.terrain = _terrain
+	hunting.scenery = scenery
+	hunting.player = player
+	hunting.builder = builder
+	hunting.campfire = campfire
+	add_child(hunting)
+	hunting.landed.connect(func(at: Vector3) -> void: sounds.play("thud", at, -5.0))
+	hunting.caught.connect(func(at: Vector3) -> void: sounds.play("thud", at, -1.0))
+
 	sounds.terrain = _terrain
+	sounds.campfire = campfire
 	sounds.player = player
 	sounds.scenery = scenery
 	add_child(sounds)
@@ -74,13 +103,16 @@ func _ready() -> void:
 	hud.cook_pressed.connect(start_cooking)
 	hud.eat_pressed.connect(eat)
 	hud.help_pressed.connect(_toggle_help)
+	hud.fuel_pressed.connect(feed_fire)
+	hud.slot_clicked.connect(func() -> void: sounds.play("click", Vector3.INF, -14.0))
 
 
 func _setup_input() -> void:
 	var keys := {
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
 		"move_up": [KEY_W, KEY_UP], "move_down": [KEY_S, KEY_DOWN],
-		"interact": [KEY_F], "bag": [KEY_TAB, KEY_I], "craft": [KEY_C], "help": [KEY_H], "run": [KEY_SHIFT], "debug": [KEY_F1], "close": [KEY_ESCAPE]}
+		"interact": [KEY_F], "bag": [KEY_TAB, KEY_I], "craft": [KEY_C], "help": [KEY_H], "run": [KEY_SHIFT], "debug": [KEY_F1], "close": [KEY_ESCAPE],
+		"turn": [KEY_R], "pack": [KEY_X]}
 	for i in Inventory.HOTBAR:
 		keys["slot_%d" % (i + 1)] = [KEY_1 + i]
 	for action: String in keys:
@@ -150,14 +182,24 @@ func _flat_distance(a: Vector3, b: Vector3) -> float:
 func _process(delta: float) -> void:
 	_place_camera(1.0 - exp(-8.0 * delta))
 	_busy = maxf(_busy - delta, 0.0)
+	if dead:
+		return
 
 	var effort := Tuning.num("run_drain") if player.running else 1.0
 	hunger = maxf(hunger - HUNGER_PER_SECOND * Tuning.num("food_drain") * effort * delta, 0.0)
 	hud.set_hunger(hunger)
 	thirst = maxf(thirst - THIRST_PER_SECOND * Tuning.num("water_drain") * effort * delta, 0.0)
 	hud.set_thirst(thirst)
+	_update_health(delta)
+	if dead:
+		return
 	player.speed_scale = (0.6 if hunger <= 0.0 or thirst <= 0.0 else 1.0) * Tuning.num("walk_speed")
 	player.hold(held_item())
+	hud.set_fuel(campfire.fuel)
+	builder.preview(held_item() if Items.is_structure(held_item()) and not hud.menu_open() else "", aim_point())
+	if held_item() == "spear" and _spear_hint:
+		_spear_hint = false
+		hud.message("Left click to stab, right click to throw.")
 
 	_update_cooking(delta)
 
@@ -172,6 +214,161 @@ func _process(delta: float) -> void:
 	# Holding F keeps gathering whatever is lying around.
 	if _action == "pickup" and _busy <= 0.0 and Input.is_action_pressed("interact") and not hud.menu_open():
 		interact()
+
+
+## Hunger and thirst hurt once their bars are empty; being well fed and watered heals.
+func _update_health(delta: float) -> void:
+	var empty := int(hunger <= 0.0) + int(thirst <= 0.0)
+	if empty > 0:
+		health = maxf(health - HEALTH_PER_SECOND * empty * Tuning.num("health_drain") * delta, 0.0)
+		if not _was_starving:
+			hud.message("You're %s! Your health is dropping." % ("starving" if hunger <= 0.0 else "dying of thirst"))
+	elif hunger > HEAL_ABOVE and thirst > HEAL_ABOVE:
+		health = minf(health + HEAL_PER_SECOND * Tuning.num("health_heal") * delta, 100.0)
+	_was_starving = empty > 0
+	hud.set_health(health)
+	if health <= 0.0:
+		_pass_out()
+
+
+## Fall over, fade out, and wake at the tent (or the campfire) without food or materials.
+func _pass_out() -> void:
+	dead = true
+	player.frozen = true
+	player.running = false
+	hud.close_menus()
+	hud.show_help(false)
+	hud.show_prompt("")
+	builder.preview("", Vector3.ZERO)
+	_update_cooking(0.0)
+	if fishing.state != Fishing.State.IDLE:
+		fishing.reel()
+		fishing.update_line(player.rod_tip())
+	player.body.fishing = false
+	player.body.biting = false
+	sounds.play("thud", player.position, -3.0)
+	var fall := create_tween().set_parallel()
+	fall.tween_property(player.body, "rotation:x", -PI / 2, 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	fall.tween_property(player.body, "position:y", 0.3, 0.6)
+	var why := "hunger" if hunger <= 0.0 else "thirst"
+	if hunger <= 0.0 and thirst <= 0.0:
+		why = "hunger and thirst"
+	await get_tree().create_timer(1.0).timeout
+	hud.fade(true, "You collapsed from %s." % why)
+	await get_tree().create_timer(2.4).timeout
+
+	var tent := builder.spawn_point()
+	player.velocity = Vector3.ZERO
+	player.position = CAMP_SPAWN
+	if tent:
+		var at := tent.front()
+		player.position = Vector3(at.x, _terrain.height(at.x, at.z) + 0.2, at.z)
+		player.body.rotation.y = tent.rotation.y
+	player.body.rotation.x = 0.0
+	player.body.position.y = 0.0
+	_place_camera(1.0)
+	var lost := inventory.lose_loot()
+	health = 100.0
+	hunger = 60.0
+	thirst = 60.0
+	hud.set_health(health)
+	hud.set_hunger(hunger)
+	hud.set_thirst(thirst)
+	_was_starving = false
+	player.frozen = false
+	dead = false
+	hud.fade(false)
+	hud.message("You woke up %s.%s" % ["at your tent" if tent else "by the campfire",
+			" Your food and materials are gone." if lost else ""])
+
+
+## The spot on the ground under the mouse.
+func aim_point() -> Vector3:
+	if _aim_override != Vector3.INF:
+		return _aim_override
+	var mouse := get_viewport().get_mouse_position()
+	var from := _camera.project_ray_origin(mouse)
+	var dir := _camera.project_ray_normal(mouse)
+	var spot := player.position
+	if dir.y > -0.05:
+		return spot
+	# Guess with flat ground, then correct for the real height a few times.
+	for i in 4:
+		spot = from + dir * ((spot.y - from.y) / dir.y)
+		spot.y = _terrain.height(spot.x, spot.z)
+	return spot
+
+
+func _place_structure() -> void:
+	var id := held_item()
+	if _busy > 0.0:
+		return
+	if builder.place() == null:
+		hud.message(builder.problem)
+		return
+	_busy = 0.6
+	inventory.remove(id, 1)
+	player.play("gather")
+	sounds.play("logs_drop", Vector3.INF, -9.0)
+	hud.message("You'll wake up here if you collapse." if Structure.KINDS[id].get("spawn", false) else "%s placed." % Items.title(id))
+
+
+func _pack_up() -> void:
+	var s := builder.nearest(player.position)
+	if s == null or _busy > 0.0:
+		return
+	if not inventory.add(s.kind, 1):
+		hud.message("Your backpack is full.")
+		return
+	_busy = 0.6
+	player.face(s.position)
+	player.play("gather")
+	sounds.play("pick_wood", s.position, -5.0)
+	builder.pack_up(s)
+	hud.message("%s packed up." % Items.title(s.kind))
+
+
+func feed_fire() -> void:
+	if inventory.count("wood") == 0:
+		hud.message("You need wood. Chop a tree with your axe.")
+	elif not campfire.add_log():
+		hud.message("The fire has plenty of wood.")
+	else:
+		inventory.remove("wood", 1)
+		player.face(campfire.position)
+		player.play("gather")
+		sounds.play("logs_drop", campfire.position, -8.0)
+
+
+func _stab() -> void:
+	if _busy > 0.0:
+		return
+	_busy = 0.5
+	var bunny := hunting.nearest(player.position, Hunting.STAB_REACH + 0.6)
+	if bunny:
+		player.face(bunny.position)
+	player.swing()
+	sounds.play_later(0.1, "whoosh", Vector3.INF, -10.0)
+	await get_tree().create_timer(0.2).timeout
+	if not dead:
+		hunting.stab()
+
+
+func _throw_spear() -> void:
+	if _busy > 0.0 or hunting.flying():
+		return
+	_busy = 0.7
+	_spear_slot = hud.selected
+	var aim := aim_point()
+	player.face(aim)
+	player.play("throw")
+	sounds.play_later(0.2, "whoosh", Vector3.INF, -7.0)
+	await get_tree().create_timer(0.27).timeout
+	if dead or inventory.id_at(_spear_slot) != "spear":
+		return
+	inventory.slots[_spear_slot] = {}
+	inventory.changed.emit()
+	hunting.throw(player.position + Vector3(0, 1.2, 0), aim)
 
 
 func _near_water(here: Vector3) -> bool:
@@ -207,6 +404,15 @@ func _find_action() -> void:
 		hud.show_prompt("F  Cast your line")
 		return
 
+	if Items.is_structure(held_item()):
+		_action = "build"
+		hud.show_prompt("F  Place %s     (R to turn it)" % Items.title(held_item()).to_lower() if builder.problem == "" else builder.problem)
+		return
+	if held_item() == "spear" and hunting.nearest(here, Hunting.STAB_REACH):
+		_action = "hunt"
+		hud.show_prompt("F  Stab")
+		return
+
 	var best := PICK_RANGE
 	for p in scenery.pickups:
 		var d := _flat_distance(p.position, here)
@@ -220,7 +426,7 @@ func _find_action() -> void:
 			best = d
 			_target = bush
 			_action = "bush"
-	if _action == "" and _flat_distance(here, Vector3.ZERO) < FIRE_RANGE:
+	if _action == "" and _flat_distance(here, campfire.position) < FIRE_RANGE:
 		_action = "fire"
 	if _action == "":
 		var closest := 0.0
@@ -237,15 +443,23 @@ func _find_action() -> void:
 		if _action == "" or held_item() != (_target as Harvestable).tool_needed():
 			_action = "drink"
 
+	if _action == "" and builder.nearest(here):
+		_action = "structure"
+
 	match _action:
+		"structure":
+			hud.show_prompt("X  Pack up %s" % Items.title(builder.nearest(here).kind).to_lower())
 		"drink":
 			hud.show_prompt("F  Drink water")
 		"pickup":
-			hud.show_prompt("F  Pick up %s" % {"stick": "sticks", "stone": "stones", "wood": "log"}[(_target as Pickup).item])
+			hud.show_prompt("F  Pick up %s" % {"stick": "sticks", "stone": "stones", "wood": "log", "meat": "meat", "spear": "spear"}[(_target as Pickup).item])
 		"bush":
 			hud.show_prompt("F  Pick berries")
 		"fire":
-			hud.show_prompt("F  Cook at the campfire")
+			if held_item() == "wood":
+				hud.show_prompt("F  Add wood to the fire")
+			else:
+				hud.show_prompt("F  Use the campfire" if campfire.lit() else "F  The fire is out")
 		"harvest":
 			var h := _target as Harvestable
 			var verb := "Chop tree" if h.kind == "tree" else "Mine boulder"
@@ -267,6 +481,8 @@ func interact() -> void:
 			var p := _target as Pickup
 			_busy = 0.3
 			if _gain({p.item: p.amount}, p.position):
+				if p.item == "spear":
+					_return_spear()
 				player.face(p.position)
 				player.play("pickup")
 				sounds.play_later(0.12, "pick_stone" if p.item == "stone" else "pick_wood", p.position, -9.0)
@@ -280,7 +496,14 @@ func interact() -> void:
 				player.play("gather")
 				sounds.play_later(0.12, "pick_berries", bush.position, -7.0)
 				bush.harvest()
+		"build":
+			_place_structure()
+		"hunt":
+			_stab()
 		"fire":
+			if held_item() == "wood":
+				feed_fire()
+				return
 			hud.set_cooking(true)
 			sounds.play("open", Vector3.INF, -10.0)
 		"harvest":
@@ -366,7 +589,7 @@ func _fish() -> void:
 func _gain(loot: Dictionary, at: Vector3) -> bool:
 	var lines: PackedStringArray = []
 	for id: String in loot:
-		var amount := int(loot[id] * Tuning.num("loot"))
+		var amount := int(loot[id] * (1.0 if Items.is_tool_item(id) else Tuning.num("loot")))
 		if not inventory.add(id, amount):
 			hud.message("Your backpack is full.")
 			return false
@@ -387,6 +610,16 @@ func _gain(loot: Dictionary, at: Vector3) -> bool:
 	return true
 
 
+## Puts a picked-up spear back in the hotbar slot it was thrown from.
+func _return_spear() -> void:
+	if inventory.id_at(_spear_slot) != "":
+		return
+	for i in Inventory.SIZE:
+		if inventory.id_at(i) == "spear":
+			inventory.swap(i, _spear_slot)
+			return
+
+
 func craft(recipe: Dictionary) -> void:
 	if not inventory.make(recipe):
 		return
@@ -403,17 +636,19 @@ func craft(recipe: Dictionary) -> void:
 
 
 func start_cooking(recipe: Dictionary) -> void:
-	if _cooking.is_empty() and inventory.can_make(recipe):
+	if not campfire.lit():
+		hud.message("The fire is out. Add some wood first.")
+	elif _cooking.is_empty() and inventory.can_make(recipe):
 		_cooking = recipe
 		_cook_time = 0.0
 		sounds.cooking(true)
 
 
 func _update_cooking(delta: float) -> void:
-	if hud.cooking_open() and _flat_distance(player.position, Vector3.ZERO) > FIRE_RANGE + 0.4:
+	if hud.cooking_open() and _flat_distance(player.position, campfire.position) > FIRE_RANGE + 0.4:
 		hud.set_cooking(false)
-	if not hud.cooking_open():
-		# Walking away cancels; nothing has been used up yet.
+	if not hud.cooking_open() or not campfire.lit():
+		# Walking away, or the fire going out, cancels; nothing has been used up yet.
 		sounds.cooking(false)
 		_cooking = {}
 		hud.set_cook_progress(0.0)
@@ -449,6 +684,10 @@ func use_held() -> void:
 	elif id == "rod":
 		if _action == "fish":
 			_fish()
+	elif Items.is_structure(id):
+		_place_structure()
+	elif id == "spear":
+		_stab()
 	elif Items.is_tool_item(id) and _busy <= 0.0:
 		if _action == "harvest" and (_target as Harvestable).tool_needed() == id:
 			_swing_at(_target as Harvestable)
@@ -469,6 +708,8 @@ func _menu_sound() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if dead:
+		return
 	if event.is_action_pressed("interact"):
 		interact()
 	elif event.is_action_pressed("bag"):
@@ -479,6 +720,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		_menu_sound()
 	elif event.is_action_pressed("help"):
 		_toggle_help()
+	elif event.is_action_pressed("turn"):
+		builder.turn()
+	elif event.is_action_pressed("pack"):
+		if not hud.menu_open():
+			_pack_up()
 	elif event.is_action_pressed("debug"):
 		debug.toggle()
 	elif event.is_action_pressed("close"):
@@ -493,8 +739,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			_zoom = minf(_zoom + 0.08, 1.45)
 		elif event.button_index == MOUSE_BUTTON_LEFT and not hud.menu_open():
 			use_held()
+		elif event.button_index == MOUSE_BUTTON_RIGHT and not hud.menu_open() and held_item() == "spear":
+			_throw_spear()
 	else:
 		for i in Inventory.HOTBAR:
 			if event.is_action_pressed("slot_%d" % (i + 1)):
 				hud.select(i)
-				sounds.play("click", Vector3.INF, -12.0)
+				sounds.play("click", Vector3.INF, -14.0)

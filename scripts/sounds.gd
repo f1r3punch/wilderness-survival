@@ -9,6 +9,7 @@ const VOICES := 20
 var terrain: Terrain
 var player: Player
 var scenery: Scenery
+var campfire: Campfire
 var played := {}  # name -> how many times it has been heard (used by the automatic test)
 var loops := {}  # name -> its player
 
@@ -63,12 +64,14 @@ func _process(delta: float) -> void:
 	var shore := Terrain.POND + (flat - Terrain.POND).limit_length(Terrain.POND_RADIUS)
 	loops["lapping"].position = Vector3(shore.x, -0.2, shore.y)
 
+	loops["campfire"].volume_db = 2.0 + linear_to_db(maxf(campfire.strength(), 0.0001))
+
 	_bird_wait -= delta
 	if _bird_wait <= 0.0:
 		_bird_wait = randf_range(2.5, 8.0)
 		_sing()
 	_ember_wait -= delta
-	if _ember_wait <= 0.0:
+	if _ember_wait <= 0.0 and campfire.lit():
 		_ember_wait = randf_range(0.3, 2.2)
 		play("ember", Vector3(0, 0.4, 0), randf_range(-16.0, -7.0), 0.25, "Nature", 2.0)
 

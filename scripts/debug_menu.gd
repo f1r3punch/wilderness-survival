@@ -6,7 +6,7 @@ var panel: PanelContainer
 var sliders := {}  # key -> HSlider
 var _game: Node3D
 var _hud: Hud
-var _levels := {}  # "hunger" / "thirst" -> HSlider
+var _levels := {}  # "health" / "hunger" / "thirst" -> HSlider
 
 
 func setup(game: Node3D, hud: Hud) -> void:
@@ -15,7 +15,7 @@ func setup(game: Node3D, hud: Hud) -> void:
 	panel = hud._bubble(Control.PRESET_TOP_RIGHT, Vector2(-22, 80))
 	var column := hud._column(panel, 3)
 	hud._label(column, "Debug  (F1 to close)", 22)
-	for level: Array in [["hunger", "Food level now"], ["thirst", "Water level now"]]:
+	for level: Array in [["health", "Health now"], ["hunger", "Food level now"], ["thirst", "Water level now"]]:
 		var key: String = level[0]
 		var slider := _slider(column, level[1], 0.0, 100.0, 1.0, "")
 		slider.value_changed.connect(func(v: float) -> void: _game.set(key, v))

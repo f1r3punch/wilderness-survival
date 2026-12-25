@@ -77,6 +77,18 @@ func remove(id: String, amount: int) -> bool:
 	return true
 
 
+## Takes everything except tools and packed-up structures. True if there was anything to lose.
+func lose_loot() -> bool:
+	var lost := false
+	for i in SIZE:
+		var id := id_at(i)
+		if id != "" and not Items.is_tool_item(id) and not Items.is_structure(id):
+			slots[i] = {}
+			lost = true
+	changed.emit()
+	return lost
+
+
 func swap(a: int, b: int) -> void:
 	var held := slots[a]
 	slots[a] = slots[b]

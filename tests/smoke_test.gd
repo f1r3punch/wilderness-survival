@@ -1,7 +1,7 @@
 extends SceneTree
 ## Automatic check: plays through gathering, crafting, chopping, mining, fishing,
 ## cooking and eating, saving screenshots along the way.
-## Run with:  godot --path . -s res://tests/smoke_test.gd -- <folder for screenshots> [gather|camp|world|moves|sound]
+## Run with:  godot --path . -s res://tests/smoke_test.gd -- <folder for screenshots> [gather|camp|world|moves|sound|survive]
 ## Leave the last word off to run everything, or run the parts side by side to save time.
 
 var _failures := 0
@@ -134,9 +134,176 @@ func _run() -> void:
 		await _moves(inv)
 	if part in ["all", "sound"]:
 		await _sound()
+	if part in ["all", "survive"]:
+		await _survive(inv)
 	print("FPS ", Engine.get_frames_per_second())
 	print("RESULT: ", "OK" if _failures == 0 else "%d failures" % _failures)
 	quit(_failures)
+
+
+## Tent, rabbits, spear, campfire wood, health and collapsing.
+func _survive(inv) -> void:
+	var player = _game.player
+	var build = _game.builder
+	var hunt = _game.hunting
+	_check(hunt.bunnies.size() >= 5, "rabbits live in the forest")
+	inv.add("axe", 1)
+	inv.add("spear", 1)
+	inv.add("stick", 10)
+	inv.add("wood", 14)
+
+	await _press(KEY_C)
+	await _click(_game.hud._tabs["Structures"])
+	await _shot("s0_crafting.png")
+	await _click_recipe("tent")
+	await _press(KEY_C)
+	_check(inv.count("tent") == 1 and inv.count("wood") == 6, "a tent can be made")
+	await _hold("tent")
+	await _go(Vector3(3.0, 0.2, 5.5))
+	_game._aim_override = Vector3(0.0, 0.0, 0.5)
+	await _wait(0.2)
+	await _press(KEY_F)
+	_check(build.structures.is_empty() and inv.count("tent") == 1, "it won't go on top of the campfire")
+	await _shot("s1_blocked.png")
+	_game._aim_override = Vector3(6.5, 0.0, 5.5)
+	await _wait(0.2)
+	await _press(KEY_R)
+	await _shot("s2_ghost.png")
+	await _press(KEY_F)
+	await _wait(0.8)
+	_check(build.structures.size() == 1 and inv.count("tent") == 0, "F puts the tent down")
+	await _shot("s3_tent.png")
+	await _go(build.structures[0].front() + Vector3(0, 0.2, 0))
+	await _press(KEY_X)
+	_check(build.structures.is_empty() and inv.count("tent") == 1, "X packs it up again")
+	await _wait(0.6)
+	await _go(Vector3(3.0, 0.2, 5.5))
+	await _hold("tent")
+	await _wait(0.2)
+	_game.use_held()
+	await _wait(0.5)
+	_check(build.structures.size() == 1, "clicking places it too")
+
+	# Rabbits: walking up makes them wary, running scares them off.
+	var spot := Vector3(1.0, 0.2, 9.5)
+	await _go(spot)
+	await _hold("spear")
+	var b = hunt.bunnies[0]
+	_put(b, spot + Vector3(1.8, 0, 0))
+	await _wait(0.15)
+	await _shot("s4_bunny.png")
+	await _press(KEY_F)
+	await _wait(0.5)
+	_check(not b.alive, "a jab gets a rabbit up close")
+	await _collect_drops()
+	_check(inv.count("meat") == 1, "it leaves meat")
+	await _go(spot)
+	b = hunt.bunnies[1]
+	_put(b, spot + Vector3(6.0, 0, 0))
+	_game._aim_override = b.position + Vector3(0.4, 0, 0.3)
+	var slot: int = _game.hud.selected
+	await _right_click()
+	await _wait(0.12)
+	await _shot("s5_throw.png")
+	_check(inv.count("spear") == 0, "right click throws the spear")
+	await _wait(1.0)
+	_check(not b.alive, "a thrown spear gets a rabbit from afar")
+	await _shot("s6_spear_landed.png")
+	await _collect_drops()
+	_check(inv.id_at(slot) == "spear" and inv.count("meat") == 2, "the spear comes back to the same slot")
+	_game._aim_override = _pond_middle()
+	await _go(Vector3(-2.6, 0.2, 0.5))
+	await _right_click()
+	await _wait(1.3)
+	await _collect_drops()
+	_check(inv.count("spear") == 1, "a spear thrown in the pond can be fetched")
+	b = hunt.bunnies[2]
+	await _go(spot)
+	_put(b, spot + Vector3(5.5, 0, 0))
+	Input.action_press("run")
+	Input.action_press("move_right")
+	await _wait(0.4)
+	Input.action_release("move_right")
+	Input.action_release("run")
+	_check(b.fleeing, "running scares rabbits")
+	var gap: float = b.position.distance_to(player.position)
+	await _wait(1.2)
+	_check(b.position.distance_to(player.position) > gap + 2.0, "and they get away")
+	Tuning.values["bunny_return"] = 5.0
+	await _wait(5.2)
+	_check(hunt.bunnies[0].alive and hunt.bunnies[1].alive, "caught rabbits are replaced later")
+
+	# Campfire wood.
+	var fire = _game.campfire
+	await _press(KEY_8)
+	await _go(Vector3(1.4, 0.2, 1.2))
+	fire.fuel = 0.0
+	await _wait(1.5)
+	await _shot("s7_fire_out.png")
+	await _press(KEY_F)
+	_game.start_cooking(Items.COOK[2])
+	await _wait(0.3)
+	_check(_game._cooking.is_empty(), "no cooking on a dead fire")
+	var wood: int = inv.count("wood")
+	await _click(_game.hud._fuel_button)
+	_check(fire.lit() and inv.count("wood") == wood - 1, "adding wood lights it again")
+	_game.start_cooking(Items.COOK[2])
+	await _wait(1.0)
+	await _shot("s8_campfire_menu.png")
+	await _wait(1.6)
+	_check(inv.count("cooked_meat") == 1, "meat gets cooked")
+	await _press(KEY_F)
+
+	# Health.
+	_game.health = 50.0
+	_game.hunger = 90.0
+	_game.thirst = 90.0
+	await _wait(1.0)
+	_check(_game.health > 50.3, "being fed and watered heals")
+	_game.hunger = 0.0
+	_game.health = 4.0
+	await _wait(1.0)
+	_check(_game.health < 3.5, "an empty food bar hurts")
+	await _shot("s9_starving.png")
+	await _go(Vector3(-2.0, 0.2, 8.0))
+	_game.health = 0.3
+	await _wait(1.2)
+	_check(_game.dead, "you collapse at zero health")
+	await _wait(1.3)
+	await _shot("s10_collapsed.png")
+	await _wait(2.2)
+	await _shot("s11_woke.png")
+	_check(not _game.dead and _game.health > 90.0, "and wake up healthy")
+	_check(player.position.distance_to(build.structures[0].front()) < 0.8, "next to the tent")
+	_check(inv.count("axe") == 1 and inv.count("spear") == 1, "tools are kept")
+	_check(inv.count("wood") + inv.count("stick") + inv.count("meat") + inv.count("cooked_meat") == 0, "food and materials are lost")
+	build.pack_up(build.structures[0])
+	_game.thirst = 0.0
+	_game.health = 0.2
+	await _wait(4.6)
+	_check(not _game.dead and player.position.distance_to(_game.CAMP_SPAWN) < 0.8, "without a tent you wake at the campfire")
+
+
+func _pond_middle() -> Vector3:
+	return Vector3(Terrain.POND.x, 0, Terrain.POND.y)
+
+
+func _put(b, at: Vector3) -> void:
+	b.position = _game.hunting.ground(at.x, at.z)
+	b._hop = 1.0
+	b._wait = 3.0
+	b.alarm = 0.0
+	b.fleeing = false
+
+
+func _right_click() -> void:
+	for down in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_RIGHT
+		e.position = Vector2(800, 300)
+		e.pressed = down
+		root.push_input(e, true)
+		await _wait(0.15)
 
 
 ## Loudness on a bus over a moment, in decibels.

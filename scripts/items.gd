@@ -9,24 +9,29 @@ const INFO := {
 	"fish": {"name": "Raw fish", "food": 8},
 	"cooked_fish": {"name": "Cooked fish", "food": 45},
 	"roast_berries": {"name": "Roasted berries", "food": 40},
+	"meat": {"name": "Raw meat", "food": 8},
+	"cooked_meat": {"name": "Cooked meat", "food": 60},
+	"tent": {"name": "Tent", "structure": true},
 	"axe": {"name": "Axe", "tool": true},
 	"pickaxe": {"name": "Pickaxe", "tool": true},
 	"spear": {"name": "Spear", "tool": true},
 	"rod": {"name": "Fishing pole", "tool": true},
 }
 
-const CATEGORIES: Array[String] = ["Tools", "Weapons", "Food"]
+const CATEGORIES: Array[String] = ["Tools", "Weapons", "Structures", "Food"]
 
 const CRAFT: Array[Dictionary] = [
 	{"makes": "axe", "category": "Tools", "needs": {"stick": 3, "stone": 2}},
 	{"makes": "pickaxe", "category": "Tools", "needs": {"stick": 3, "stone": 3}},
 	{"makes": "spear", "category": "Weapons", "needs": {"stick": 4, "stone": 1}},
 	{"makes": "rod", "category": "Tools", "needs": {"stick": 4, "wood": 1}},
+	{"makes": "tent", "category": "Structures", "needs": {"stick": 6, "wood": 8}},
 ]
 
 const COOK: Array[Dictionary] = [
 	{"makes": "cooked_fish", "category": "Food", "needs": {"fish": 1}},
 	{"makes": "roast_berries", "category": "Food", "needs": {"berries": 5}},
+	{"makes": "cooked_meat", "category": "Food", "needs": {"meat": 1}},
 ]
 
 
@@ -42,6 +47,10 @@ static func a_title(id: String) -> String:
 
 static func is_tool_item(id: String) -> bool:
 	return INFO.has(id) and INFO[id].has("tool")
+
+
+static func is_structure(id: String) -> bool:
+	return INFO.has(id) and INFO[id].has("structure")
 
 
 static func food(id: String) -> int:
@@ -89,6 +98,21 @@ static func draw_icon(ci: CanvasItem, id: String, c: Vector2, s: float) -> void:
 			if id == "cooked_fish":
 				for x in [-4, 2]:
 					ci.draw_line(p.call(x, -6), p.call(x + 3, 6), dark, 2.2 * u, true)
+		"meat", "cooked_meat":
+			var col := Color(0.86, 0.38, 0.34) if id == "meat" else Color(0.62, 0.33, 0.15)
+			var bone := Color(0.98, 0.94, 0.86)
+			ci.draw_line(p.call(2, 2), p.call(12, 12), bone, 5 * u, true)
+			ci.draw_circle(p.call(14, 10), 3.6 * u, bone, true, -1.0, true)
+			ci.draw_circle(p.call(10, 14), 3.6 * u, bone, true, -1.0, true)
+			ci.draw_circle(p.call(-4, -4), 12.5 * u, col, true, -1.0, true)
+			ci.draw_circle(p.call(3, 3), 7.5 * u, col, true, -1.0, true)
+			ci.draw_circle(p.call(-8, -8), 4 * u, col.lightened(0.35), true, -1.0, true)
+		"tent":
+			var canvas := Color(0.92, 0.80, 0.58)
+			ci.draw_colored_polygon(PackedVector2Array([p.call(-17, 13), p.call(0, -13), p.call(17, 13)]), canvas)
+			ci.draw_colored_polygon(PackedVector2Array([p.call(-7, 13), p.call(0, -5), p.call(7, 13)]), dark)
+			ci.draw_line(p.call(-18, 14), p.call(3, -17), wood, 3 * u, true)
+			ci.draw_line(p.call(18, 14), p.call(-3, -17), wood, 3 * u, true)
 		"axe":
 			ci.draw_line(p.call(-12, 15), p.call(8, -10), wood, 4.5 * u, true)
 			ci.draw_colored_polygon(PackedVector2Array([p.call(0, -12), p.call(8, -17), p.call(17, -6),

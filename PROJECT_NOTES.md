@@ -12,7 +12,10 @@ A cosy forest survival game made in Godot 4.8.
 | Shift | Run (uses food and water 1.5x as fast) |
 | F | Pick up (hold to keep gathering), harvest, chop, mine, fish, cook, drink |
 | 1 to 8 | Hold a hotbar item |
-| Left click | Eat the food in your hand, or swing your tool |
+| Left click | Eat the food in your hand, swing your tool, stab with the spear, or place a tent |
+| Right click (spear in hand) | Throw the spear where the mouse points; pick it up again with F |
+| R | Turn the tent before placing it |
+| X | Pack up a tent you are standing next to |
 | Tab (or I) | Open the backpack; drag items to move them |
 | C | Open the crafting menu |
 | Right click in backpack | Eat food |
@@ -28,9 +31,11 @@ A cosy forest survival game made in Godot 4.8.
 3. Chop trees, then pick the logs and sticks up off the ground. Mine boulders and pick up their stones the same way. Everything (trees, boulders, loose sticks and stones) comes back after 5 minutes.
 4. Make a fishing pole (4 sticks, 1 wood), stand by the pond, press F to cast, and press F again when the "!" appears.
 5. Cook at the campfire: 1 raw fish, or 5 berries.
-6. Eat to keep your food bar up, and drink at the pond's edge with F to keep your water bar up. If either empties you walk slowly (you can't die).
-
-A spear (4 sticks, 1 stone) can be made and swung; there is nothing to fight yet.
+6. Eat to keep your food bar up, and drink with F to keep your water bar up. If either is empty you walk slowly and lose health. With both over 40% you slowly heal.
+7. At zero health you collapse and wake at your newest tent (or the campfire). You keep tools and packed tents, but lose food and materials.
+8. Make a tent (6 sticks, 8 wood), hold it, point with the mouse and press F. Green means it fits.
+9. Hunt bunnies with the spear. Running scares them; walking straight up leaves just enough time to stab, or throw from further away. Cook the meat.
+10. The campfire burns wood: a full fire lasts 8 minutes and each log adds 2. If it goes out you can't cook until you add wood (F at the fire, or F with wood in hand).
 
 ## Direction
 
@@ -44,31 +49,36 @@ Birds, wind, waterfall, river, pond, campfire, faint crickets, footsteps for eac
 
 ## Next
 
-Nothing agreed yet. Two questions are waiting for the user:
+Waiting for the user:
 
-1. How do the new sounds and their volumes feel? (Claude can't hear them.)
-2. What to build next: animals to hunt with the spear, a campfire that needs wood to stay lit, or a shelter?
+1. Do the new drinking, hotbar click and spear thud sounds feel right? (Claude can't hear them.)
+2. How do the numbers feel: bunny speed, fire burn time, health loss?
 
-## Other ideas (not built yet)
+## Agreed for later
 
-- Using wood to keep the campfire burning
-- Day and night (the user has put this on hold for later; crickets should get louder at night)
-- Animals to hunt or avoid (gives the spear a purpose)
-- Building a shelter
+- Everything built can be taken apart, including the starting campfire and its log seats, with many more structures to build, so the whole place is customizable
+- Predators such as wolves and bears that hurt you
+- Birds and deer, with a bow and arrows to hunt them
+- Day and night (on hold; crickets should get louder at night)
+
+## Other ideas
+
 - Saving your game (nothing is saved yet)
 - Later polish: nicer models, possibly made in Blender
 
 ## Look of the menus
 
-Carved wood and cream, set in `scripts/look.gd`. Food and water sit bottom left with no panel behind them. There is no berry counter, and no panel behind the hotbar.
+Carved wood and cream, set in `scripts/look.gd`. Health, food and water sit bottom left with no panel behind them. There is no berry counter, and no panel behind the hotbar.
 
 ## For Claude
 
 - `scripts/camper.gd` is the character: body, walking, running, idling and every action, as poses with timings. `player.gd` moves it and sends a `stepped` signal with the ground type (grass, dirt, stone, water) for footstep sounds.
 - `scripts/sounds.gd` plays everything. Files named `chop_1`, `chop_2` and so on in `sounds/` are picked at random by `play("chop")`.
 
+- `scripts/structure.gd` holds every kind of building (add to KINDS and give it a shape); `builder.gd` previews, places and packs them up. The campfire is not a Structure yet.
+- `scripts/hunting.gd` runs the bunnies (`bunny.gd`) and the thrown spear.
 - The debug menu's defaults in `scripts/tuning.gd` are the real game balance. Debug changes are not saved, so ask the user for numbers they like and put them there.
 - `terrain.gd` decides where the river runs; `river.gd` draws it.
 - All shapes and icons are built by the scripts in `scripts/`; there are no imported art files (only sounds).
 - Automatic play test (saves screenshots):
-  `godot --path . -s res://tests/smoke_test.gd -- <screenshot folder> [gather|camp|world|moves|sound]`  (add `--audio-driver Dummy` so tests stay silent; run the five parts side by side to save time)
+  `godot --path . -s res://tests/smoke_test.gd -- <screenshot folder> [gather|camp|world|moves|sound|survive]`  (add `--audio-driver Dummy` so tests stay silent; run the six parts side by side to save time)

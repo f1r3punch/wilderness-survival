@@ -20,3 +20,7 @@ If the game is ever shared, this credit has to go with it.
 - Falling tree: Independent.nu. https://opengameart.org/content/35-wooden-crackshitsdestructions
 - Splashes and sizzling: rubberduck. https://opengameart.org/content/40-cc0-water-splash-slime-sfx
 - Eating: StarNinjas. https://opengameart.org/content/7-eating-crunches
+
+## Made for this game (no credit needed)
+
+- Hotbar click, drinking and the spear thud were generated from scratch.

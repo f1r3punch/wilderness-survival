@@ -228,6 +228,18 @@ func _drop(item: String, amount: int, x: float, z: float) -> void:
 	p.create_tween().tween_property(p, "position", ground, 0.5).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 
 
+## Puts something on the ground without the bounce: meat, or a spear that has landed.
+func leave(item: String, amount: int, x: float, z: float) -> void:
+	var p := Pickup.new()
+	p.item = item
+	p.amount = amount
+	p.once = true
+	p.position = _ground(x, z)
+	p.rotation.y = randf() * TAU
+	add_child(p)
+	pickups.append(p)
+
+
 func _pickup(item: String, x: float, z: float) -> void:
 	var p := Pickup.new()
 	p.item = item

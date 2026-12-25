@@ -11,6 +11,7 @@ const SWINGS := {"axe": "chop", "pickaxe": "mine", "spear": "thrust", "rod": "ca
 var camera_yaw := 0.0
 var speed_scale := 1.0
 var running := false
+var frozen := false  # passed out
 var terrain: Terrain
 var body := Camper.new()
 var _tool: Node3D
@@ -58,6 +59,8 @@ func _puff(color: Color, size: float, gravity: Vector3) -> GPUParticles3D:
 
 func _physics_process(delta: float) -> void:
 	var input := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	if frozen:
+		input = Vector2.ZERO
 	var dir := Vector3(input.x, 0, input.y).rotated(Vector3.UP, camera_yaw)
 	running = Input.is_action_pressed("run") and dir.length() > 0.1
 	var pace := SPEED * speed_scale * (Tuning.num("run_speed") if running else 1.0)

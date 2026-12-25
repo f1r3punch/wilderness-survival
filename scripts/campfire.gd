@@ -1,6 +1,15 @@
 class_name Campfire
 extends Node3D
 ## The starting camp: stone ring, logs, flames, smoke, flickering light and two log seats.
+## It burns wood, and goes out when the wood runs out.
+
+const BURN_PER_SECOND := 100.0 / 480.0  # a full fire lasts eight minutes
+const PER_LOG := 25.0
+
+var fuel := 60.0  # 0 to 100
+var _flames: Array[GPUParticles3D] = []
+var _smoke: GPUParticles3D
+var _glow := 1.0
 
 var _light := OmniLight3D.new()
 var _time := 0.0
@@ -56,6 +65,7 @@ func _ready() -> void:
 	proc.gravity = Vector3(0.05, 0.02, 0)
 	smoke.position.y = 1.3
 	add_child(smoke)
+	_smoke = smoke
 
 	_light.position = Vector3(0, 1.1, 0)
 	_light.light_color = Color(1.0, 0.58, 0.22)
@@ -77,8 +87,32 @@ func _fire(amount: int, life: float, size: float, colors: PackedColorArray, radi
 	proc.gravity = Vector3(0, 0.5, 0)
 	p.position.y = 0.3
 	add_child(p)
+	_flames.append(p)
 
 
 func _process(delta: float) -> void:
 	_time += delta
-	_light.light_energy = 2.6 + sin(_time * 11.0) * 0.25 + sin(_time * 23.0 + 1.0) * 0.15
+	fuel = maxf(fuel - BURN_PER_SECOND * Tuning.num("fire_burn") * delta, 0.0)
+	_glow = lerpf(_glow, strength(), 1.0 - exp(-3.0 * delta))
+	for p in _flames:
+		p.emitting = lit()
+		p.amount_ratio = clampf(strength(), 0.05, 1.0)
+	_smoke.amount_ratio = 1.0 if lit() else 0.3
+	_light.light_energy = (2.6 + sin(_time * 11.0) * 0.25 + sin(_time * 23.0 + 1.0) * 0.15) * _glow
+
+
+func lit() -> bool:
+	return fuel > 0.0
+
+
+## How big the fire is: full size above half fuel, low flames near the end, 0 when out.
+func strength() -> float:
+	return lerpf(0.35, 1.0, clampf(fuel / 50.0, 0.0, 1.0)) if lit() else 0.0
+
+
+## False if there's no room for another log.
+func add_log() -> bool:
+	if fuel > 100.0 - PER_LOG * 0.5:
+		return false
+	fuel = minf(fuel + PER_LOG, 100.0)
+	return true

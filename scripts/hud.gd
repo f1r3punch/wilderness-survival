@@ -1,16 +1,18 @@
 class_name Hud
 extends CanvasLayer
-## Wooden camp-style panels: food and water, hotbar, backpack, crafting, cooking and messages.
+## Wooden camp-style panels: health, food and water, hotbar, backpack, crafting, cooking and messages.
 
 signal craft_pressed(recipe: Dictionary)
 signal cook_pressed(recipe: Dictionary)
 signal eat_pressed(id: String)
 
 signal help_pressed
+signal fuel_pressed
+signal slot_clicked
 
 const CONTROLS := [
 	["W A S D", "Walk"], ["Shift", "Run"], ["F", "Interact"], ["1 - 8", "Hold an item"],
-	["Left click", "Eat or swing"], ["Tab", "Backpack"], ["C", "Crafting"],
+	["Left click", "Eat, swing or place"], ["Right click", "Throw the spear"], ["R", "Turn what you're placing"], ["X", "Pack up a structure"], ["Tab", "Backpack"], ["C", "Crafting"],
 	["Mouse wheel", "Zoom"], ["Esc", "Close menus"], ["F1", "Debug sliders"], ["H", "Show or hide this"]]
 
 var inventory: Inventory
@@ -18,6 +20,7 @@ var help_button := Button.new()
 var _help: PanelContainer
 var selected := 0
 var _root := Control.new()
+var _health := Meter.new()
 var _hunger := Meter.new()
 var _thirst := Meter.new()
 var _prompt: PanelContainer
@@ -32,6 +35,11 @@ var _sections := {}  # category name -> its block in the crafting menu
 var _tabs := {}  # category name -> its button
 var _cook: PanelContainer
 var _cook_bar: ProgressBar
+var _fuel_bar: ProgressBar
+var _fuel_label: Label
+var _fuel_button: Button
+var _night: ColorRect  # covers the screen when you pass out
+var _night_label: Label
 var _recipe_buttons: Array[Dictionary] = []  # {"button": Button, "recipe": Dictionary}
 
 
@@ -63,16 +71,27 @@ func _ready() -> void:
 	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
+	_night = ColorRect.new()
+	_night.color = Color(0.05, 0.03, 0.04)
+	_night.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_night.modulate.a = 0.0
+	_night.visible = false
+	_root.add_child(_night)
+	_night_label = _label(_night, "", 40)
+	_night_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_night_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
 	inventory.changed.connect(refresh)
 	refresh()
 
 
-## Food and water in the bottom left corner, with no panel behind them.
+## Health, food and water in the bottom left corner, with no panel behind them.
 func _build_status() -> void:
+	_health.kind = "health"
 	_hunger.kind = "food"
 	_thirst.kind = "water"
 	var bottom := -20.0
-	for meter: Meter in [_thirst, _hunger]:
+	for meter: Meter in [_thirst, _hunger, _health]:
 		_root.add_child(meter)
 		meter.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 		meter.offset_left = 22
@@ -211,7 +230,16 @@ func _show_category(tab: String) -> void:
 func _build_cooking() -> void:
 	_cook = _bubble(Control.PRESET_CENTER, Vector2(0, -60))
 	var column := _column(_cook, 12)
-	_label(column, "Campfire cooking", 30)
+	_label(column, "Campfire", 30)
+	_fuel_label = _label(column, "", 18)
+	_fuel_bar = _bar(column, 360, Color(0.93, 0.62, 0.22))
+	_fuel_button = Button.new()
+	_fuel_button.focus_mode = Control.FOCUS_NONE
+	_fuel_button.custom_minimum_size = Vector2(360, 48)
+	_fuel_button.add_theme_font_size_override("font_size", 20)
+	Look.button(_fuel_button, Look.FRAME.darkened(0.25), Look.FRAME.darkened(0.1))
+	_fuel_button.pressed.connect(func() -> void: fuel_pressed.emit())
+	column.add_child(_fuel_button)
 	for recipe in Items.COOK:
 		_recipe(column, recipe, cook_pressed)
 	_cook_bar = _bar(column, 340, Color(1.0, 0.45, 0.12))
@@ -265,6 +293,7 @@ func _slot(parent: Node, index: int) -> ItemSlot:
 func _slot_pressed(index: int) -> void:
 	if index < Inventory.HOTBAR:
 		select(index)
+		slot_clicked.emit()
 
 
 func refresh() -> void:
@@ -333,6 +362,32 @@ func set_cook_progress(fraction: float) -> void:
 	_cook_bar.value = fraction * 100.0
 
 
+## The campfire's wood, 0 to 100.
+func set_fuel(value: float) -> void:
+	if not _cook.visible:
+		return
+	_fuel_bar.value = value
+	_fuel_label.text = "Out! Add wood to light it again." if value <= 0.0 else "Burning low" if value < 25.0 else "Burning well"
+	var wood := inventory.count("wood")
+	_fuel_button.text = "Add wood  (you have %d)" % wood
+	_fuel_button.disabled = wood == 0
+
+
+## Fades the screen to dark with a line of text, or back again.
+func fade(dark: bool, text := "") -> void:
+	if dark:
+		_night_label.text = text
+		_night.visible = true
+	var t := create_tween()
+	t.tween_property(_night, "modulate:a", 1.0 if dark else 0.0, 0.8)
+	if not dark:
+		t.tween_callback(func() -> void: _night.visible = false)
+
+
+func set_health(value: float) -> void:
+	_health.value = value
+
+
 func set_hunger(value: float) -> void:
 	_hunger.value = value
 
@@ -343,8 +398,12 @@ func set_thirst(value: float) -> void:
 
 func show_prompt(text: String) -> void:
 	_prompt.visible = text != "" and not menu_open()
-	_prompt_key.visible = text.begins_with("F  ")
-	_prompt_label.text = text.trim_prefix("F  ")
+	# "F  Pick berries" shows F as a key cap.
+	_prompt_key.visible = text.substr(1, 2) == "  "
+	if _prompt_key.visible:
+		_prompt_key.text = text[0]
+		text = text.substr(3)
+	_prompt_label.text = text
 	_prompt.reset_size()
 
 

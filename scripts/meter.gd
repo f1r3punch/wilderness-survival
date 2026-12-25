@@ -1,11 +1,11 @@
 class_name Meter
 extends Control
-## A chunky food or water gauge: round wooden badge, then a bar that drains.
+## A chunky health, food or water gauge: round wooden badge, then a bar that drains.
 ## Wobbles and glows red when it runs low.
 
 const LOW := 25.0
 
-var kind := "food"  # "food" or "water"
+var kind := "food"  # "health", "food" or "water"
 var value := 100.0
 var _shown := 100.0
 var _time := 0.0
@@ -26,6 +26,8 @@ func _draw() -> void:
 	var low := value < LOW
 	var pulse := (sin(_time * 6.0) * 0.5 + 0.5) if low else 0.0
 	var color := Color(0.96, 0.60, 0.20) if kind == "food" else Color(0.33, 0.72, 0.88)
+	if kind == "health":
+		color = Color(0.86, 0.27, 0.27)
 	color = color.lerp(Color(0.92, 0.22, 0.14), pulse * 0.75)
 
 	# Bar: wooden trough with a rounded fill and a soft highlight.
@@ -52,7 +54,9 @@ func _draw() -> void:
 	draw_circle(c + Vector2(0, 3), 27, Color(0, 0, 0, 0.3), true, -1.0, true)
 	draw_circle(c, 27, Look.FRAME, true, -1.0, true)
 	draw_circle(c, 22, Look.INSET.lerp(Color(0.6, 0.12, 0.08), pulse * 0.6), true, -1.0, true)
-	if kind == "food":
+	if kind == "health":
+		_heart(c)
+	elif kind == "food":
 		_drumstick(c)
 	else:
 		_drop(c)
@@ -66,6 +70,14 @@ func _drumstick(c: Vector2) -> void:
 	draw_circle(c + Vector2(4, -4), 10.5, Color(0.80, 0.42, 0.17), true, -1.0, true)
 	draw_circle(c + Vector2(-1, 1), 7.0, Color(0.80, 0.42, 0.17), true, -1.0, true)
 	draw_circle(c + Vector2(6, -7), 4.0, Color(0.95, 0.62, 0.32), true, -1.0, true)
+
+
+func _heart(c: Vector2) -> void:
+	var red := Color(0.93, 0.30, 0.30)
+	draw_circle(c + Vector2(-5.5, -4), 6.8, red, true, -1.0, true)
+	draw_circle(c + Vector2(5.5, -4), 6.8, red, true, -1.0, true)
+	draw_colored_polygon(PackedVector2Array([c + Vector2(-11.6, -1), c + Vector2(0, -5), c + Vector2(11.6, -1), c + Vector2(0, 13)]), red)
+	draw_circle(c + Vector2(-6.5, -5.5), 2.4, Color(1.0, 0.78, 0.75), true, -1.0, true)
 
 
 func _drop(c: Vector2) -> void:

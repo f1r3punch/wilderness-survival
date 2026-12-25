@@ -73,6 +73,10 @@ func regrow() -> void:
 	var camper: Node3D = get_tree().get_first_node_in_group("camper")
 	if camper and camper.position.distance_to(position) < reach:
 		return  # tries again next moment
+	# Nor up through something that's been built here.
+	for s: Structure in get_tree().get_nodes_in_group("structures"):
+		if s.position.distance_to(position) < s.footprint + reach - 0.6:
+			return
 	set_process(false)
 	alive = true
 	_hits = 0

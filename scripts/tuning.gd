@@ -5,6 +5,9 @@ class_name Tuning
 const SLIDERS: Array[Array] = [
 	["food_drain", "Food drain", 0.0, 10.0, 0.1, "x", 1.0],
 	["water_drain", "Water drain", 0.0, 10.0, 0.1, "x", 1.0],
+	["health_drain", "Health lost, starving", 0.0, 10.0, 0.1, "x", 1.0],
+	["health_heal", "Healing speed", 0.0, 10.0, 0.1, "x", 1.0],
+	["fire_burn", "Campfire burns wood", 0.0, 10.0, 0.1, "x", 1.0],
 	["food_gain", "Food from eating", 0.1, 5.0, 0.1, "x", 1.0],
 	["water_gain", "Water per drink", 5.0, 100.0, 5.0, "", 25.0],
 	["walk_speed", "Walking speed", 0.3, 4.0, 0.1, "x", 1.0],
@@ -15,6 +18,7 @@ const SLIDERS: Array[Array] = [
 	["loose_regrow", "Sticks & stones return", 5.0, 900.0, 5.0, "s", 300.0],
 	["node_regrow", "Trees & boulders return", 5.0, 900.0, 5.0, "s", 300.0],
 	["berry_regrow", "Berries return", 5.0, 900.0, 5.0, "s", 30.0],
+	["bunny_return", "Bunnies return", 5.0, 900.0, 5.0, "s", 180.0],
 	["cook_time", "Cooking time", 0.5, 20.0, 0.5, "s", 2.0],
 	["bite_time", "Longest wait for a fish", 0.5, 30.0, 0.5, "s", 5.0],
 	["nature_volume", "Nature volume", 0.0, 200.0, 5.0, "%", 100.0],
