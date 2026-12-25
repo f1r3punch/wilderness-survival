@@ -1,0 +1,59 @@
+shader_type spatial;
+render_mode cull_disabled, specular_schlick_ggx;
+
+uniform sampler2D depth_tex : hint_depth_texture, filter_linear;
+uniform vec3 shallow_color : source_color = vec3(0.30, 0.72, 0.68);
+uniform vec3 deep_color : source_color = vec3(0.05, 0.24, 0.40);
+uniform vec3 foam_color : source_color = vec3(0.95, 0.97, 0.90);
+
+varying vec3 world_pos;
+
+float wave(vec2 p) {
+	return sin(p.x * 2.1 + TIME * 1.3) * 0.5
+		+ sin(p.y * 2.7 - TIME * 1.1) * 0.35
+		+ sin((p.x + p.y) * 4.3 + TIME * 2.0) * 0.15;
+}
+
+float hash(vec2 c) {
+	return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+void vertex() {
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	VERTEX.y += wave(world_pos.xz) * 0.025;
+}
+
+void fragment() {
+	float raw = texture(depth_tex, SCREEN_UV).r;
+	vec4 behind = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, raw, 1.0);
+	float depth = max(VERTEX.z - behind.z / behind.w, 0.0);
+
+	vec2 p = world_pos.xz;
+	float e = 0.12;
+	vec3 n = normalize(vec3(
+		(wave(p - vec2(e, 0.0)) - wave(p + vec2(e, 0.0))) * 0.12,
+		1.0,
+		(wave(p - vec2(0.0, e)) - wave(p + vec2(0.0, e))) * 0.12));
+	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+
+	vec3 col = mix(shallow_color, deep_color, smoothstep(0.1, 1.6, depth));
+
+	float edge = 1.0 - smoothstep(0.0, 0.28, depth + sin(p.x * 6.0 + p.y * 5.0 + TIME * 2.0) * 0.04);
+	float ring = smoothstep(0.75, 1.0, sin(depth * 18.0 - TIME * 2.5)) * (1.0 - smoothstep(0.2, 0.75, depth));
+	float foam = clamp(edge + ring * 0.6, 0.0, 1.0);
+
+	// Scattered twinkles: a few random spots that fade in and out at different times.
+	vec2 g = p * 3.2;
+	vec2 cell = floor(g);
+	float h = hash(cell);
+	vec2 spot = vec2(hash(cell + 17.0), hash(cell + 43.0)) * 0.6 + 0.2;
+	vec2 d = fract(g) - spot;
+	float star = smoothstep(0.16, 0.0, abs(d.x) * 0.5 + abs(d.y) * 2.0);
+	float glint = step(0.82, h) * star * pow(max(sin(TIME * 2.2 + h * 90.0), 0.0), 10.0);
+
+	ALBEDO = mix(col, foam_color, foam);
+	ROUGHNESS = 0.08;
+	METALLIC = 0.1;
+	EMISSION = vec3(1.0, 0.85, 0.55) * glint * 3.0 + foam_color * foam * 0.08;
+	ALPHA = clamp(smoothstep(0.0, 0.9, depth) * 0.35 + 0.55 + foam, 0.0, 1.0);
+}
