@@ -44,7 +44,10 @@ Birds, wind, waterfall, river, pond, campfire, faint crickets, footsteps for eac
 
 ## Next
 
-Nothing agreed yet. Ask the user how the sound volumes feel, then pick from the ideas below.
+Nothing agreed yet. Two questions are waiting for the user:
+
+1. How do the new sounds and their volumes feel? (Claude can't hear them.)
+2. What to build next: animals to hunt with the spear, a campfire that needs wood to stay lit, or a shelter?
 
 ## Other ideas (not built yet)
 
