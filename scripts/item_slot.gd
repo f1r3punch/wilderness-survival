@@ -1,12 +1,15 @@
 class_name ItemSlot
 extends Button
-## One square in the hotbar or backpack.
+## One square in the hotbar or backpack. Drag an item onto another square to move it.
 
+signal dropped(from_index: int)
+
+var index := 0
 var item := ""
 var amount := 0
 var number := 0  # hotbar key shown in the corner (0 = none)
 var selected := false
-var held := false  # picked up, waiting to be moved
+var held := false  # being dragged right now
 
 
 func _init() -> void:
@@ -26,6 +29,32 @@ func show_item(id: String, how_many: int) -> void:
 	amount = how_many
 	tooltip_text = "" if id == "" else Items.title(id)
 	queue_redraw()
+
+
+func _get_drag_data(_at: Vector2) -> Variant:
+	if item == "":
+		return null
+	var ghost := Control.new()
+	var id := item
+	ghost.draw.connect(func() -> void: Items.draw_icon(ghost, id, Vector2.ZERO, 56))
+	set_drag_preview(ghost)
+	held = true
+	queue_redraw()
+	return {"slot": index}
+
+
+func _can_drop_data(_at: Vector2, data: Variant) -> bool:
+	return data is Dictionary and data.has("slot")
+
+
+func _drop_data(_at: Vector2, data: Variant) -> void:
+	dropped.emit(int(data["slot"]))
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_DRAG_END and held:
+		held = false
+		queue_redraw()
 
 
 func _draw() -> void:

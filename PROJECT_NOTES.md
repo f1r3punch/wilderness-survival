@@ -9,10 +9,11 @@ A cosy forest survival game made in Godot 4.8.
 | Key | What it does |
 | --- | --- |
 | W A S D / arrows | Walk |
-| F | Pick up, harvest, chop, mine, fish, cook |
+| F | Pick up (hold to keep gathering), harvest, chop, mine, fish, cook, drink |
 | 1 to 8 | Hold a hotbar item |
 | Left click | Eat the food in your hand, or swing your tool |
-| Tab (or I) | Open the backpack and make tools |
+| Tab (or I) | Open the backpack; drag items to move them |
+| C | Open the crafting menu |
 | Right click in backpack | Eat food |
 | Esc | Close a menu |
 | Mouse wheel | Zoom |
@@ -20,11 +21,11 @@ A cosy forest survival game made in Godot 4.8.
 ## How to play
 
 1. Pick up loose sticks and stones near camp.
-2. Press Tab and make an axe (3 sticks, 2 stones) and a pickaxe (3 sticks, 3 stones).
-3. Chop trees for wood and mine boulders for stone. Both grow back after a minute.
+2. Press C and make an axe (3 sticks, 2 stones) and a pickaxe (3 sticks, 3 stones).
+3. Chop trees, then pick the logs and sticks up off the ground. Mine boulders for stone. Trees and boulders grow back after a minute; loose sticks and stones after 5 minutes.
 4. Make a fishing pole (4 sticks, 1 wood), stand by the pond, press F to cast, and press F again when the "!" appears.
 5. Cook at the campfire: 1 raw fish, or 5 berries.
-6. Eat to keep your food bar up. If it empties you walk slowly (you can't die).
+6. Eat to keep your food bar up, and drink at the pond's edge with F to keep your water bar up. If either empties you walk slowly (you can't die).
 
 A spear (4 sticks, 1 stone) can be made and swung; there is nothing to fight yet.
 
@@ -48,4 +49,4 @@ Look to aim for: the "Split-Level Lives" concept set, https://opengame.io/gui?se
 
 - All shapes and icons are built by the scripts in `scripts/`; there are no imported art files.
 - Automatic play test (saves screenshots):
-  `godot --path . -s res://tests/smoke_test.gd -- <screenshot folder>`
+  `godot --path . -s res://tests/smoke_test.gd -- <screenshot folder> [gather|camp]`  (run both halves side by side to save time)

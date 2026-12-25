@@ -11,16 +11,19 @@ var selected := 0
 var _root := Control.new()
 var _count: Label
 var _hunger_bar: ProgressBar
+var _thirst_bar: ProgressBar
 var _prompt: PanelContainer
 var _prompt_label: Label
 var _toast: Label
 var _toast_time := 0.0
 var _slots: Array[ItemSlot] = []
 var _bag: PanelContainer
+var _craft: PanelContainer
+var _sections := {}  # category name -> its block in the crafting menu
+var _tabs := {}  # category name -> its button
 var _cook: PanelContainer
 var _cook_bar: ProgressBar
 var _recipe_buttons: Array[Dictionary] = []  # {"button": Button, "recipe": Dictionary}
-var _held := -1
 
 
 func _ready() -> void:
@@ -30,10 +33,11 @@ func _ready() -> void:
 	_build_status()
 	_build_hotbar()
 	_build_bag()
+	_build_crafting()
 	_build_cooking()
 
 	var help := _bubble(Control.PRESET_TOP_RIGHT, Vector2(-24, 24))
-	_label(help, "WASD walk    F interact    1-8 hold item\nLeft click eat or swing    Tab backpack    Wheel zoom", 17)
+	_label(help, "WASD walk    F interact    1-8 hold item\nLeft click eat or swing    Tab backpack    C crafting", 17)
 
 	_prompt = _bubble(Control.PRESET_CENTER_BOTTOM, Vector2(0, -130))
 	_prompt_label = _label(_prompt, "", 26)
@@ -60,13 +64,20 @@ func _build_status() -> void:
 	_count = _label(row, "Berries: 0", 34)
 
 	var hunger := _bubble(Control.PRESET_TOP_LEFT, Vector2(24, 112))
-	var h := _row(hunger, 12)
-	_label(h, "Food", 24)
-	_hunger_bar = _bar(h, 190, Color(1.0, 0.66, 0.18))
+	var bars := _column(hunger, 2)
+	_hunger_bar = _need_row(bars, "Food", Color(1.0, 0.66, 0.18))
+	_thirst_bar = _need_row(bars, "Water", Color(0.36, 0.84, 1.0))
+
+
+func _need_row(parent: Node, text: String, color: Color) -> ProgressBar:
+	var row := _row(parent, 12)
+	_label(row, text, 24).custom_minimum_size.x = 74
+	return _bar(row, 180, color)
 
 
 func _build_hotbar() -> void:
 	var panel := _bubble(Control.PRESET_CENTER_BOTTOM, Vector2(0, -18))
+	panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())  # just the slots
 	var row := _row(panel, 8)
 	for i in Inventory.HOTBAR:
 		var slot := _slot(row, i)
@@ -75,9 +86,7 @@ func _build_hotbar() -> void:
 
 func _build_bag() -> void:
 	_bag = _bubble(Control.PRESET_CENTER, Vector2(0, -60))
-	var columns := _row(_bag, 30)
-
-	var left := _column(columns, 10)
+	var left := _column(_bag, 10)
 	_label(left, "Backpack", 30)
 	var grid := GridContainer.new()
 	grid.columns = 6
@@ -86,13 +95,65 @@ func _build_bag() -> void:
 	left.add_child(grid)
 	for i in range(Inventory.HOTBAR, Inventory.SIZE):
 		_slot(grid, i)
-	_label(left, "Click to move an item. Right-click food to eat it.", 17)
-
-	var right := _column(columns, 10)
-	_label(right, "Make something", 30)
-	for recipe in Items.CRAFT:
-		_recipe(right, recipe, craft_pressed)
+	_label(left, "Drag items to move them. Right-click food to eat it.", 17)
 	_bag.visible = false
+
+
+## Crafting menu: category buttons on the left, everything you can make on the right.
+func _build_crafting() -> void:
+	_craft = _bubble(Control.PRESET_CENTER, Vector2(24, -60))  # clear of the food and water bars
+	var column := _column(_craft, 12)
+	_label(column, "Crafting", 30)
+	var row := _row(column, 22)
+	var side := _column(row, 10)
+	for tab: String in ["All"] + Items.CATEGORIES:
+		var button := Button.new()
+		button.text = tab
+		button.focus_mode = Control.FOCUS_NONE
+		button.custom_minimum_size = Vector2(150, 54)
+		button.add_theme_font_size_override("font_size", 22)
+		button.pressed.connect(_show_category.bind(tab))
+		side.add_child(button)
+		_tabs[tab] = button
+
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(750, 500)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	row.add_child(scroll)
+	var list := _column(scroll, 14)
+	for category in Items.CATEGORIES:
+		var section := _column(list, 8)
+		_label(section, category, 22)
+		var grid := GridContainer.new()
+		grid.columns = 2
+		grid.add_theme_constant_override("h_separation", 12)
+		grid.add_theme_constant_override("v_separation", 10)
+		section.add_child(grid)
+		for recipe in Items.CRAFT:
+			if recipe["category"] == category:
+				_recipe(grid, recipe, craft_pressed)
+		for recipe in Items.COOK:
+			if recipe["category"] == category:
+				_recipe(grid, recipe, cook_pressed, true)
+		_sections[category] = section
+	_show_category("All")
+	_craft.visible = false
+
+
+func _show_category(tab: String) -> void:
+	for category: String in _sections:
+		_sections[category].visible = tab == "All" or tab == category
+	for name_: String in _tabs:
+		var on := name_ == tab
+		for state in ["normal", "hover", "pressed"]:
+			var style := StyleBoxFlat.new()
+			style.bg_color = Color(0.25, 0.68, 0.92) if on else Color(0.05, 0.22, 0.46)
+			if state == "hover" and not on:
+				style.bg_color = Color(0.12, 0.42, 0.74)
+			style.border_color = Color(1.0, 0.82, 0.25) if on else Color(0.42, 0.70, 0.94)
+			style.set_border_width_all(3)
+			style.set_corner_radius_all(20)
+			_tabs[name_].add_theme_stylebox_override(state, style)
 
 
 func _build_cooking() -> void:
@@ -107,7 +168,8 @@ func _build_cooking() -> void:
 	_cook.visible = false
 
 
-func _recipe(parent: Node, recipe: Dictionary, what: Signal) -> void:
+## One recipe card. campfire_only cards are for information: cooking happens at the fire.
+func _recipe(parent: Node, recipe: Dictionary, what: Signal, campfire_only := false) -> void:
 	var button := Button.new()
 	button.focus_mode = Control.FOCUS_NONE
 	button.custom_minimum_size = Vector2(360, 66)
@@ -119,26 +181,34 @@ func _recipe(parent: Node, recipe: Dictionary, what: Signal) -> void:
 		style.set_border_width_all(3)
 		style.set_corner_radius_all(20)
 		button.add_theme_stylebox_override(state, style)
-	var needs: PackedStringArray = []
-	for id: String in recipe["needs"]:
-		needs.append("%d %s" % [recipe["needs"][id], Items.title(id).to_lower()])
 	button.draw.connect(func() -> void:
 		var font := button.get_theme_default_font()
 		var fade := Color(1, 1, 1, 0.55) if button.disabled else Color.WHITE
 		Items.draw_icon(button, recipe["makes"], Vector2(36, 33), 42)
 		button.draw_string(font, Vector2(72, 29), Items.title(recipe["makes"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, fade)
-		button.draw_string(font, Vector2(72, 53), "Needs " + ", ".join(needs), HORIZONTAL_ALIGNMENT_LEFT, -1, 16,
-				fade * Color(0.80, 0.92, 1.0)))
+		var x := 72.0
+		if campfire_only:
+			button.draw_string(font, Vector2(x, 53), "At the campfire:", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1.0, 0.75, 0.45))
+			x += font.get_string_size("At the campfire:  ", HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+		# What you have / what it takes, in orange when you're short.
+		for id: String in recipe["needs"]:
+			var need: int = recipe["needs"][id]
+			var have := inventory.count(id)
+			var text := "%s %d/%d" % [Items.title(id), have, need]
+			button.draw_string(font, Vector2(x, 53), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16,
+					Color(0.85, 1.0, 0.88) if have >= need else Color(1.0, 0.68, 0.45))
+			x += font.get_string_size(text + "    ", HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x)
 	button.pressed.connect(func() -> void: what.emit(recipe))
 	parent.add_child(button)
-	_recipe_buttons.append({"button": button, "recipe": recipe})
+	_recipe_buttons.append({"button": button, "recipe": recipe, "info": campfire_only})
 
 
 func _slot(parent: Node, index: int) -> ItemSlot:
 	var slot := ItemSlot.new()
 	parent.add_child(slot)
 	slot.pressed.connect(_slot_pressed.bind(index))
-	slot.set_meta("index", index)
+	slot.index = index
+	slot.dropped.connect(func(from: int) -> void: inventory.swap(from, index))
 	slot.gui_input.connect(func(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
 			if Items.food(inventory.id_at(index)) > 0:
@@ -148,29 +218,19 @@ func _slot(parent: Node, index: int) -> ItemSlot:
 
 
 func _slot_pressed(index: int) -> void:
-	if not _bag.visible:
+	if index < Inventory.HOTBAR:
 		select(index)
-		return
-	if _held == -1:
-		if inventory.id_at(index) != "":
-			_held = index
-			refresh()
-	else:
-		var from := _held
-		_held = -1
-		inventory.swap(from, index)
 
 
 func refresh() -> void:
 	for slot in _slots:
-		var index: int = slot.get_meta("index")
+		var index := slot.index
 		var data := inventory.slots[index]
 		slot.selected = index == selected
-		slot.held = index == _held
 		slot.show_item(data.get("id", ""), data.get("count", 0))
 	for entry in _recipe_buttons:
 		var button: Button = entry["button"]
-		button.disabled = not inventory.can_make(entry["recipe"])
+		button.disabled = entry["info"] or not inventory.can_make(entry["recipe"])
 		button.queue_redraw()
 	_count.text = "Berries: %d" % inventory.count("berries")
 
@@ -188,10 +248,31 @@ func cooking_open() -> bool:
 	return _cook.visible
 
 
+func craft_open() -> bool:
+	return _craft.visible
+
+
+func menu_open() -> bool:
+	return _bag.visible or _craft.visible or _cook.visible
+
+
+func close_menus() -> void:
+	_bag.visible = false
+	_craft.visible = false
+	_cook.visible = false
+	refresh()
+
+
+func toggle_crafting() -> void:
+	var open := not _craft.visible
+	close_menus()
+	_craft.visible = open
+
+
 func toggle_bag() -> void:
 	_bag.visible = not _bag.visible
+	_craft.visible = false
 	_cook.visible = false
-	_held = -1
 	refresh()
 
 
@@ -199,6 +280,7 @@ func set_cooking(open: bool) -> void:
 	_cook.visible = open
 	if open:
 		_bag.visible = false
+		_craft.visible = false
 		refresh()
 
 
@@ -211,8 +293,12 @@ func set_hunger(value: float) -> void:
 	_hunger_bar.value = value
 
 
+func set_thirst(value: float) -> void:
+	_thirst_bar.value = value
+
+
 func show_prompt(text: String) -> void:
-	_prompt.visible = text != "" and not _bag.visible and not _cook.visible
+	_prompt.visible = text != "" and not menu_open()
 	_prompt_label.text = text
 	_prompt.reset_size()
 

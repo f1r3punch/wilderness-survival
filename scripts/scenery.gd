@@ -175,6 +175,29 @@ func _loose_things() -> void:
 			_pickup("stick" if i % 5 < 3 else "stone", x, z)
 
 
+## Scatters a felled tree's logs and sticks along where it landed.
+func drop_from_tree(loot: Dictionary, at: Vector3) -> void:
+	var pieces: Array[String] = []
+	for i in int(loot.get("wood", 0)):
+		pieces.append("wood")
+	pieces.append("stick")
+	for i in pieces.size():
+		var x := at.x - 0.7 - i * 0.45
+		if terrain.pond_distance(x, at.z) < Terrain.POND_RADIUS + 0.3:
+			x = at.x + 0.7 + i * 0.45
+		var z := at.z + randf_range(-0.5, 0.5)
+		var p := Pickup.new()
+		p.item = pieces[i]
+		p.amount = 1 if pieces[i] == "wood" else int(loot["stick"])
+		p.once = true
+		var ground := _ground(x, z)
+		p.position = ground + Vector3(0, 0.7, 0)
+		p.rotation.y = randf() * TAU
+		add_child(p)
+		pickups.append(p)
+		p.create_tween().tween_property(p, "position", ground, 0.5).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+
+
 func _pickup(item: String, x: float, z: float) -> void:
 	var p := Pickup.new()
 	p.item = item

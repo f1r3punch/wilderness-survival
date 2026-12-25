@@ -6,6 +6,8 @@ const PICK_RANGE := 1.8
 const FIRE_RANGE := 2.4
 const COOK_SECONDS := 2.0
 const HUNGER_PER_SECOND := 0.22  # a full bar lasts about seven and a half minutes
+const THIRST_PER_SECOND := 0.3  # a full bar lasts about five and a half minutes
+const WATER_PER_DRINK := 25.0
 const BUSH_SPOTS: Array[Vector2] = [
 	Vector2(3.8, -2.8), Vector2(5.2, 1.6), Vector2(-1.8, -5.6), Vector2(-4.6, 6.0),
 	Vector2(10.5, -6.0), Vector2(-9.0, -8.5), Vector2(8.0, 8.5), Vector2(-15.0, 6.0)]
@@ -16,12 +18,13 @@ var bushes: Array[BerryBush] = []
 var scenery := Scenery.new()
 var fishing := Fishing.new()
 var hunger := 100.0
+var thirst := 100.0
 var hud := Hud.new()
 var _terrain := Terrain.new()
 var _camera := Camera3D.new()
 var _zoom := 1.0
 var _target: Node3D  # the bush, pickup, tree or rock in reach
-var _action := ""  # "bush", "pickup", "harvest", "fire", "fish" or ""
+var _action := ""  # "bush", "pickup", "harvest", "fire", "fish", "drink" or ""
 var _busy := 0.0  # short pause between swings
 var _cooking: Dictionary = {}
 var _cook_time := 0.0
@@ -66,7 +69,7 @@ func _setup_input() -> void:
 	var keys := {
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
 		"move_up": [KEY_W, KEY_UP], "move_down": [KEY_S, KEY_DOWN],
-		"interact": [KEY_F], "bag": [KEY_TAB, KEY_I], "close": [KEY_ESCAPE]}
+		"interact": [KEY_F], "bag": [KEY_TAB, KEY_I], "craft": [KEY_C], "close": [KEY_ESCAPE]}
 	for i in Inventory.HOTBAR:
 		keys["slot_%d" % (i + 1)] = [KEY_1 + i]
 	for action: String in keys:
@@ -139,7 +142,9 @@ func _process(delta: float) -> void:
 
 	hunger = maxf(hunger - HUNGER_PER_SECOND * delta, 0.0)
 	hud.set_hunger(hunger)
-	player.speed_scale = 0.6 if hunger <= 0.0 else 1.0
+	thirst = maxf(thirst - THIRST_PER_SECOND * delta, 0.0)
+	hud.set_thirst(thirst)
+	player.speed_scale = 0.6 if hunger <= 0.0 or thirst <= 0.0 else 1.0
 	player.hold(held_item())
 
 	_update_cooking(delta)
@@ -150,6 +155,9 @@ func _process(delta: float) -> void:
 	fishing.update_line(player.rod_tip())
 
 	_find_action()
+	# Holding F keeps gathering whatever is lying around.
+	if _action == "pickup" and _busy <= 0.0 and Input.is_action_pressed("interact") and not hud.menu_open():
+		interact()
 
 
 ## Works out what F would do right now and says so on screen.
@@ -193,9 +201,16 @@ func _find_action() -> void:
 				_target = h
 				_action = "harvest"
 
+	# At the water's edge you can drink, unless you're about to use a tool on something.
+	if _action in ["", "harvest"] and _terrain.pond_distance(here.x, here.z) < Terrain.POND_RADIUS + 1.0:
+		if _action == "" or held_item() != (_target as Harvestable).tool_needed():
+			_action = "drink"
+
 	match _action:
+		"drink":
+			hud.show_prompt("F  Drink water")
 		"pickup":
-			hud.show_prompt("F  Pick up %s" % ("sticks" if (_target as Pickup).item == "stick" else "stones"))
+			hud.show_prompt("F  Pick up %s" % {"stick": "sticks", "stone": "stones", "wood": "log"}[(_target as Pickup).item])
 		"bush":
 			hud.show_prompt("F  Pick berries")
 		"fire":
@@ -219,7 +234,10 @@ func interact() -> void:
 	match _action:
 		"pickup":
 			var p := _target as Pickup
-			if _gain({p.item: Pickup.AMOUNT}, p.position):
+			_busy = 0.3
+			if _gain({p.item: p.amount}, p.position):
+				if p.once:
+					scenery.pickups.erase(p)
 				p.take()
 		"bush":
 			var bush := _target as BerryBush
@@ -231,13 +249,15 @@ func interact() -> void:
 			_swing_at(_target as Harvestable)
 		"fish":
 			_fish()
+		"drink":
+			_drink()
 
 
 func _swing_at(h: Harvestable) -> void:
 	if held_item() != h.tool_needed():
 		var need := Items.title(h.tool_needed()).to_lower()
 		if inventory.count(h.tool_needed()) == 0:
-			hud.message("You need a %s. Press Tab to make one." % need)
+			hud.message("You need %s. Press C to make one." % Items.a_title(h.tool_needed()))
 		else:
 			hud.message("Hold your %s first (number keys)." % need)
 		return
@@ -247,8 +267,23 @@ func _swing_at(h: Harvestable) -> void:
 	player.face(h.position)
 	player.swing()
 	var loot := h.hit()
-	if not loot.is_empty():
+	if loot.is_empty():
+		return
+	if h.kind == "tree":
+		# Wait for the tree to hit the ground, then leave its logs there.
+		await get_tree().create_timer(0.7).timeout
+		scenery.drop_from_tree(loot, h.position)
+	else:
 		_gain(loot, h.position)
+
+
+func _drink() -> void:
+	if thirst > 99.0:
+		hud.message("You're not thirsty.")
+		return
+	player.face(Vector3(Terrain.POND.x, 0, Terrain.POND.y))
+	thirst = minf(thirst + WATER_PER_DRINK, 100.0)
+	hud.message("Refreshing!")
 
 
 func _fish() -> void:
@@ -290,7 +325,7 @@ func craft(recipe: Dictionary) -> void:
 	if not inventory.make(recipe):
 		return
 	var id: String = recipe["makes"]
-	hud.message("You made a %s!" % Items.title(id).to_lower())
+	hud.message("You made %s!" % Items.a_title(id))
 	# Put a new tool straight into the hotbar if it landed in the backpack.
 	for i in range(Inventory.HOTBAR, Inventory.SIZE):
 		if inventory.id_at(i) == id:
@@ -354,16 +389,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		interact()
 	elif event.is_action_pressed("bag"):
 		hud.toggle_bag()
+	elif event.is_action_pressed("craft"):
+		hud.toggle_crafting()
 	elif event.is_action_pressed("close"):
-		if hud.bag_open():
-			hud.toggle_bag()
-		hud.set_cooking(false)
+		hud.close_menus()
 	elif event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_zoom = maxf(_zoom - 0.08, 0.55)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_zoom = minf(_zoom + 0.08, 1.45)
-		elif event.button_index == MOUSE_BUTTON_LEFT and not hud.bag_open() and not hud.cooking_open():
+		elif event.button_index == MOUSE_BUTTON_LEFT and not hud.menu_open():
 			use_held()
 	else:
 		for i in Inventory.HOTBAR:

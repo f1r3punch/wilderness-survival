@@ -15,21 +15,29 @@ const INFO := {
 	"rod": {"name": "Fishing pole", "tool": true},
 }
 
+const CATEGORIES: Array[String] = ["Tools", "Weapons", "Food"]
+
 const CRAFT: Array[Dictionary] = [
-	{"makes": "axe", "needs": {"stick": 3, "stone": 2}},
-	{"makes": "pickaxe", "needs": {"stick": 3, "stone": 3}},
-	{"makes": "spear", "needs": {"stick": 4, "stone": 1}},
-	{"makes": "rod", "needs": {"stick": 4, "wood": 1}},
+	{"makes": "axe", "category": "Tools", "needs": {"stick": 3, "stone": 2}},
+	{"makes": "pickaxe", "category": "Tools", "needs": {"stick": 3, "stone": 3}},
+	{"makes": "spear", "category": "Weapons", "needs": {"stick": 4, "stone": 1}},
+	{"makes": "rod", "category": "Tools", "needs": {"stick": 4, "wood": 1}},
 ]
 
 const COOK: Array[Dictionary] = [
-	{"makes": "cooked_fish", "needs": {"fish": 1}},
-	{"makes": "roast_berries", "needs": {"berries": 5}},
+	{"makes": "cooked_fish", "category": "Food", "needs": {"fish": 1}},
+	{"makes": "roast_berries", "category": "Food", "needs": {"berries": 5}},
 ]
 
 
 static func title(id: String) -> String:
 	return INFO[id]["name"]
+
+
+## "an axe", "a spear"
+static func a_title(id: String) -> String:
+	var word := title(id).to_lower()
+	return ("an " if word[0] in "aeiou" else "a ") + word
 
 
 static func is_tool_item(id: String) -> bool:

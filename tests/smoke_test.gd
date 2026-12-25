@@ -1,7 +1,8 @@
 extends SceneTree
 ## Automatic check: plays through gathering, crafting, chopping, mining, fishing,
 ## cooking and eating, saving screenshots along the way.
-## Run with:  godot --path . -s res://tests/smoke_test.gd -- <folder for screenshots>
+## Run with:  godot --path . -s res://tests/smoke_test.gd -- <folder for screenshots> [gather|camp]
+## Leave the last word off to run everything, or run both halves side by side to save time.
 
 var _failures := 0
 var _game: Node3D
@@ -42,6 +43,49 @@ func _go(where: Vector3) -> void:
 	await _wait(0.5)
 
 
+func _click(control: Control, button := MOUSE_BUTTON_LEFT) -> void:
+	for down in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = button
+		e.position = control.get_global_rect().get_center()
+		e.pressed = down
+		root.push_input(e, true)
+		await _wait(0.12)
+
+
+func _drag(a: Control, b: Control) -> void:
+	var start := a.get_global_rect().get_center()
+	var end := b.get_global_rect().get_center()
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_LEFT
+	e.position = start
+	e.pressed = true
+	root.push_input(e, true)
+	for i in 9:
+		var m := InputEventMouseMotion.new()
+		m.button_mask = MOUSE_BUTTON_MASK_LEFT
+		m.position = start.lerp(end, i / 8.0)
+		m.relative = (end - start) / 8.0
+		root.push_input(m, true)
+		await _wait(0.03)
+		if i == 5:
+			await _shot("8_dragging.png")
+	var up := InputEventMouseButton.new()
+	up.button_index = MOUSE_BUTTON_LEFT
+	up.position = end
+	root.push_input(up, true)
+	await _wait(0.15)
+
+
+## Clicks the button for a recipe in whichever menu is open.
+func _click_recipe(makes: String) -> void:
+	for entry in _game.hud._recipe_buttons:
+		if entry["recipe"]["makes"] == makes and entry["button"].is_visible_in_tree():
+			await _click(entry["button"])
+			return
+	_check(false, makes + " has a visible button")
+
+
 func _hold(id: String) -> void:
 	for i in 8:
 		if _game.inventory.id_at(i) == id:
@@ -68,6 +112,21 @@ func _run() -> void:
 	_check(player.position.distance_to(start) > 1.5, "walking moves the camper")
 	_check(absf(player.position.y) < 0.5, "camper stays on the ground")
 
+	var part: String = args[1] if args.size() > 1 else "all"
+	if part == "camp":
+		# Start with what the gathering half would have collected.
+		for item in [["berries", 6], ["axe", 1], ["pickaxe", 1], ["stick", 6], ["stone", 6], ["wood", 4]]:
+			inv.add(item[0], item[1])
+	else:
+		await _gathering(inv)
+	if part != "gather":
+		await _camp_life(inv)
+	print("FPS ", Engine.get_frames_per_second())
+	print("RESULT: ", "OK" if _failures == 0 else "%d failures" % _failures)
+	quit(_failures)
+
+
+func _gathering(inv) -> void:
 	var bush = _game.bushes[0]
 	await _go(bush.position + Vector3(0.2, 0.1, 1.1))
 	await _press(KEY_F)
@@ -85,10 +144,16 @@ func _run() -> void:
 	await _press(KEY_TAB)
 	_check(_game.hud.bag_open(), "Tab opens the backpack")
 	await _shot("2_backpack.png")
-	_game.craft(Items.CRAFT[0])
-	_game.craft(Items.CRAFT[1])
-	_check(inv.count("axe") == 1 and inv.count("pickaxe") == 1, "axe and pickaxe can be made")
-	await _press(KEY_TAB)
+	await _press(KEY_C)
+	_check(_game.hud.craft_open() and not _game.hud.bag_open(), "C swaps to the crafting menu")
+	await _shot("2b_crafting.png")
+	await _click_recipe("axe")
+	await _click(_game.hud._tabs["Tools"])
+	await _click_recipe("pickaxe")
+	await _shot("2c_crafting_tools.png")
+	_check(inv.count("axe") == 1 and inv.count("pickaxe") == 1, "axe and pickaxe can be made by clicking")
+	await _press(KEY_C)
+	_check(not _game.hud.menu_open(), "C closes it again")
 
 	var tree = null
 	var rock = null
@@ -105,7 +170,15 @@ func _run() -> void:
 	for i in 3:
 		await _press(KEY_F)
 		await _wait(0.4)
-	_check(not tree.alive and inv.count("wood") == 4, "axe fells the tree for wood")
+	_check(not tree.alive and inv.count("wood") == 0, "felled tree puts nothing straight in the backpack")
+	await _wait(1.2)
+	await _shot("3b_logs.png")
+	var sticks: int = inv.count("stick")
+	for drop in _game.scenery.pickups.filter(func(p): return p.once):
+		if is_instance_valid(drop):
+			await _go(drop.position + Vector3(0, 0.2, 0.2))
+			await _press(KEY_F)
+	_check(inv.count("wood") == 4 and inv.count("stick") >= sticks + 2, "logs and sticks are picked up off the ground")
 	await _hold("pickaxe")
 	await _go(rock.position + Vector3(0.0, 0.3, rock.reach - 0.2))
 	var before: int = inv.count("stone")
@@ -114,6 +187,8 @@ func _run() -> void:
 		await _wait(0.4)
 	_check(not rock.alive and inv.count("stone") == before + 4, "pickaxe breaks the boulder for stone")
 
+
+func _camp_life(inv) -> void:
 	# Gather the rest of the sticks needed for the pole and spear.
 	inv.add("stick", 8)
 	inv.add("stone", 2)
@@ -121,6 +196,13 @@ func _run() -> void:
 	_game.craft(Items.CRAFT[3])
 	_check(inv.count("spear") == 1 and inv.count("rod") == 1, "spear and fishing pole can be made")
 
+	_game.thirst = 40.0
+	await _hold("spear")
+	await _go(Vector3(Terrain.POND.x + Terrain.POND_RADIUS + 0.3, 0.3, Terrain.POND.y + 1.0))
+	await _wait(0.8)
+	await _shot("4a_drink.png")
+	await _press(KEY_F)
+	_check(_game.thirst > 60.0, "drinking from the pond fills the water bar")
 	await _hold("rod")
 	await _go(Vector3(Terrain.POND.x + Terrain.POND_RADIUS + 0.3, 0.3, Terrain.POND.y + 1.0))
 	await _wait(1.0)
@@ -155,11 +237,13 @@ func _run() -> void:
 	_game.hud.eat_pressed.emit("roast_berries")
 	_check(_game.hunger > 65.0 and inv.count("roast_berries") == 0, "food can be eaten from the backpack")
 	await _shot("7_backpack_full.png")
+	var from: String = inv.id_at(1)
+	await _drag(_game.hud._slots[1], _game.hud._slots[20])
+	_check(from != "" and inv.id_at(20) == from and inv.id_at(1) == "", "dragging moves an item to the backpack")
+	await _drag(_game.hud._slots[20], _game.hud._slots[1])
+	_check(inv.id_at(1) == from, "and back to the hotbar")
 	await _press(KEY_TAB)
 
 	await _hold("spear")
 	await _wait(0.6)
 	await _shot("6_spear.png")
-	print("FPS ", Engine.get_frames_per_second())
-	print("RESULT: ", "OK" if _failures == 0 else "%d failures" % _failures)
-	quit(_failures)
