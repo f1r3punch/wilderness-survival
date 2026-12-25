@@ -20,7 +20,7 @@ jobs:
       - name: Download Godot & Export Templates
         run: |
           HOST="https://github.com"
-          REPO="godotengine/godot/releases/download/${GODOT_VERSION}-${GODOT_RELEASE}"
+          REPO="godotengine/godot-builds/releases/download/${GODOT_VERSION}-${GODOT_RELEASE}"
           curl -fLO "${HOST}/${REPO}/Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_macos.universal.zip"
           unzip -q "Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_macos.universal.zip"
 
