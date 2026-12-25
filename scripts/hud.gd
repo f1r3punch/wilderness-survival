@@ -26,11 +26,11 @@ func _ready() -> void:
 	_count = _label(row, "Berries: 0", 34)
 
 	_prompt = _bubble(root, Control.PRESET_CENTER_BOTTOM, Vector2(0, -130))
-	_label(_prompt, "Press  E  to pick berries", 28)
+	_label(_prompt, "Press  F  to pick berries", 28)
 	_prompt.visible = false
 
 	var help := _bubble(root, Control.PRESET_CENTER_BOTTOM, Vector2(0, -24))
-	_label(help, "W A S D  walk      E  pick      Mouse wheel  zoom", 20)
+	_label(help, "W A S D  walk      F  pick      Mouse wheel  zoom", 20)
 
 
 func _bubble(root: Control, preset: Control.LayoutPreset, offset: Vector2) -> PanelContainer:

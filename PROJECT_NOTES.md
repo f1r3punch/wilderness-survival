@@ -4,7 +4,7 @@ A cosy forest survival game made in Godot 4.8.
 
 **To play:** double-click `Play Wilderness Survival.bat`.
 
-**Controls:** W A S D (or arrow keys) to walk, E to pick berries, mouse wheel to zoom.
+**Controls:** W A S D (or arrow keys) to walk, F to pick berries, mouse wheel to zoom.
 
 ## The look we're aiming for
 

@@ -51,7 +51,7 @@ func _ready() -> void:
 func _setup_input() -> void:
 	var keys := {
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
-		"move_up": [KEY_W, KEY_UP], "move_down": [KEY_S, KEY_DOWN], "pick": [KEY_E]}
+		"move_up": [KEY_W, KEY_UP], "move_down": [KEY_S, KEY_DOWN], "pick": [KEY_F]}
 	for action: String in keys:
 		if InputMap.has_action(action):
 			continue

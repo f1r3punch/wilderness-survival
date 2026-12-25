@@ -43,10 +43,10 @@ func _run() -> void:
 	var bush = game.bushes[0]
 	player.position = bush.position + Vector3(0.2, 0.1, 1.1)
 	await _wait(1.0)
-	Input.parse_input_event(_key(KEY_E, true))
+	Input.parse_input_event(_key(KEY_F, true))
 	await _wait(0.2)
-	Input.parse_input_event(_key(KEY_E, false))
-	_check(game.berries == 3, "pressing E picks 3 berries")
+	Input.parse_input_event(_key(KEY_F, false))
+	_check(game.berries == 3, "pressing F picks 3 berries")
 	_check(not bush.ripe, "picked bush is bare")
 	await _shot(folder, "2_picked.png")
 
