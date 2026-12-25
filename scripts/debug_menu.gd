@@ -6,6 +6,7 @@ var panel: PanelContainer
 var sliders := {}  # key -> HSlider
 var _game: Node3D
 var _hud: Hud
+var _title: Label
 var _levels := {}  # "health" / "hunger" / "thirst" -> HSlider
 
 
@@ -14,7 +15,8 @@ func setup(game: Node3D, hud: Hud) -> void:
 	_hud = hud
 	panel = hud._bubble(Control.PRESET_TOP_RIGHT, Vector2(-22, 80))
 	var column := hud._column(panel, 3)
-	hud._label(column, "Grown-up settings  (Menu to close)" if TouchControls.on else "Debug  (F1 to close)", 22)
+	_title = hud._label(column, "", 22)
+	apply_controls()
 	for level: Array in [["health", "Health now"], ["hunger", "Food level now"], ["thirst", "Water level now"]]:
 		var key: String = level[0]
 		var slider := _slider(column, level[1], 0.0, 100.0, 1.0, "")
@@ -37,6 +39,10 @@ func setup(game: Node3D, hud: Hud) -> void:
 	_button(row, "Regrow all", func() -> void: _game.regrow_everything())
 	_button(row, "Reset", reset)
 	panel.visible = false
+
+
+func apply_controls() -> void:
+	_title.text = "Grown-up settings  (Menu to close)" if TouchControls.on else "Debug  (F1 to close)"
 
 
 func reset() -> void:

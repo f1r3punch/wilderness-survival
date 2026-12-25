@@ -2,7 +2,7 @@ class_name SettingsMenu
 extends Node
 ## The game menu: sound volumes, key controls and the debug sliders. On the iPad, the parts that
 ## change how the game plays open only after a long press, so little fingers stay out.
-## Volumes, keys and look speed are remembered between games.
+## Volumes, keys, look speed and the choice of iPad or mouse controls are remembered between games.
 
 const HOLD := 1.5
 const VOLUMES := ["nature_volume", "effects_volume", "cricket_volume"]
@@ -20,6 +20,7 @@ var _hud: Hud
 var _pages := {}  # "main", "sound", "keys" -> its column
 var _locked: Array[Control] = []  # hidden until a grown-up holds the button
 var _grown: Button
+var _switch: Button  # iPad controls <-> mouse and keyboard
 var _holding := -1.0
 var _volume_sliders := {}
 var _key_buttons := {}  # action -> Button
@@ -40,13 +41,45 @@ func setup(game: Node3D, hud: Hud) -> void:
 	_hud = hud
 	for action: String in KEYS:
 		_defaults[action] = InputMap.action_get_events(action)
-	panel = hud._bubble(Control.PRESET_CENTER, Vector2.ZERO)
-	var holder := hud._column(panel, 0)
+	_build()
+	_load()
+
+
+func _build() -> void:
+	panel = _hud._bubble(Control.PRESET_CENTER, Vector2.ZERO)
+	var holder := _hud._column(panel, 0)
 	_build_main(holder)
 	_build_sound(holder)
 	_build_keys(holder)
 	panel.visible = false
-	_load()
+
+
+## Makes the menu again after the controls change, keeping it open if it was.
+func rebuild() -> void:
+	var was_open := panel.visible
+	_holding = -1.0
+	_waiting = ""
+	panel.queue_free()
+	_grown = null
+	_pages.clear()
+	_locked.clear()
+	_volume_sliders.clear()
+	_key_buttons.clear()
+	_build()
+	if was_open:
+		open()
+
+
+## Whether to start with iPad controls: what was picked last time, else what the device suggests.
+func wants_touch() -> bool:
+	if "--touch" in OS.get_cmdline_user_args():
+		return true
+	return _saved.get_value("touch", "on", OS.has_feature("mobile"))
+
+
+func _switch_controls() -> void:
+	_save("touch", "on", not TouchControls.on)
+	_game.set_touch.call_deferred(not TouchControls.on)
 
 
 func _page(parent: Node, name_: String, title: String) -> VBoxContainer:
@@ -66,6 +99,9 @@ func _build_main(parent: Node) -> void:
 	_button(column, "Sound", show_page.bind("sound"))
 	_locked = [_button(column, "Controls", show_page.bind("keys")),
 			_button(column, "Debug sliders", open_debug)]
+	_switch = _button(column, "Switch to mouse and keyboard" if TouchControls.on else "Switch to iPad controls",
+			_switch_controls)
+	_locked.append(_switch)
 	if not TouchControls.on:
 		return
 	_grown = _button(column, "Grown-ups: hold for settings", Callable())

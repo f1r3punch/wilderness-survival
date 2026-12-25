@@ -20,6 +20,10 @@ const CONTROLS := [
 var inventory: Inventory
 var _drop_zone := Control.new()
 var help_button := Button.new()
+var _menu_button := Button.new()
+var _hotbar: PanelContainer
+var _bag_hint: Label
+var _cook_hint: Label
 var _help: PanelContainer
 var _help_keys := {}  # the key shown in the help list -> its cap
 var selected := 0
@@ -33,6 +37,7 @@ var _prompt_key: Label
 var _toast: Label
 var _toast_time := 0.0
 var _slots: Array[ItemSlot] = []
+var _slot_size := Vector2.ZERO
 var _bag: PanelContainer
 var _craft: PanelContainer
 var _sections := {}  # category name -> its block in the crafting menu
@@ -59,7 +64,6 @@ func _ready() -> void:
 	_build_cooking()
 
 	_build_help()
-	help_button.visible = not TouchControls.on  # the Menu button covers this
 
 	_prompt = _bubble(Control.PRESET_CENTER_BOTTOM, Vector2(0, -130))
 	var line := _row(_prompt, 12)
@@ -88,6 +92,26 @@ func _ready() -> void:
 	_night_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 	inventory.changed.connect(refresh)
+	apply_controls()
+
+
+## Fits the screen to iPad controls or to mouse and keyboard.
+func apply_controls() -> void:
+	var touch := TouchControls.on
+	help_button.visible = not touch  # the touch Menu button covers these
+	_menu_button.visible = not touch
+	show_help(false)
+	for i in Inventory.HOTBAR:
+		_slots[i].number = 0 if touch else i + 1
+		_slots[i].custom_minimum_size = Vector2(88, 88) if touch else _slot_size
+		_slots[i].queue_redraw()
+	_hotbar.reset_size()
+	_hotbar.offset_left = 0
+	_hotbar.offset_right = 0
+	_hotbar.offset_top = -18
+	_hotbar.offset_bottom = -18
+	_bag_hint.text = "Drag items to move them, or outside to drop them. %s food to eat it." % ("Tap" if touch else "Right-click")
+	_cook_hint.text = "Tap Close when done" if touch else "F or Esc to close"
 	refresh()
 
 
@@ -145,7 +169,7 @@ func _build_help() -> void:
 		_label(grid, control[1], 18)
 	_help.visible = false
 
-	var menu := Button.new()
+	var menu := _menu_button
 	menu.text = "Menu"
 	menu.focus_mode = Control.FOCUS_NONE
 	menu.add_theme_font_size_override("font_size", 22)
@@ -156,7 +180,6 @@ func _build_help() -> void:
 	menu.offset_right = -82
 	menu.offset_top = 20
 	menu.offset_bottom = 68
-	menu.visible = not TouchControls.on
 	menu.pressed.connect(func() -> void: menu_pressed.emit())
 
 
@@ -198,10 +221,8 @@ func _build_hotbar() -> void:
 	panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())  # just the slots
 	var row := _row(panel, 8)
 	for i in Inventory.HOTBAR:
-		var slot := _slot(row, i)
-		slot.number = 0 if TouchControls.on else i + 1
-		if TouchControls.on:
-			slot.custom_minimum_size = Vector2(88, 88)
+		_slot_size = _slot(row, i).custom_minimum_size
+	_hotbar = panel
 
 
 func _build_bag() -> void:
@@ -215,7 +236,7 @@ func _build_bag() -> void:
 	left.add_child(grid)
 	for i in range(Inventory.HOTBAR, Inventory.SIZE):
 		_slot(grid, i)
-	_label(left, "Drag items to move them, or outside to drop them. %s food to eat it." % ("Tap" if TouchControls.on else "Right-click"), 17)
+	_bag_hint = _label(left, "", 17)
 	_bag.visibility_changed.connect(func() -> void: _drop_zone.visible = _bag.visible)
 	_bag.visible = false
 
@@ -289,7 +310,7 @@ func _build_cooking() -> void:
 		_recipe(column, recipe, cook_pressed)
 	_cook_bar = _bar(column, 340, Color(1.0, 0.45, 0.12))
 	_cook_bar.visible = false
-	_label(column, "Tap Close when done" if TouchControls.on else "F or Esc to close", 17)
+	_cook_hint = _label(column, "", 17)
 	_cook.visible = false
 
 

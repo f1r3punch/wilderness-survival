@@ -64,6 +64,7 @@ Waiting for the user:
 - Godot only prepares the Xcode project (`export_project_only`), because signing needs a developer account. The app icon is `icon.svg`; Godot refuses to export for iPad without one.
 - Touch controls (added 2026-12-25, for kids of 5 and 8): invisible thumb stick on the lower left (push far to run), drag the right side to look, pinch to zoom, one big button that does whatever fits and takes out the right tool itself. Extra buttons: Menu, Bag, Make, Throw, Turn, Pack up.
 - On the iPad, Controls and Debug sliders in the Menu open only after holding the Grown-ups button. Sound is open to everyone.
+- The Menu has a button to switch between iPad controls and mouse and keyboard, any time. The game remembers the choice. On iPad controls it sits behind the Grown-ups button. (`set_touch` in `main.gd`; starting with `-- --touch` always begins on iPad controls.)
 - Volumes, keys and look speed are remembered. Keys can be changed in Menu, then Controls.
 - Not yet tried on a real iPad. Touch controls were uploaded to GitHub on 2026-12-25 for the first iPad test; check Actions for the result.
 

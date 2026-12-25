@@ -108,10 +108,7 @@ func _ready() -> void:
 	add_child(settings)
 	settings.setup(self, hud)
 	hud.menu_pressed.connect(_toggle_settings)
-	if TouchControls.on:
-		touch = TouchControls.new()
-		add_child(touch)
-		touch.setup(self, hud)
+	set_touch(settings.wants_touch())
 	hud.craft_pressed.connect(craft)
 	hud.cook_pressed.connect(start_cooking)
 	hud.eat_pressed.connect(eat)
@@ -119,6 +116,25 @@ func _ready() -> void:
 	hud.help_pressed.connect(_toggle_help)
 	hud.fuel_pressed.connect(feed_fire)
 	hud.slot_clicked.connect(func() -> void: sounds.play("click", Vector3.INF, -14.0))
+
+
+## Swaps between the iPad controls and mouse and keyboard, also in the middle of a game.
+func set_touch(on: bool) -> void:
+	TouchControls.on = on
+	if on and not touch:
+		touch = TouchControls.new()
+		add_child(touch)
+		touch.setup(self, hud)
+	elif not on and touch:
+		touch._release_all()
+		touch.queue_free()
+		touch = null
+		scenery.clear_view(Vector3(1e9, 0, 1e9), _yaw)  # leaves come back on every tree
+	if not DisplayServer.is_touchscreen_available():
+		Input.emulate_touch_from_mouse = on  # lets the mouse stand in for a finger on a PC
+	hud.apply_controls()
+	debug.apply_controls()
+	settings.rebuild()
 
 
 func _setup_input() -> void:

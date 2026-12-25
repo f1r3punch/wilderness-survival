@@ -8,6 +8,7 @@ const STICK := 95.0  # ring radius
 const RUN_PUSH := 1.25  # push this far past the ring to run
 
 ## True on an iPad or phone, or when the game is started with "-- --touch" to try it on a PC.
+## The Menu can switch it while playing.
 static var on: bool = OS.has_feature("mobile") or "--touch" in OS.get_cmdline_user_args()
 
 var _game: Node3D
@@ -28,9 +29,6 @@ func setup(game: Node3D, hud: Hud) -> void:
 	_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_canvas.draw.connect(_draw_controls)
 	add_child(_canvas)
-	# Lets a mouse stand in for a finger when trying this on a PC.
-	if not DisplayServer.is_touchscreen_available():
-		Input.emulate_touch_from_mouse = true
 
 
 func _size() -> Vector2:

@@ -236,6 +236,36 @@ func _touching(inv) -> void:
 	await _wait(0.8)
 	_check(_game.builder.structures.size() == 1, "big button places the tent")
 
+	# Swap to mouse and keyboard from the menu, and back again.
+	await _tap("menu")
+	_game.settings._grown.button_down.emit()
+	await _wait(2.0)
+	await _shot("s1_touch_menu.png")
+	await _click(_game.settings._switch)
+	await _wait(0.5)
+	_check(_game.touch == null and not TouchControls.on, "menu switches to mouse and keyboard")
+	_check(_game.settings.is_open() and _game.hud.help_button.visible and _game.hud._slots[0].number == 1,
+			"screen changes to mouse and keyboard style")
+	await _shot("s2_mouse_menu.png")
+	await _press(KEY_ESCAPE)
+	await _shot("s3_mouse.png")
+	var here := player.position
+	Input.action_press("move_left")
+	await _wait(0.8)
+	Input.action_release("move_left")
+	_check(player.position.distance_to(here) > 1.0, "keys walk after switching")
+	await _click(_game.hud._menu_button)
+	await _click(_game.settings._switch)
+	await _wait(0.5)
+	_check(_game.touch != null and TouchControls.on and not _game.hud.help_button.visible, "menu switches back to iPad controls")
+	await _tap("menu")
+	await _wait(0.3)
+	await _tap("bag")
+	_check(_game.hud.bag_open(), "touch buttons work after switching back")
+	await _shot("s4_touch_again.png")
+	var cfg := ConfigFile.new()
+	_check(cfg.load(SettingsMenu.path) == OK and cfg.get_value("touch", "on") == true, "the choice is saved")
+
 
 ## Clicks the button for a recipe in whichever menu is open.
 func _click_recipe(makes: String) -> void:
