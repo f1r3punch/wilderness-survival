@@ -1,7 +1,7 @@
 extends SceneTree
 ## Automatic check: plays through gathering, crafting, chopping, mining, fishing,
 ## cooking and eating, saving screenshots along the way.
-## Run with:  godot --path . -s res://tests/smoke_test.gd -- <folder for screenshots> [gather|camp|world]
+## Run with:  godot --path . -s res://tests/smoke_test.gd -- <folder for screenshots> [gather|camp|world|moves]
 ## Leave the last word off to run everything, or run the parts side by side to save time.
 
 var _failures := 0
@@ -120,7 +120,7 @@ func _run() -> void:
 	_check(absf(player.position.y) < 0.5, "camper stays on the ground")
 
 	var part: String = args[1] if args.size() > 1 else "all"
-	if part == "camp":
+	if part in ["camp", "moves"]:
 		# Start with what the gathering half would have collected.
 		for item in [["berries", 6], ["axe", 1], ["pickaxe", 1], ["stick", 6], ["stone", 6], ["wood", 4]]:
 			inv.add(item[0], item[1])
@@ -130,9 +130,68 @@ func _run() -> void:
 		await _camp_life(inv)
 	if part in ["all", "world"]:
 		await _world()
+	if part in ["all", "moves"]:
+		await _moves(inv)
 	print("FPS ", Engine.get_frames_per_second())
 	print("RESULT: ", "OK" if _failures == 0 else "%d failures" % _failures)
 	quit(_failures)
+
+
+## Running and every action's animation. Saves a strip of poses to look over.
+func _moves(inv) -> void:
+	var player = _game.player
+	_game._zoom = 0.55
+	var pace := {}
+	for how in ["walk", "run"]:
+		await _go(Vector3(-2.0, 0.2, 6.0))
+		await _wait(0.4)
+		if how == "run":
+			Input.action_press("run")
+		Input.action_press("move_right")
+		await _wait(0.6)
+		pace[how] = Vector2(player.velocity.x, player.velocity.z).length()
+		await _pose_shot("m_" + how)
+		Input.action_release("move_right")
+		Input.action_release("run")
+	_check(pace["run"] > pace["walk"] * 1.5, "holding Shift makes you run")
+
+	await _go(Vector3(2.0, 0.2, 5.5))
+	player.body.rotation.y = 1.1
+	await _wait(0.6)
+	await _pose_shot("m_idle")
+	for id in ["axe", "pickaxe", "spear", "rod"]:
+		if inv.count(id) == 0:
+			inv.add(id, 1)
+		await _hold(id)
+		await _wait(0.3)
+		await _pose_shot("m_%s_hold" % id)
+		var action: String = Player.SWINGS[id]
+		var keys: Array = Camper.ACTIONS[action]["keys"]
+		for i in 2:
+			player.body.play(action)
+			while player.body.acting() and player.body._progress < keys[i][0]:
+				await process_frame
+			await _pose_shot("m_%s_%d" % [id, i])
+			await _wait(0.6)
+	await _press(KEY_8)
+	for action in ["pickup", "gather", "drink", "eat"]:
+		var middle: float = Camper.ACTIONS[action]["keys"][1][0]
+		if action == "eat":
+			player.eat("cooked_fish")
+		else:
+			player.body.play(action)
+		while player.body.acting() and player.body._progress < middle:
+			await process_frame
+		await _pose_shot("m_" + action)
+		await _wait(1.2)
+	_check(not player.body.acting(), "every action finishes and returns to idle")
+
+
+## Just the area around the camper.
+func _pose_shot(file: String) -> void:
+	await RenderingServer.frame_post_draw
+	var image := root.get_texture().get_image()
+	image.get_region(Rect2i(650, 260, 300, 330)).save_png(_folder.path_join(file + ".png"))
 
 
 ## The river, the waterfall and the debug menu.
@@ -240,7 +299,7 @@ func _gathering(inv) -> void:
 	await _shot("3_axe.png")
 	for i in 3:
 		await _press(KEY_F)
-		await _wait(0.4)
+		await _wait(0.5)
 	_check(not tree.alive and inv.count("wood") == 0, "felled tree puts nothing straight in the backpack")
 	await _wait(1.2)
 	await _shot("3b_logs.png")
@@ -252,7 +311,7 @@ func _gathering(inv) -> void:
 	var before: int = inv.count("stone")
 	for i in 3:
 		await _press(KEY_F)
-		await _wait(0.4)
+		await _wait(0.5)
 	_check(not rock.alive and inv.count("stone") == before, "broken boulder puts nothing straight in the backpack")
 	await _wait(0.8)
 	await _shot("3c_stones.png")
@@ -279,6 +338,7 @@ func _camp_life(inv) -> void:
 	await _go(Vector3(Terrain.POND.x + Terrain.POND_RADIUS + 0.3, 0.3, Terrain.POND.y + 1.0))
 	await _wait(1.0)
 	await _press(KEY_F)
+	await _wait(0.5)
 	_check(_game.fishing.state == 1, "F casts the line")
 	_game.fishing.force_bite()
 	await _wait(0.3)

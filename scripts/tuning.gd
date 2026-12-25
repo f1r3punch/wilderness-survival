@@ -8,6 +8,8 @@ const SLIDERS: Array[Array] = [
 	["food_gain", "Food from eating", 0.1, 5.0, 0.1, "x", 1.0],
 	["water_gain", "Water per drink", 5.0, 100.0, 5.0, "", 25.0],
 	["walk_speed", "Walking speed", 0.3, 4.0, 0.1, "x", 1.0],
+	["run_speed", "Running speed", 1.0, 4.0, 0.1, "x", 1.7],
+	["run_drain", "Extra drain, running", 1.0, 5.0, 0.1, "x", 1.5],
 	["loot", "Items gathered", 1.0, 10.0, 1.0, "x", 1.0],
 	["hits", "Hits to chop or mine", 1.0, 10.0, 1.0, "", 3.0],
 	["loose_regrow", "Sticks & stones return", 5.0, 900.0, 5.0, "s", 300.0],

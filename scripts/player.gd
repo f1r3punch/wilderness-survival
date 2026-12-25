@@ -1,20 +1,23 @@
 class_name Player
 extends CharacterBody3D
-## The camper: a chunky cartoon character walked with WASD.
+## Moves the camper around. Camper does the animating.
+
+signal stepped(ground: String, running: bool)
 
 const SPEED := 4.2
 const LIMIT := 27.0
+const SWINGS := {"axe": "chop", "pickaxe": "mine", "spear": "thrust", "rod": "cast"}
 
 var camera_yaw := 0.0
-var _model := Node3D.new()
-var _legs: Array[Node3D] = []
-var _arms: Array[Node3D] = []
-var _stride := 0.0
-var _hand := Node3D.new()
-var _tool: Node3D
-var _held_id := ""
-var _swing := 0.0
 var speed_scale := 1.0
+var running := false
+var terrain: Terrain
+var body := Camper.new()
+var _tool: Node3D
+var _food: Node3D
+var _held_id := ""
+var _dust: GPUParticles3D
+var _splash: GPUParticles3D
 
 
 func _ready() -> void:
@@ -27,48 +30,39 @@ func _ready() -> void:
 	add_child(col)
 	floor_snap_length = 0.4
 	floor_max_angle = deg_to_rad(55.0)
-	add_child(_model)
 	add_to_group("camper")
+	add_child(body)
+	body.footstep.connect(_on_footstep)
+	_dust = _puff(Color(0.72, 0.60, 0.42), 0.32, Vector3(0, 0.3, 0))
+	_splash = _puff(Color(0.90, 0.97, 1.0), 0.16, Vector3(0, -6.0, 0))
 
-	var shirt := Make.mat(Color(0.85, 0.36, 0.20))
-	var pants := Make.mat(Color(0.20, 0.28, 0.45))
-	var skin := Make.mat(Color(0.95, 0.72, 0.53))
-	var hair := Make.mat(Color(0.30, 0.17, 0.09))
-	var boot := Make.mat(Color(0.28, 0.18, 0.12))
-	var pack := Make.mat(Color(0.33, 0.45, 0.25))
-	var black := Make.mat(Color(0.08, 0.06, 0.06), 0.3)
 
-	Make.part(_model, Make.capsule(0.27, 0.68), shirt, Vector3(0, 0.84, 0))
-	Make.part(_model, Make.sphere(0.31, 18), skin, Vector3(0, 1.38, 0))
-	Make.part(_model, Make.sphere(0.33, 18), hair, Vector3(0, 1.47, -0.07), Vector3.ZERO, Vector3(1, 0.85, 1))
-	for side in [-0.11, 0.11]:
-		Make.part(_model, Make.sphere(0.04, 8), black, Vector3(side, 1.39, 0.29))
-	Make.part(_model, Make.capsule(0.19, 0.5), pack, Vector3(0, 0.9, -0.3))
-
-	for side in [-1.0, 1.0]:
-		var leg := Node3D.new()
-		leg.position = Vector3(side * 0.13, 0.58, 0)
-		_model.add_child(leg)
-		Make.part(leg, Make.capsule(0.11, 0.55), pants, Vector3(0, -0.24, 0))
-		Make.part(leg, Make.box(Vector3(0.21, 0.15, 0.32)), boot, Vector3(0, -0.5, 0.05))
-		_legs.append(leg)
-		var arm := Node3D.new()
-		arm.position = Vector3(side * 0.33, 1.07, 0)
-		arm.rotation.z = side * 0.12
-		_model.add_child(arm)
-		Make.part(arm, Make.capsule(0.085, 0.5), shirt, Vector3(0, -0.2, 0))
-		Make.part(arm, Make.sphere(0.085, 8), skin, Vector3(0, -0.46, 0))
-		_arms.append(arm)
-	_hand.position = Vector3(0, -0.46, 0.03)
-	_hand.rotation.x = 0.35
-	_arms[0].add_child(_hand)
+## A one-shot burst used under the feet.
+func _puff(color: Color, size: float, gravity: Vector3) -> GPUParticles3D:
+	var p := Make.particles(7, 0.5, size, PackedColorArray([Color(color, 0.0), Color(color, 0.5), Color(color, 0.0)]), false)
+	p.one_shot = true
+	p.emitting = false
+	p.explosiveness = 0.9
+	p.preprocess = 0.0
+	p.local_coords = false
+	var proc: ParticleProcessMaterial = p.process_material
+	proc.direction = Vector3.UP
+	proc.spread = 65.0
+	proc.initial_velocity_min = 0.4
+	proc.initial_velocity_max = 1.0 if gravity.y > 0.0 else 2.2
+	proc.gravity = gravity
+	p.position.y = 0.08
+	add_child(p)
+	return p
 
 
 func _physics_process(delta: float) -> void:
 	var input := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	var dir := Vector3(input.x, 0, input.y).rotated(Vector3.UP, camera_yaw)
-	velocity.x = move_toward(velocity.x, dir.x * SPEED * speed_scale, 30.0 * delta)
-	velocity.z = move_toward(velocity.z, dir.z * SPEED * speed_scale, 30.0 * delta)
+	running = Input.is_action_pressed("run") and dir.length() > 0.1
+	var pace := SPEED * speed_scale * (Tuning.num("run_speed") if running else 1.0)
+	velocity.x = move_toward(velocity.x, dir.x * pace, 30.0 * delta)
+	velocity.z = move_toward(velocity.z, dir.z * pace, 30.0 * delta)
 	velocity.y = -1.0 if is_on_floor() else velocity.y - 20.0 * delta
 	move_and_slide()
 
@@ -81,43 +75,65 @@ func _physics_process(delta: float) -> void:
 	position.x = flat.x
 	position.z = flat.y
 
-	var moving := Vector2(velocity.x, velocity.z).length()
 	if dir.length() > 0.1:
-		_model.rotation.y = lerp_angle(_model.rotation.y, atan2(dir.x, dir.z), 14.0 * delta)
-	_stride += moving * delta * 2.6
-	var swing := sin(_stride) * 0.7 * clampf(moving / SPEED, 0.0, 1.0)
-	for i in 2:
-		var sign_ := 1.0 if i == 0 else -1.0
-		_legs[i].rotation.x = swing * sign_
-		_arms[i].rotation.x = -swing * sign_ * 0.8
-	_model.position.y = absf(swing) * 0.08
-	# Holding something raises the arm a little; using it swings it down.
-	if _held_id != "":
-		_arms[0].rotation.x = swing * -0.3 - 0.45
-	if _swing > 0.0:
-		_swing = maxf(_swing - delta * 3.2, 0.0)
-		_arms[0].rotation.x = -0.45 - sin(_swing * PI) * (1.9 if _held_id != "spear" else 1.2)
+		body.rotation.y = lerp_angle(body.rotation.y, atan2(dir.x, dir.z), 14.0 * delta)
+	body.animate(delta, Vector2(velocity.x, velocity.z).length() / SPEED, running, body.rotation.y)
+
+
+## What's underfoot: "water", "stone", "dirt" or "grass".
+func ground_kind() -> String:
+	return "grass" if terrain == null else terrain.ground_kind(position)
+
+
+func _on_footstep(is_running: bool) -> void:
+	var ground := ground_kind()
+	stepped.emit(ground, is_running)
+	if ground == "water":
+		_splash.restart()
+	elif is_running:
+		_dust.restart()
 
 
 func hold(id: String) -> void:
-	var shown := id if Items.is_tool_item(id) else ""
-	if shown == _held_id:
+	if id == _held_id:
 		return
-	_held_id = shown
+	_held_id = id
 	if _tool:
 		_tool.queue_free()
 		_tool = null
-	if shown != "":
-		_tool = HeldTool.build(shown)
-		_hand.add_child(_tool)
+	if _food:
+		_food.queue_free()
+		_food = null
+	body.tool_kind = id if Items.is_tool_item(id) else ""
+	body.holding_food = Items.food(id) > 0
+	if body.tool_kind != "":
+		_tool = HeldTool.build(id)
+		body.hand.add_child(_tool)
+	elif body.holding_food:
+		_food = HeldTool.build_food(id)
+		body.off_hand.add_child(_food)
 
 
+## Uses whatever is in hand.
 func swing() -> void:
-	_swing = 1.0
+	body.play(SWINGS.get(_held_id, "gather"))
+
+
+func play(action: String) -> void:
+	body.play(action)
+
+
+## Shows the food being eaten, even when it came straight out of the backpack.
+func eat(id: String) -> void:
+	body.play("eat")
+	var bite := HeldTool.build_food(id)
+	body.off_hand.add_child(bite)
+	await get_tree().create_timer(0.9).timeout
+	bite.queue_free()
 
 
 func face(point: Vector3) -> void:
-	_model.rotation.y = atan2(point.x - position.x, point.z - position.z)
+	body.rotation.y = atan2(point.x - position.x, point.z - position.z)
 
 
 func rod_tip() -> Vector3:

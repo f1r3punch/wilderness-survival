@@ -22,5 +22,20 @@ static func build(id: String) -> Node3D:
 	return root
 
 
+## Food as it looks in the palm of the hand.
+static func build_food(id: String) -> Node3D:
+	var root := Node3D.new()
+	root.position = Vector3(0, -0.1, 0.04)
+	if id in ["fish", "cooked_fish"]:
+		var skin := Make.mat(Color(0.42, 0.72, 0.86) if id == "fish" else Color(0.86, 0.54, 0.20), 0.5)
+		Make.part(root, Make.sphere(0.11), skin, Vector3.ZERO, Vector3.ZERO, Vector3(1.7, 0.85, 0.5))
+		Make.part(root, Make.cylinder(0.0, 0.09, 0.12, 4), skin, Vector3(0.2, 0, 0), Vector3(0, 0, PI / 2), Vector3(1, 1, 0.35))
+	else:
+		var berry := Make.mat(Color(0.90, 0.12, 0.22) if id == "berries" else Color(0.72, 0.32, 0.10), 0.35)
+		for at: Vector3 in [Vector3(-0.05, 0, 0), Vector3(0.06, 0, 0.02), Vector3(0, 0.07, 0), Vector3(0, 0, 0.08)]:
+			Make.part(root, Make.sphere(0.06, 8), berry, at)
+	return root
+
+
 ## Where the fishing line starts, relative to the rod.
 const ROD_TIP := Vector3(0, 1.29, 0.54)

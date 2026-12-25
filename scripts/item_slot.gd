@@ -17,8 +17,8 @@ func _init() -> void:
 	focus_mode = Control.FOCUS_NONE
 	for state in ["normal", "hover", "pressed", "disabled"]:
 		var style := StyleBoxFlat.new()
-		style.bg_color = Color(0.05, 0.22, 0.46) if state != "hover" else Color(0.12, 0.42, 0.74)
-		style.border_color = Color(0.42, 0.70, 0.94)
+		style.bg_color = Look.INSET if state != "hover" else Look.INSET_HOVER
+		style.border_color = Look.FRAME
 		style.set_border_width_all(3)
 		style.set_corner_radius_all(18)
 		add_theme_stylebox_override(state, style)
@@ -63,7 +63,7 @@ func _draw() -> void:
 	if selected or held:
 		var ring := StyleBoxFlat.new()
 		ring.draw_center = false
-		ring.border_color = Color(1.0, 0.82, 0.25) if selected else Color(0.55, 1.0, 0.55)
+		ring.border_color = Look.GOLD if selected else Color(0.55, 1.0, 0.55)
 		ring.set_border_width_all(5)
 		ring.set_corner_radius_all(18)
 		draw_style_box(ring, Rect2(Vector2.ZERO, size))
@@ -72,14 +72,14 @@ func _draw() -> void:
 		Items.draw_icon(self, item, size / 2.0, size.x * 0.62)
 		if amount > 1:
 			var at := Vector2(0, size.y - 8)
-			draw_string_outline(font, at, str(amount), HORIZONTAL_ALIGNMENT_RIGHT, size.x - 8, 20, 7, Color(0.02, 0.08, 0.2))
+			draw_string_outline(font, at, str(amount), HORIZONTAL_ALIGNMENT_RIGHT, size.x - 8, 20, 7, Look.INK)
 			draw_string(font, at, str(amount), HORIZONTAL_ALIGNMENT_RIGHT, size.x - 8, 20, Color.WHITE)
 	if number > 0:
-		draw_string(font, Vector2(9, 20), str(number), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.75, 0.90, 1.0))
+		draw_string(font, Vector2(9, 20), str(number), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(Look.CREAM, 0.75))
 
 
 func _gloss() -> StyleBoxFlat:
 	var g := StyleBoxFlat.new()
-	g.bg_color = Color(1, 1, 1, 0.09)
+	g.bg_color = Color(1.0, 0.85, 0.65, 0.07)
 	g.set_corner_radius_all(12)
 	return g

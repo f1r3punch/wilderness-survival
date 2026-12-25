@@ -52,6 +52,7 @@ func _ready() -> void:
 
 	player.position = Vector3(1.0, 0.2, 2.0)
 	player.camera_yaw = CAMERA_YAW
+	player.terrain = _terrain
 	add_child(player)
 
 	_camera.fov = 36.0
@@ -70,7 +71,7 @@ func _setup_input() -> void:
 	var keys := {
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
 		"move_up": [KEY_W, KEY_UP], "move_down": [KEY_S, KEY_DOWN],
-		"interact": [KEY_F], "bag": [KEY_TAB, KEY_I], "craft": [KEY_C], "debug": [KEY_F1], "close": [KEY_ESCAPE]}
+		"interact": [KEY_F], "bag": [KEY_TAB, KEY_I], "craft": [KEY_C], "run": [KEY_SHIFT], "debug": [KEY_F1], "close": [KEY_ESCAPE]}
 	for i in Inventory.HOTBAR:
 		keys["slot_%d" % (i + 1)] = [KEY_1 + i]
 	for action: String in keys:
@@ -141,9 +142,10 @@ func _process(delta: float) -> void:
 	_place_camera(1.0 - exp(-8.0 * delta))
 	_busy = maxf(_busy - delta, 0.0)
 
-	hunger = maxf(hunger - HUNGER_PER_SECOND * Tuning.num("food_drain") * delta, 0.0)
+	var effort := Tuning.num("run_drain") if player.running else 1.0
+	hunger = maxf(hunger - HUNGER_PER_SECOND * Tuning.num("food_drain") * effort * delta, 0.0)
 	hud.set_hunger(hunger)
-	thirst = maxf(thirst - THIRST_PER_SECOND * Tuning.num("water_drain") * delta, 0.0)
+	thirst = maxf(thirst - THIRST_PER_SECOND * Tuning.num("water_drain") * effort * delta, 0.0)
 	hud.set_thirst(thirst)
 	player.speed_scale = (0.6 if hunger <= 0.0 or thirst <= 0.0 else 1.0) * Tuning.num("walk_speed")
 	player.hold(held_item())
@@ -154,6 +156,8 @@ func _process(delta: float) -> void:
 	if fishing.state != Fishing.State.IDLE and (held_item() != "rod" or Vector2(player.velocity.x, player.velocity.z).length() > 0.5):
 		fishing.reel()
 	fishing.update_line(player.rod_tip())
+	player.body.fishing = fishing.state != Fishing.State.IDLE
+	player.body.biting = fishing.state == Fishing.State.BITE
 
 	_find_action()
 	# Holding F keeps gathering whatever is lying around.
@@ -254,12 +258,16 @@ func interact() -> void:
 			var p := _target as Pickup
 			_busy = 0.3
 			if _gain({p.item: p.amount}, p.position):
+				player.face(p.position)
+				player.play("pickup")
 				if p.once:
 					scenery.pickups.erase(p)
 				p.take()
 		"bush":
 			var bush := _target as BerryBush
 			if _gain({"berries": BerryBush.BERRIES_PER_PICK}, bush.position):
+				player.face(bush.position)
+				player.play("gather")
 				bush.harvest()
 		"fire":
 			hud.set_cooking(true)
@@ -281,9 +289,13 @@ func _swing_at(h: Harvestable) -> void:
 		return
 	if _busy > 0.0:
 		return
-	_busy = 0.35
+	_busy = 0.5
 	player.face(h.position)
 	player.swing()
+	# The blow lands part-way through the swing.
+	await get_tree().create_timer(0.25).timeout
+	if not h.alive:
+		return
 	var loot := h.hit()
 	if loot.is_empty():
 		return
@@ -297,23 +309,34 @@ func _swing_at(h: Harvestable) -> void:
 
 
 func _drink() -> void:
+	if _busy > 0.0:
+		return
 	if thirst > 99.0:
 		hud.message("You're not thirsty.")
 		return
 	if _terrain.pond_distance(player.position.x, player.position.z) < Terrain.POND_RADIUS + 1.0:
 		player.face(Vector3(Terrain.POND.x, 0, Terrain.POND.y))
+	_busy = 0.8
+	player.play("drink")
 	thirst = minf(thirst + Tuning.num("water_gain"), 100.0)
 	hud.message("Refreshing!")
 
 
 func _fish() -> void:
 	if fishing.state == Fishing.State.IDLE:
+		if _busy > 0.0:
+			return
+		_busy = 0.7
 		player.face(Vector3(Terrain.POND.x, 0, Terrain.POND.y))
 		player.swing()
-		fishing.cast(player.position)
+		await get_tree().create_timer(0.4).timeout
+		if held_item() == "rod":
+			fishing.cast(player.position)
 	elif fishing.reel():
+		player.play("reel")
 		_gain({"fish": 1}, player.position)
 	else:
+		player.play("reel")
 		hud.message("Nothing on the line yet.")
 
 
@@ -385,6 +408,7 @@ func eat(id: String) -> void:
 	if hunger > 99.0:
 		hud.message("You're full.")
 	elif inventory.remove(id, 1):
+		player.eat(id)
 		hunger = minf(hunger + Items.food(id) * Tuning.num("food_gain"), 100.0)
 		hud.message("You ate: %s" % Items.title(id).to_lower())
 
@@ -401,7 +425,7 @@ func use_held() -> void:
 		if _action == "harvest" and (_target as Harvestable).tool_needed() == id:
 			_swing_at(_target as Harvestable)
 		else:
-			_busy = 0.35
+			_busy = 0.5
 			player.swing()
 
 

@@ -1,6 +1,6 @@
 class_name Hud
 extends CanvasLayer
-## Glossy blue bubble panels: berries, hunger, hotbar, backpack, cooking and messages.
+## Wooden camp-style panels: food and water, hotbar, backpack, crafting, cooking and messages.
 
 signal craft_pressed(recipe: Dictionary)
 signal cook_pressed(recipe: Dictionary)
@@ -9,11 +9,11 @@ signal eat_pressed(id: String)
 var inventory: Inventory
 var selected := 0
 var _root := Control.new()
-var _count: Label
-var _hunger_bar: ProgressBar
-var _thirst_bar: ProgressBar
+var _hunger := Meter.new()
+var _thirst := Meter.new()
 var _prompt: PanelContainer
 var _prompt_label: Label
+var _prompt_key: Label
 var _toast: Label
 var _toast_time := 0.0
 var _slots: Array[ItemSlot] = []
@@ -37,10 +37,17 @@ func _ready() -> void:
 	_build_cooking()
 
 	var help := _bubble(Control.PRESET_TOP_RIGHT, Vector2(-24, 24))
-	_label(help, "WASD walk    F interact    1-8 hold item\nLeft click eat or swing    Tab backpack    C crafting    F1 debug", 17)
+	_label(help, "WASD walk    Shift run    F interact    1-8 hold item\nLeft click eat or swing    Tab backpack    C crafting    F1 debug", 15)
 
 	_prompt = _bubble(Control.PRESET_CENTER_BOTTOM, Vector2(0, -130))
-	_prompt_label = _label(_prompt, "", 26)
+	var line := _row(_prompt, 12)
+	_prompt_key = _label(line, "F", 24)
+	_prompt_key.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_prompt_key.custom_minimum_size = Vector2(38, 38)
+	_prompt_key.add_theme_color_override("font_color", Look.INK)
+	_prompt_key.add_theme_constant_override("outline_size", 0)
+	_prompt_key.add_theme_stylebox_override("normal", Look.box(Look.CREAM, Look.FRAME, 3, 9))
+	_prompt_label = _label(line, "", 25)
 	_prompt.visible = false
 
 	_toast = _label(_root, "", 28)
@@ -57,22 +64,19 @@ func _ready() -> void:
 	refresh()
 
 
+## Food and water in the bottom left corner, with no panel behind them.
 func _build_status() -> void:
-	var berries := _bubble(Control.PRESET_TOP_LEFT, Vector2(24, 24))
-	var row := _row(berries, 14)
-	_icon(row, "berries", 46)
-	_count = _label(row, "Berries: 0", 34)
-
-	var hunger := _bubble(Control.PRESET_TOP_LEFT, Vector2(24, 112))
-	var bars := _column(hunger, 2)
-	_hunger_bar = _need_row(bars, "Food", Color(1.0, 0.66, 0.18))
-	_thirst_bar = _need_row(bars, "Water", Color(0.36, 0.84, 1.0))
-
-
-func _need_row(parent: Node, text: String, color: Color) -> ProgressBar:
-	var row := _row(parent, 12)
-	_label(row, text, 24).custom_minimum_size.x = 74
-	return _bar(row, 180, color)
+	_hunger.kind = "food"
+	_thirst.kind = "water"
+	var bottom := -20.0
+	for meter: Meter in [_thirst, _hunger]:
+		_root.add_child(meter)
+		meter.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+		meter.offset_left = 22
+		meter.offset_right = 22 + meter.custom_minimum_size.x
+		meter.offset_bottom = bottom
+		meter.offset_top = bottom - meter.custom_minimum_size.y
+		bottom -= meter.custom_minimum_size.y + 6
 
 
 func _build_hotbar() -> void:
@@ -101,7 +105,7 @@ func _build_bag() -> void:
 
 ## Crafting menu: category buttons on the left, everything you can make on the right.
 func _build_crafting() -> void:
-	_craft = _bubble(Control.PRESET_CENTER, Vector2(24, -60))  # clear of the food and water bars
+	_craft = _bubble(Control.PRESET_CENTER, Vector2(0, -60))
 	var column := _column(_craft, 12)
 	_label(column, "Crafting", 30)
 	var row := _row(column, 22)
@@ -145,15 +149,10 @@ func _show_category(tab: String) -> void:
 		_sections[category].visible = tab == "All" or tab == category
 	for name_: String in _tabs:
 		var on := name_ == tab
-		for state in ["normal", "hover", "pressed"]:
-			var style := StyleBoxFlat.new()
-			style.bg_color = Color(0.25, 0.68, 0.92) if on else Color(0.05, 0.22, 0.46)
-			if state == "hover" and not on:
-				style.bg_color = Color(0.12, 0.42, 0.74)
-			style.border_color = Color(1.0, 0.82, 0.25) if on else Color(0.42, 0.70, 0.94)
-			style.set_border_width_all(3)
-			style.set_corner_radius_all(20)
-			_tabs[name_].add_theme_stylebox_override(state, style)
+		if on:
+			Look.button(_tabs[name_], Look.FRAME.darkened(0.15), Look.FRAME.darkened(0.15), Look.GOLD)
+		else:
+			Look.button(_tabs[name_], Look.INSET, Look.INSET_HOVER)
 
 
 func _build_cooking() -> void:
@@ -173,17 +172,10 @@ func _recipe(parent: Node, recipe: Dictionary, what: Signal, campfire_only := fa
 	var button := Button.new()
 	button.focus_mode = Control.FOCUS_NONE
 	button.custom_minimum_size = Vector2(360, 66)
-	for state in ["normal", "hover", "pressed", "disabled"]:
-		var style := StyleBoxFlat.new()
-		style.bg_color = {"normal": Color(0.14, 0.55, 0.30), "hover": Color(0.20, 0.70, 0.38),
-				"pressed": Color(0.10, 0.40, 0.22), "disabled": Color(0.07, 0.20, 0.40)}[state]
-		style.border_color = Color(0.62, 0.88, 1.0, 0.8)
-		style.set_border_width_all(3)
-		style.set_corner_radius_all(20)
-		button.add_theme_stylebox_override(state, style)
+	Look.button(button, Look.MOSS, Look.MOSS_HOVER)
 	button.draw.connect(func() -> void:
 		var font := button.get_theme_default_font()
-		var fade := Color(1, 1, 1, 0.55) if button.disabled else Color.WHITE
+		var fade := Color(Look.CREAM, 0.6) if button.disabled else Look.CREAM
 		Items.draw_icon(button, recipe["makes"], Vector2(36, 33), 42)
 		button.draw_string(font, Vector2(72, 29), Items.title(recipe["makes"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, fade)
 		var x := 72.0
@@ -196,7 +188,7 @@ func _recipe(parent: Node, recipe: Dictionary, what: Signal, campfire_only := fa
 			var have := inventory.count(id)
 			var text := "%s %d/%d" % [Items.title(id), have, need]
 			button.draw_string(font, Vector2(x, 53), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16,
-					Color(0.85, 1.0, 0.88) if have >= need else Color(1.0, 0.68, 0.45))
+					Color(0.90, 0.98, 0.74) if have >= need else Look.SHORT)
 			x += font.get_string_size(text + "    ", HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x)
 	button.pressed.connect(func() -> void: what.emit(recipe))
 	parent.add_child(button)
@@ -232,7 +224,6 @@ func refresh() -> void:
 		var button: Button = entry["button"]
 		button.disabled = entry["info"] or not inventory.can_make(entry["recipe"])
 		button.queue_redraw()
-	_count.text = "Berries: %d" % inventory.count("berries")
 
 
 func select(index: int) -> void:
@@ -290,16 +281,17 @@ func set_cook_progress(fraction: float) -> void:
 
 
 func set_hunger(value: float) -> void:
-	_hunger_bar.value = value
+	_hunger.value = value
 
 
 func set_thirst(value: float) -> void:
-	_thirst_bar.value = value
+	_thirst.value = value
 
 
 func show_prompt(text: String) -> void:
 	_prompt.visible = text != "" and not menu_open()
-	_prompt_label.text = text
+	_prompt_key.visible = text.begins_with("F  ")
+	_prompt_label.text = text.trim_prefix("F  ")
 	_prompt.reset_size()
 
 
@@ -315,18 +307,7 @@ func _process(delta: float) -> void:
 
 func _bubble(preset: Control.LayoutPreset, offset: Vector2) -> PanelContainer:
 	var panel := PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.10, 0.36, 0.68, 0.94)
-	style.border_color = Color(0.62, 0.88, 1.0)
-	style.set_border_width_all(4)
-	style.set_corner_radius_all(28)
-	style.content_margin_left = 20
-	style.content_margin_right = 20
-	style.content_margin_top = 10
-	style.content_margin_bottom = 12
-	style.shadow_color = Color(0, 0, 0, 0.35)
-	style.shadow_size = 8
-	panel.add_theme_stylebox_override("panel", style)
+	panel.add_theme_stylebox_override("panel", Look.panel())
 	_root.add_child(panel)
 	panel.set_anchors_preset(preset)
 	if preset in [Control.PRESET_CENTER_BOTTOM, Control.PRESET_CENTER]:
@@ -358,20 +339,13 @@ func _column(parent: Node, gap: int) -> VBoxContainer:
 	return box
 
 
-func _icon(parent: Node, id: String, size: float) -> void:
-	var icon := Control.new()
-	icon.custom_minimum_size = Vector2(size, size)
-	icon.draw.connect(func() -> void: Items.draw_icon(icon, id, icon.size / 2.0, size))
-	parent.add_child(icon)
-
-
 func _bar(parent: Node, width: float, color: Color) -> ProgressBar:
 	var bar := ProgressBar.new()
 	bar.custom_minimum_size = Vector2(width, 22)
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar.show_percentage = false
 	var back := StyleBoxFlat.new()
-	back.bg_color = Color(0.03, 0.12, 0.28)
+	back.bg_color = Look.INSET
 	back.set_corner_radius_all(11)
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = color
@@ -386,8 +360,8 @@ func _label(parent: Node, text: String, size: int) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.add_theme_font_size_override("font_size", size)
-	label.add_theme_color_override("font_color", Color.WHITE)
-	label.add_theme_color_override("font_outline_color", Color(0.03, 0.14, 0.32))
+	label.add_theme_color_override("font_color", Look.CREAM)
+	label.add_theme_color_override("font_outline_color", Look.INK)
 	label.add_theme_constant_override("outline_size", 6)
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	parent.add_child(label)

@@ -86,12 +86,6 @@ func _button(parent: Node, text: String, action: Callable) -> void:
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(0, 36)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for state in ["normal", "hover", "pressed"]:
-		var style := StyleBoxFlat.new()
-		style.bg_color = Color(0.12, 0.42, 0.74) if state == "hover" else Color(0.05, 0.22, 0.46)
-		style.border_color = Color(0.42, 0.70, 0.94)
-		style.set_border_width_all(2)
-		style.set_corner_radius_all(14)
-		b.add_theme_stylebox_override(state, style)
+	Look.button(b, Look.INSET, Look.INSET_HOVER)
 	b.pressed.connect(action)
 	parent.add_child(b)

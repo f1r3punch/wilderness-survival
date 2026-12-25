@@ -9,6 +9,7 @@ A cosy forest survival game made in Godot 4.8.
 | Key | What it does |
 | --- | --- |
 | W A S D / arrows | Walk |
+| Shift | Run (uses food and water 1.5x as fast) |
 | F | Pick up (hold to keep gathering), harvest, chop, mine, fish, cook, drink |
 | 1 to 8 | Hold a hotbar item |
 | Left click | Eat the food in your hand, or swing your tool |
@@ -38,8 +39,7 @@ Look to aim for: the "Split-Level Lives" concept set, https://opengame.io/gui?se
 
 ## Agreed next
 
-1. Character animation: better motions and movement
-2. Sound: ambience and effects, for atmosphere
+1. Sound: birds, wind, waterfall, river, campfire, crickets, then footsteps and tool sounds. No music for now. Free recordings, each approved by the user before downloading.
 
 ## Other ideas (not built yet)
 
@@ -50,10 +50,16 @@ Look to aim for: the "Split-Level Lives" concept set, https://opengame.io/gui?se
 - Saving your game (nothing is saved yet)
 - Later polish: nicer models, possibly made in Blender
 
+## Look of the menus
+
+Carved wood and cream, set in `scripts/look.gd`. Food and water sit bottom left with no panel behind them. There is no berry counter, and no panel behind the hotbar.
+
 ## For Claude
+
+- `scripts/camper.gd` is the character: body, walking, running, idling and every action, as poses with timings. `player.gd` moves it and sends a `stepped` signal with the ground type (grass, dirt, stone, water), ready for footstep sounds.
 
 - The debug menu's defaults in `scripts/tuning.gd` are the real game balance. Debug changes are not saved, so ask the user for numbers they like and put them there.
 - `terrain.gd` decides where the river runs; `river.gd` draws it.
 - All shapes and icons are built by the scripts in `scripts/`; there are no imported art files.
 - Automatic play test (saves screenshots):
-  `godot --path . -s res://tests/smoke_test.gd -- <screenshot folder> [gather|camp|world]`  (run the three parts side by side to save time)
+  `godot --path . -s res://tests/smoke_test.gd -- <screenshot folder> [gather|camp|world|moves]`  (run the four parts side by side to save time)
