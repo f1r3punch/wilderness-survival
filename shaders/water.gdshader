@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, specular_schlick_ggx;
 
-uniform sampler2D depth_tex : hint_depth_texture, filter_linear;
+uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 uniform vec3 shallow_color : source_color = vec3(0.30, 0.72, 0.68);
 uniform vec3 deep_color : source_color = vec3(0.05, 0.24, 0.40);
 uniform vec3 foam_color : source_color = vec3(0.95, 0.97, 0.90);
@@ -26,7 +26,8 @@ void vertex() {
 void fragment() {
 	float raw = texture(depth_tex, SCREEN_UV).r;
 	vec4 behind = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, raw, 1.0);
-	float depth = max(VERTEX.z - behind.z / behind.w, 0.0);
+	float gap = VERTEX.z - behind.z / behind.w;
+	float depth = gap < -0.05 ? 1.5 : max(gap, 0.0);  // something in front of the water is not a shore
 
 	vec2 p = world_pos.xz;
 	float e = 0.12;

@@ -2,9 +2,6 @@ class_name Harvestable
 extends Node3D
 ## A tree or boulder that gives materials after a few hits, then grows back.
 
-const REGROW_SECONDS := 300.0  # 5 minutes, same as loose sticks and stones
-const HITS := 3
-
 var kind := "tree"  # "tree" or "rock"
 var reach := 1.6
 var alive := true
@@ -12,7 +9,18 @@ var visual := Node3D.new()
 var _tilt := Node3D.new()
 var _stump: MeshInstance3D
 var _collision := CollisionShape3D.new()
-var _hits_left := HITS
+var _hits := 0
+var _waited := 0.0
+
+
+func _ready() -> void:
+	set_process(false)  # only counts while waiting to grow back
+
+
+func _process(delta: float) -> void:
+	_waited += delta
+	if _waited >= Tuning.num("node_regrow"):
+		regrow()
 
 
 func setup(new_kind: String, shape: Shape3D, shape_y: float, new_reach: float) -> void:
@@ -38,9 +46,9 @@ func tool_needed() -> String:
 func hit() -> Dictionary:
 	if not alive:
 		return {}
-	_hits_left -= 1
+	_hits += 1
 	var t := create_tween()
-	if _hits_left > 0:
+	if _hits < int(Tuning.num("hits")):
 		t.tween_property(_tilt, "rotation:z", 0.08, 0.06)
 		t.tween_property(_tilt, "rotation:z", -0.05, 0.08)
 		t.tween_property(_tilt, "rotation:z", 0.0, 0.1)
@@ -53,18 +61,21 @@ func hit() -> Dictionary:
 	else:
 		t.tween_property(_tilt, "scale", Vector3(1.2, 0.1, 1.2), 0.25)
 	t.tween_callback(func() -> void: _tilt.visible = false)
-	get_tree().create_timer(REGROW_SECONDS).timeout.connect(_regrow)
+	_waited = 0.0
+	set_process(true)
 	return {"wood": 4, "stick": 2} if kind == "tree" else {"stone": 4}
 
 
-func _regrow() -> void:
+func regrow() -> void:
+	if alive:
+		return
 	# Don't grow back on top of the camper.
 	var camper: Node3D = get_tree().get_first_node_in_group("camper")
 	if camper and camper.position.distance_to(position) < reach:
-		get_tree().create_timer(5.0).timeout.connect(_regrow)
-		return
+		return  # tries again next moment
+	set_process(false)
 	alive = true
-	_hits_left = HITS
+	_hits = 0
 	_collision.disabled = false
 	if _stump:
 		_stump.visible = false

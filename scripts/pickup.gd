@@ -2,15 +2,15 @@ class_name Pickup
 extends Node3D
 ## Something lying on the ground: loose sticks and stones, or what a felled tree or broken boulder leaves.
 
-const REGROW_SECONDS := 300.0  # loose sticks and stones come back after 5 minutes
-
 var item := "stick"
 var amount := 2
 var once := false  # dropped by a tree or boulder: gone for good once taken
 var ready_to_take := true
+var _waited := 0.0
 
 
 func _ready() -> void:
+	set_process(false)
 	if item == "stick":
 		var bark := Make.mat(Color(0.62, 0.42, 0.22))
 		Make.part(self, Make.cylinder(0.035, 0.05, 0.75, 6), bark, Vector3(0, 0.07, 0), Vector3(0, 0, PI / 2))
@@ -33,6 +33,17 @@ func take() -> void:
 	if once:
 		queue_free()
 		return
-	get_tree().create_timer(REGROW_SECONDS).timeout.connect(func() -> void:
-		ready_to_take = true
-		visible = true)
+	_waited = 0.0
+	set_process(true)
+
+
+func _process(delta: float) -> void:
+	_waited += delta
+	if _waited >= Tuning.num("loose_regrow"):
+		regrow()
+
+
+func regrow() -> void:
+	set_process(false)
+	ready_to_take = true
+	visible = true

@@ -49,7 +49,7 @@ func cast(from: Vector3) -> void:
 	var spot := Terrain.POND + toward.normalized() * Terrain.POND_RADIUS * 0.45
 	_bobber.position = Vector3(spot.x, Terrain.WATER_LEVEL + 0.05, spot.y)
 	state = State.WAITING
-	_timer = _rng.randf_range(2.0, 5.0)
+	_timer = _rng.randf_range(0.4, 1.0) * Tuning.num("bite_time")
 	_bobber.visible = true
 	_bang.visible = false
 	_line.visible = true
@@ -106,5 +106,5 @@ func _process(delta: float) -> void:
 		if _timer <= 0.0:
 			# Too slow: the fish got away, but the line stays out.
 			state = State.WAITING
-			_timer = _rng.randf_range(2.0, 4.0)
+			_timer = _rng.randf_range(0.4, 0.8) * Tuning.num("bite_time")
 			_bang.visible = false

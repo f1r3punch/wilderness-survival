@@ -1,12 +1,25 @@
 class_name Terrain
 extends Node3D
-## Rolling forest ground with a flat camp clearing and a pond dug into it.
+## Rolling forest ground with a flat camp clearing, a pond, and a river that drops off a cliff,
+## runs through the pond and leaves the forest.
 
 const HALF := 45.0
 const STEP := 0.5
 const POND := Vector2(-8.0, 0.0)
 const POND_RADIUS := 4.6
 const WATER_LEVEL := -0.22
+const FALLS := Vector2(-13.0, -9.0)  # foot of the waterfall, on the far side of the pond
+const CLIFF_HEIGHT := 4.2
+const TOP_HALF := 0.95  # half the width of the stream on the clifftop
+
+# Cliff directions: "back" points away from the pond into the cliff, "side" runs along its face.
+var cliff_back := (FALLS - POND).normalized()
+var cliff_side := cliff_back.orthogonal()
+var inflow := _smooth([FALLS - cliff_back * 0.05, Vector2(-11.6, -6.6), Vector2(-10.6, -4.6), Vector2(-9.7, -2.4)])
+var outflow := _smooth([Vector2(-9.4, 2.6), Vector2(-10.6, 5.2), Vector2(-11.2, 9.0), Vector2(-13.8, 13.5),
+		Vector2(-18.5, 17.5), Vector2(-22.5, 23.5), Vector2(-29.0, 28.5), Vector2(-34.0, 36.0), Vector2(-42.0, 44.0)])
+var _last_spot := Vector2.INF
+var _last_river := Vector3.ZERO
 
 var _hills := FastNoiseLite.new()
 var _patches := FastNoiseLite.new()
@@ -25,14 +38,98 @@ func pond_distance(x: float, z: float) -> float:
 	return d.length() + _patches.get_noise_2d(x * 2.0, z * 2.0) * 0.9
 
 
+static func _smooth(points: Array[Vector2]) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in points.size() - 1:
+		var before := points[maxi(i - 1, 0)]
+		var after := points[mini(i + 2, points.size() - 1)]
+		for k in 6:
+			out.append(points[i].cubic_interpolate(points[i + 1], before, after, k / 6.0))
+	out.append(points[-1])
+	return out
+
+
+## t runs 0 to 1 downstream.
+func half_width(t: float, leaving: bool) -> float:
+	return 1.2 if leaving else 1.1 + 0.9 * (1.0 - smoothstep(0.0, 0.4, t))
+
+
+func level(t: float, leaving: bool) -> float:
+	return lerpf(-0.17, -1.2, t * t) if leaving else lerpf(-0.05, -0.17, t)
+
+
+## A spot measured from the falls: u metres back into the cliff, v metres along its face.
+func cliff_point(u: float, v: float, y: float) -> Vector3:
+	var p := FALLS + cliff_back * u + cliff_side * v
+	return Vector3(p.x, y, p.y)
+
+
+func top_level(u: float) -> float:
+	return CLIFF_HEIGHT - 0.2 + maxf(u - 1.4, 0.0) * 0.05
+
+
+func top_bend(u: float) -> float:
+	return sin(u * 0.28) * 1.6 * smoothstep(2.0, 9.0, u)
+
+
+## Nearest bit of river: x = metres from its middle, y = its water level, z = its half width.
+func river_at(x: float, z: float) -> Vector3:
+	var p := Vector2(x, z)
+	if p == _last_spot:
+		return _last_river
+	var best := Vector3(INF, 0, 1)
+	var from_falls := p - FALLS
+	var u := from_falls.dot(cliff_back)
+	if u > 0.0:
+		best = Vector3(absf(from_falls.dot(cliff_side) - top_bend(u)), top_level(u), TOP_HALF)
+	elif x < 0.0:
+		for leaving in [false, true]:
+			var path := outflow if leaving else inflow
+			for i in path.size() - 1:
+				var near := Geometry2D.get_closest_point_to_segment(p, path[i], path[i + 1])
+				var d := near.distance_to(p)
+				if d < best.x:
+					var t := (i + near.distance_to(path[i]) / path[i].distance_to(path[i + 1])) / (path.size() - 1)
+					best = Vector3(d, level(t, leaving), half_width(t, leaving))
+	_last_spot = p
+	_last_river = best
+	return best
+
+
+## True where trees, grass and so on would be standing in the river or hiding the falls.
+func in_river(x: float, z: float, margin: float) -> bool:
+	var r := river_at(x, z)
+	return r.x < r.z + margin
+
+
+func hides_falls(x: float, z: float) -> bool:
+	var p := Vector2(x, z) - FALLS
+	var u := p.dot(cliff_back)
+	return u > -8.0 and u < 3.0 and absf(p.dot(cliff_side)) < 5.0
+
+
 func height(x: float, z: float) -> float:
 	var camp := Vector2(x, z).length()
 	var pd := pond_distance(x, z)
 	var h := _hills.get_noise_2d(x, z) * 1.6
 	h *= smoothstep(4.0, 12.0, camp) * smoothstep(POND_RADIUS + 0.5, POND_RADIUS + 6.0, pd)
+	var from_falls := Vector2(x, z) - FALLS
+	h *= smoothstep(3.0, 12.0, from_falls.length())
 	h += smoothstep(24.0, 42.0, camp) * 5.0
+	var u := from_falls.dot(cliff_back)
+	h += smoothstep(0.0, 1.2, u) * (1.0 - smoothstep(4.0, 10.0, absf(from_falls.dot(cliff_side)))) * CLIFF_HEIGHT
 	h -= (1.0 - smoothstep(POND_RADIUS * 0.35, POND_RADIUS + 0.4, pd)) * 1.5
-	return h
+
+	# Dig the river channel, with low banks that always hold the water in.
+	var r := river_at(x, z)
+	var half := r.z
+	if r.x > half + 9.0:
+		return h
+	var channel := lerpf(r.y - 0.4, r.y + 0.24, smoothstep(half * 0.5, half + 0.4, r.x))
+	if (u > 0.0 and u < 1.5) or pd < POND_RADIUS + 0.5:
+		return minf(h, channel) if r.x < half + 0.6 else h
+	var bank := 1.2 + maxf(h - r.y, 0.0) * 0.9
+	return lerpf(channel, h, smoothstep(half + 0.6, half + 0.6 + bank, r.x))
 
 
 func _color(x: float, z: float) -> Color:
@@ -43,6 +140,13 @@ func _color(x: float, z: float) -> Color:
 	c = c.lerp(Color(0.55, 0.39, 0.23), dirt)
 	var pd := pond_distance(x, z)
 	c = c.lerp(Color(0.73, 0.62, 0.40), 1.0 - smoothstep(POND_RADIUS + 0.1, POND_RADIUS + 1.2, pd))
+	var from_falls := Vector2(x, z) - FALLS
+	var u := from_falls.dot(cliff_back)
+	var v := absf(from_falls.dot(cliff_side))
+	c = c.lerp(Color(0.44, 0.42, 0.43), smoothstep(-0.5, 0.1, u) * (1.0 - smoothstep(1.2, 1.9, u)) * (1.0 - smoothstep(5.0, 8.0, v)))
+	var r := river_at(x, z)
+	c = c.lerp(Color(0.66, 0.57, 0.40), 1.0 - smoothstep(r.z + 0.1, r.z + 0.9, r.x))
+	c = c.lerp(Color(0.36, 0.38, 0.33), 1.0 - smoothstep(r.z * 0.4, r.z, r.x))
 	c = c.lerp(Color(0.22, 0.28, 0.24), 1.0 - smoothstep(POND_RADIUS * 0.4, POND_RADIUS - 0.6, pd))
 	return c
 
@@ -90,3 +194,7 @@ func _ready() -> void:
 	water.position = Vector3(POND.x, WATER_LEVEL, POND.y)
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(water)
+
+	var river := River.new()
+	river.terrain = self
+	add_child(river)

@@ -4,10 +4,8 @@ extends Node3D
 const CAMERA_YAW := PI / 6.0
 const PICK_RANGE := 1.8
 const FIRE_RANGE := 2.4
-const COOK_SECONDS := 2.0
 const HUNGER_PER_SECOND := 0.22  # a full bar lasts about seven and a half minutes
 const THIRST_PER_SECOND := 0.3  # a full bar lasts about five and a half minutes
-const WATER_PER_DRINK := 25.0
 const BUSH_SPOTS: Array[Vector2] = [
 	Vector2(3.8, -2.8), Vector2(5.2, 1.6), Vector2(-1.8, -5.6), Vector2(-4.6, 6.0),
 	Vector2(10.5, -6.0), Vector2(-9.0, -8.5), Vector2(8.0, 8.5), Vector2(-15.0, 6.0)]
@@ -20,6 +18,7 @@ var fishing := Fishing.new()
 var hunger := 100.0
 var thirst := 100.0
 var hud := Hud.new()
+var debug := DebugMenu.new()
 var _terrain := Terrain.new()
 var _camera := Camera3D.new()
 var _zoom := 1.0
@@ -60,6 +59,8 @@ func _ready() -> void:
 	_place_camera(1.0)
 	hud.inventory = inventory
 	add_child(hud)
+	add_child(debug)
+	debug.setup(self, hud)
 	hud.craft_pressed.connect(craft)
 	hud.cook_pressed.connect(start_cooking)
 	hud.eat_pressed.connect(eat)
@@ -69,7 +70,7 @@ func _setup_input() -> void:
 	var keys := {
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
 		"move_up": [KEY_W, KEY_UP], "move_down": [KEY_S, KEY_DOWN],
-		"interact": [KEY_F], "bag": [KEY_TAB, KEY_I], "craft": [KEY_C], "close": [KEY_ESCAPE]}
+		"interact": [KEY_F], "bag": [KEY_TAB, KEY_I], "craft": [KEY_C], "debug": [KEY_F1], "close": [KEY_ESCAPE]}
 	for i in Inventory.HOTBAR:
 		keys["slot_%d" % (i + 1)] = [KEY_1 + i]
 	for action: String in keys:
@@ -140,11 +141,11 @@ func _process(delta: float) -> void:
 	_place_camera(1.0 - exp(-8.0 * delta))
 	_busy = maxf(_busy - delta, 0.0)
 
-	hunger = maxf(hunger - HUNGER_PER_SECOND * delta, 0.0)
+	hunger = maxf(hunger - HUNGER_PER_SECOND * Tuning.num("food_drain") * delta, 0.0)
 	hud.set_hunger(hunger)
-	thirst = maxf(thirst - THIRST_PER_SECOND * delta, 0.0)
+	thirst = maxf(thirst - THIRST_PER_SECOND * Tuning.num("water_drain") * delta, 0.0)
 	hud.set_thirst(thirst)
-	player.speed_scale = 0.6 if hunger <= 0.0 or thirst <= 0.0 else 1.0
+	player.speed_scale = (0.6 if hunger <= 0.0 or thirst <= 0.0 else 1.0) * Tuning.num("walk_speed")
 	player.hold(held_item())
 
 	_update_cooking(delta)
@@ -158,6 +159,23 @@ func _process(delta: float) -> void:
 	# Holding F keeps gathering whatever is lying around.
 	if _action == "pickup" and _busy <= 0.0 and Input.is_action_pressed("interact") and not hud.menu_open():
 		interact()
+
+
+func _near_water(here: Vector3) -> bool:
+	if _terrain.pond_distance(here.x, here.z) < Terrain.POND_RADIUS + 1.0:
+		return true
+	var r := _terrain.river_at(here.x, here.z)
+	return r.x < r.z + 0.6 and absf(here.y - r.y) < 1.0
+
+
+func regrow_everything() -> void:
+	for h in scenery.harvestables:
+		h.regrow()
+	for p in scenery.pickups:
+		if not p.ready_to_take:
+			p.regrow()
+	for b in bushes:
+		b.regrow()
 
 
 ## Works out what F would do right now and says so on screen.
@@ -202,7 +220,7 @@ func _find_action() -> void:
 				_action = "harvest"
 
 	# At the water's edge you can drink, unless you're about to use a tool on something.
-	if _action in ["", "harvest"] and _terrain.pond_distance(here.x, here.z) < Terrain.POND_RADIUS + 1.0:
+	if _action in ["", "harvest"] and _near_water(here):
 		if _action == "" or held_item() != (_target as Harvestable).tool_needed():
 			_action = "drink"
 
@@ -282,8 +300,9 @@ func _drink() -> void:
 	if thirst > 99.0:
 		hud.message("You're not thirsty.")
 		return
-	player.face(Vector3(Terrain.POND.x, 0, Terrain.POND.y))
-	thirst = minf(thirst + WATER_PER_DRINK, 100.0)
+	if _terrain.pond_distance(player.position.x, player.position.z) < Terrain.POND_RADIUS + 1.0:
+		player.face(Vector3(Terrain.POND.x, 0, Terrain.POND.y))
+	thirst = minf(thirst + Tuning.num("water_gain"), 100.0)
 	hud.message("Refreshing!")
 
 
@@ -302,10 +321,11 @@ func _fish() -> void:
 func _gain(loot: Dictionary, at: Vector3) -> bool:
 	var lines: PackedStringArray = []
 	for id: String in loot:
-		if not inventory.add(id, loot[id]):
+		var amount := int(loot[id] * Tuning.num("loot"))
+		if not inventory.add(id, amount):
 			hud.message("Your backpack is full.")
 			return false
-		lines.append("+%d %s" % [loot[id], Items.title(id)])
+		lines.append("+%d %s" % [amount, Items.title(id)])
 	var pop := Label3D.new()
 	pop.text = "\n".join(lines)
 	pop.font_size = 72
@@ -353,8 +373,8 @@ func _update_cooking(delta: float) -> void:
 	if _cooking.is_empty():
 		return
 	_cook_time += delta
-	hud.set_cook_progress(minf(_cook_time / COOK_SECONDS, 1.0))
-	if _cook_time >= COOK_SECONDS:
+	hud.set_cook_progress(minf(_cook_time / Tuning.num("cook_time"), 1.0))
+	if _cook_time >= Tuning.num("cook_time"):
 		if inventory.make(_cooking):
 			hud.message("%s is ready!" % Items.title(_cooking["makes"]))
 		_cooking = {}
@@ -365,7 +385,7 @@ func eat(id: String) -> void:
 	if hunger > 99.0:
 		hud.message("You're full.")
 	elif inventory.remove(id, 1):
-		hunger = minf(hunger + Items.food(id), 100.0)
+		hunger = minf(hunger + Items.food(id) * Tuning.num("food_gain"), 100.0)
 		hud.message("You ate: %s" % Items.title(id).to_lower())
 
 
@@ -392,6 +412,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		hud.toggle_bag()
 	elif event.is_action_pressed("craft"):
 		hud.toggle_crafting()
+	elif event.is_action_pressed("debug"):
+		debug.toggle()
 	elif event.is_action_pressed("close"):
 		hud.close_menus()
 	elif event is InputEventMouseButton and event.pressed:

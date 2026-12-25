@@ -1,8 +1,8 @@
 extends SceneTree
 ## Automatic check: plays through gathering, crafting, chopping, mining, fishing,
 ## cooking and eating, saving screenshots along the way.
-## Run with:  godot --path . -s res://tests/smoke_test.gd -- <folder for screenshots> [gather|camp]
-## Leave the last word off to run everything, or run both halves side by side to save time.
+## Run with:  godot --path . -s res://tests/smoke_test.gd -- <folder for screenshots> [gather|camp|world]
+## Leave the last word off to run everything, or run the parts side by side to save time.
 
 var _failures := 0
 var _game: Node3D
@@ -124,13 +124,77 @@ func _run() -> void:
 		# Start with what the gathering half would have collected.
 		for item in [["berries", 6], ["axe", 1], ["pickaxe", 1], ["stick", 6], ["stone", 6], ["wood", 4]]:
 			inv.add(item[0], item[1])
-	else:
+	if part in ["all", "gather"]:
 		await _gathering(inv)
-	if part != "gather":
+	if part in ["all", "camp"]:
 		await _camp_life(inv)
+	if part in ["all", "world"]:
+		await _world()
 	print("FPS ", Engine.get_frames_per_second())
 	print("RESULT: ", "OK" if _failures == 0 else "%d failures" % _failures)
 	quit(_failures)
+
+
+## The river, the waterfall and the debug menu.
+func _world() -> void:
+	var land = _game._terrain
+	var wet := true
+	var held_in := true
+	for leaving in [false, true]:
+		var path: PackedVector2Array = land.outflow if leaving else land.inflow
+		for i in range(1, path.size() - 1):
+			if path[i].distance_to(Terrain.POND) < Terrain.POND_RADIUS + 1.5:
+				continue
+			var t := float(i) / (path.size() - 1)
+			var y: float = land.level(t, leaving)
+			var side := (path[i + 1] - path[i - 1]).normalized().orthogonal()
+			wet = wet and land.height(path[i].x, path[i].y) < y - 0.2
+			for s in [-1.0, 1.0]:
+				var b: Vector2 = path[i] + side * s * (land.half_width(t, leaving) + 0.5)
+				held_in = held_in and land.height(b.x, b.y) > y
+	_check(wet, "the river bed is under water all the way")
+	_check(held_in, "the banks hold the river in")
+
+	var views := {"w1_pond": Vector2(-6.0, 6.2), "w2_falls": Vector2(-8.6, -5.6), "w3_out": Vector2(-13.5, 10.0), "w4_top": Vector2(-13.0, -14.0)}
+	for view: String in views:
+		var at: Vector2 = views[view]
+		await _go(Vector3(at.x, land.height(at.x, at.y) + 0.3, at.y))
+		await _wait(1.0)
+		await _shot(view + ".png")
+
+	var bank: Vector2 = land.outflow[14]
+	await _go(Vector3(bank.x + 1.6, land.height(bank.x + 1.6, bank.y) + 0.2, bank.y))
+	_game.thirst = 40.0
+	await _press(KEY_F)
+	_check(_game.thirst > 60.0, "you can drink from the river too")
+	Input.action_press("move_left")
+	await _wait(1.6)
+	Input.action_release("move_left")
+	_check(_game.player.position.x < bank.x - 0.8, "you can wade across the river")
+
+	await _press(KEY_F1)
+	_check(_game.debug.panel.visible, "F1 opens the debug menu")
+	var slider: HSlider = _game.debug.sliders["food_drain"]
+	await _click(slider)
+	_check(Tuning.num("food_drain") > 3.0, "clicking a slider changes the number")
+	var food: float = _game.hunger
+	await _wait(1.0)
+	_check(food - _game.hunger > 0.7, "food really drains faster")
+	await _shot("w5_debug.png")
+	var tree = _game.scenery.harvestables.filter(func(h): return h.kind == "tree")[0]
+	_game.debug.sliders["hits"].value = 1
+	tree.hit()
+	_check(not tree.alive, "one-hit chopping works from the slider")
+	_game.regrow_everything()
+	_check(tree.alive, "Regrow all brings it back")
+	tree.hit()
+	_game.debug.sliders["node_regrow"].value = 5
+	_game.debug.sliders["game_speed"].value = 5
+	await create_timer(1.6, true, false, true).timeout
+	_check(tree.alive, "regrow time and game speed sliders work")
+	_game.debug.reset()
+	_check(Tuning.num("food_drain") == 1.0 and Engine.time_scale == 1.0, "Reset puts everything back to normal")
+	await _press(KEY_F1)
 
 
 func _gathering(inv) -> void:

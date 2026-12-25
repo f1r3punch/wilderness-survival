@@ -17,6 +17,7 @@ A cosy forest survival game made in Godot 4.8.
 | Right click in backpack | Eat food |
 | Esc | Close a menu |
 | Mouse wheel | Zoom |
+| F1 | Debug menu: sliders for drain rates, regrow times, speeds and more |
 
 ## How to play
 
@@ -35,18 +36,24 @@ Core mechanics first, polish later.
 
 Look to aim for: the "Split-Level Lives" concept set, https://opengame.io/gui?set=split-level-lives
 
-## Ideas for next (not built yet)
+## Agreed next
+
+1. Character animation: better motions and movement
+2. Sound: ambience and effects, for atmosphere
+
+## Other ideas (not built yet)
 
 - Using wood to keep the campfire burning
-- Night time and cold
+- Day and night (the user has put this on hold for later)
 - Animals to hunt or avoid (gives the spear a purpose)
 - Building a shelter
 - Saving your game (nothing is saved yet)
-- Sounds and music
 - Later polish: nicer models, possibly made in Blender
 
 ## For Claude
 
+- The debug menu's defaults in `scripts/tuning.gd` are the real game balance. Debug changes are not saved, so ask the user for numbers they like and put them there.
+- `terrain.gd` decides where the river runs; `river.gd` draws it.
 - All shapes and icons are built by the scripts in `scripts/`; there are no imported art files.
 - Automatic play test (saves screenshots):
-  `godot --path . -s res://tests/smoke_test.gd -- <screenshot folder> [gather|camp]`  (run both halves side by side to save time)
+  `godot --path . -s res://tests/smoke_test.gd -- <screenshot folder> [gather|camp|world]`  (run the three parts side by side to save time)

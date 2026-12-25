@@ -13,6 +13,7 @@ func _ready() -> void:
 	_rng.seed = 1234
 	_boulders()
 	_trees()
+	_clear_river()
 	_pond_details()
 	_grass()
 	_flowers()
@@ -89,6 +90,16 @@ func _trees() -> void:
 
 
 
+## Planted first and cleared after, so the rest of the forest stays exactly where it was.
+func _clear_river() -> void:
+	for h in harvestables.duplicate():
+		var x: float = h.position.x
+		var z: float = h.position.z
+		if terrain.in_river(x, z, 0.9) or (h.kind == "tree" and terrain.hides_falls(x, z)):
+			harvestables.erase(h)
+			h.free()
+
+
 func _boulder(x: float, z: float, size: float, mat: Material) -> void:
 	var pos := _ground(x, z) + Vector3(0, size * 0.25, 0)
 	var shape := SphereShape3D.new()
@@ -138,14 +149,20 @@ func _pond_details() -> void:
 		var d := Terrain.POND_RADIUS + _rng.randf_range(-0.35, 0.6)
 		var x := Terrain.POND.x + cos(a) * d
 		var z := Terrain.POND.y + sin(a) * d
+		var wet := terrain.in_river(x, z, 0.2)
 		# Reeds grow along the far bank only, leaving the near shore clear.
 		if sin(a) < 0.1 or cos(a) < -0.5:
 			var h := _rng.randf_range(0.5, 1.1)
+			if wet:
+				continue
 			Make.part(self, Make.cylinder(0.0, 0.045, h, 5), reed, _ground(x, z) + Vector3(0, h * 0.45, 0))
 			if i % 4 == 0:
 				Make.part(self, Make.capsule(0.06, 0.28), cattail, _ground(x, z) + Vector3(0, h, 0))
 		else:
-			Make.part(self, Make.rock(i, _rng.randf_range(0.1, 0.26)), stone, _ground(x, z), Vector3.ZERO, Vector3(1, 0.6, 1))
+			var size := _rng.randf_range(0.1, 0.26)
+			if wet:
+				continue
+			Make.part(self, Make.rock(i, size), stone, _ground(x, z), Vector3.ZERO, Vector3(1, 0.6, 1))
 
 	var flies := Make.particles(40, 5.0, 0.14, PackedColorArray([
 			Color(1.0, 0.9, 0.4, 0.0), Color(1.0, 0.9, 0.4, 1.0), Color(0.8, 1.0, 0.4, 0.0)]))
@@ -171,7 +188,7 @@ func _loose_things() -> void:
 	for i in 26:
 		var x := _rng.randf_range(-18.0, 18.0)
 		var z := _rng.randf_range(-18.0, 18.0)
-		if Vector2(x, z).length() > 5.0 and _free_spot(x, z, 0.5):
+		if Vector2(x, z).length() > 5.0 and _free_spot(x, z, 0.5) and not terrain.in_river(x, z, 0.5):
 			_pickup("stick" if i % 5 < 3 else "stone", x, z)
 
 
@@ -243,6 +260,9 @@ func _grass() -> void:
 		spots.append(Transform3D(b, _ground(x, z)))
 	mm.instance_count = spots.size()
 	for i in spots.size():
+		var at := spots[i].origin
+		if terrain.in_river(at.x, at.z, 0.35):
+			spots[i] = spots[i].scaled_local(Vector3.ONE * 0.001)  # no grass in the water
 		mm.set_instance_transform(i, spots[i])
 		var shade := _rng.randf_range(0.8, 1.2)
 		mm.set_instance_color(i, Color(shade, shade, shade * 0.9))
@@ -264,5 +284,5 @@ func _flowers() -> void:
 		for i in 7:
 			var x := cx + _rng.randf_range(-1.0, 1.0)
 			var z := cz + _rng.randf_range(-1.0, 1.0)
-			if Vector2(x, z).length() > 4.0 and terrain.pond_distance(x, z) > Terrain.POND_RADIUS + 0.8:
+			if not terrain.in_river(x, z, 0.4) and Vector2(x, z).length() > 4.0 and terrain.pond_distance(x, z) > Terrain.POND_RADIUS + 0.8:
 				Make.part(self, head, mat, _ground(x, z) + Vector3(0, 0.22, 0), Vector3.ZERO, Vector3(1, 0.6, 1))

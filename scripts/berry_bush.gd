@@ -2,16 +2,17 @@ class_name BerryBush
 extends Node3D
 ## A bush you can pick. The berries grow back after a while.
 
-const REGROW_SECONDS := 30.0
 const BERRIES_PER_PICK := 3
 
 var berry_color := Color(0.90, 0.10, 0.18)
 var ripe := true
+var _waited := 0.0
 var _berries := Node3D.new()
 var _leaves := Node3D.new()
 
 
 func _ready() -> void:
+	set_process(false)
 	var leaf := Make.leaves(Color(0.20, 0.46, 0.18), 0.04)
 	var berry := Make.mat(berry_color, 0.25)
 	berry.emission_enabled = true
@@ -45,10 +46,18 @@ func harvest() -> int:
 	var shake := create_tween()
 	shake.tween_property(_leaves, "scale", Vector3(1.18, 0.82, 1.18), 0.08)
 	shake.tween_property(_leaves, "scale", Vector3.ONE, 0.4).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
-	get_tree().create_timer(REGROW_SECONDS).timeout.connect(_regrow)
+	_waited = 0.0
+	set_process(true)
 	return BERRIES_PER_PICK
 
 
-func _regrow() -> void:
+func _process(delta: float) -> void:
+	_waited += delta
+	if _waited >= Tuning.num("berry_regrow"):
+		regrow()
+
+
+func regrow() -> void:
+	set_process(false)
 	ripe = true
 	_berries.visible = true

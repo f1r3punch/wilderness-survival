@@ -37,7 +37,7 @@ func _ready() -> void:
 	_build_cooking()
 
 	var help := _bubble(Control.PRESET_TOP_RIGHT, Vector2(-24, 24))
-	_label(help, "WASD walk    F interact    1-8 hold item\nLeft click eat or swing    Tab backpack    C crafting", 17)
+	_label(help, "WASD walk    F interact    1-8 hold item\nLeft click eat or swing    Tab backpack    C crafting    F1 debug", 17)
 
 	_prompt = _bubble(Control.PRESET_CENTER_BOTTOM, Vector2(0, -130))
 	_prompt_label = _label(_prompt, "", 26)
