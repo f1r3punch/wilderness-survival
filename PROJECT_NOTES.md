@@ -66,7 +66,10 @@ Waiting for the user:
 - On the iPad, Controls and Debug sliders in the Menu open only after holding the Grown-ups button. Sound is open to everyone.
 - The Menu has a button to switch between iPad controls and mouse and keyboard, any time. The game remembers the choice. On iPad controls it sits behind the Grown-ups button. (`set_touch` in `main.gd`; starting with `-- --touch` always begins on iPad controls.)
 - Volumes, keys and look speed are remembered. Keys can be changed in Menu, then Controls.
-- Not yet tried on a real iPad. Touch controls were uploaded to GitHub on 2026-12-25 for the first iPad test; check Actions for the result.
+- First successful iPad build and install: 2026-12-25. Next: hear how the controls feel for the kids.
+- To install again: download the newest build from GitHub Actions, unzip, open Sideloadly, plug in the iPad, pick the `.ipa`, press Start. Then trust the Apple ID on the iPad (Settings, General, VPN & Device Management) and turn on Developer Mode if asked.
+- If Sideloadly says Apple error 1102, that Apple ID cannot be used; try another adult, personal one.
+- If the PC does not see the iPad, try another cable. iTunes from apple.com must be installed.
 
 ## Agreed for later
 
