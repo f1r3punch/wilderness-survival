@@ -1,0 +1,60 @@
+name: Build Unsigned iOS IPA
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: "4.8"
+  GODOT_RELEASE: "stable"
+  PROJECT_NAME: "WildernessSurvival"
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download Godot & Export Templates
+        run: |
+          HOST="https://github.com"
+          REPO="godotengine/godot/releases/download/${GODOT_VERSION}-${GODOT_RELEASE}"
+          curl -fLO "${HOST}/${REPO}/Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_macos.universal.zip"
+          unzip -q "Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_macos.universal.zip"
+
+          TEMPLATE_DIR="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.${GODOT_RELEASE}"
+          mkdir -p "$TEMPLATE_DIR"
+          curl -fLO "${HOST}/${REPO}/Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_export_templates.tpz"
+          unzip -q "Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_export_templates.tpz"
+          mv templates/* "$TEMPLATE_DIR/"
+
+      - name: Export Xcode project from Godot
+        run: |
+          mkdir -p build/ios
+          ./Godot.app/Contents/MacOS/Godot --headless --export-release "iOS" "build/ios/${PROJECT_NAME}.xcodeproj"
+
+      - name: Archive unsigned app via Xcode
+        run: |
+          xcodebuild -project "build/ios/${PROJECT_NAME}.xcodeproj" \
+            -scheme "${PROJECT_NAME}" \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath "build/ios/${PROJECT_NAME}.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            archive
+
+      - name: Package into unsigned .ipa
+        run: |
+          mkdir -p build/Payload
+          cp -r "build/ios/${PROJECT_NAME}.xcarchive/Products/Applications/${PROJECT_NAME}.app" build/Payload/
+          cd build && zip -qr "${PROJECT_NAME}.ipa" Payload
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WildernessSurvival-iOS-Unsigned
+          path: build/WildernessSurvival.ipa
