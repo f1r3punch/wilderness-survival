@@ -37,7 +37,7 @@ var _pads := {}  # floor or soil -> [middle, direction it faces, ground height u
 var _pad_cells := {}  # square of the map -> the pads that shape it
 var _chunks := {}  # corner -> its piece of ground
 var _stale := {}  # corners to build again
-var _material := StandardMaterial3D.new()
+var _material := ShaderMaterial.new()
 var _last_spot := Vector2.INF
 var _last_river := Vector3.ZERO
 
@@ -329,7 +329,11 @@ func _chunk(corner: Vector2, material: Material) -> void:
 			var z := corner.y + j * step
 			verts.append(Vector3(x, heights[at], z))
 			normals.append(Vector3(heights[at - 1] - heights[at + 1], step * 2.0, heights[at - wide] - heights[at + wide]).normalized())
-			colors.append(_color(x, z))
+			var paint := _color(x, z)
+			# See-through marks the bed of the river and the pond, where no snow lies.
+			if heights[at] < WATER_LEVEL + 0.06 and (in_river(x, z, 0.3) or pond_distance(x, z) < POND_RADIUS + 0.8):
+				paint.a = 0.0
+			colors.append(paint)
 	for j in cells:
 		for i in cells:
 			var a := j * row + i
@@ -367,9 +371,7 @@ func _chunk(corner: Vector2, material: Material) -> void:
 
 
 func _ready() -> void:
-	_material.vertex_color_use_as_albedo = true
-	_material.vertex_color_is_srgb = true
-	_material.roughness = 1.0
+	_material.shader = preload("res://shaders/ground.gdshader")
 	var across := int(HALF * 2.0 / CHUNK)
 	for j in across:
 		for i in across:

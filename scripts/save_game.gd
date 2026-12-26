@@ -24,7 +24,7 @@ static func erase() -> void:
 
 static func write(game: Node3D) -> void:
 	var data := {"version": VERSION, "at": game.player.position, "facing": game.player.body.rotation.y,
-			"health": game.health, "hunger": game.hunger, "thirst": game.thirst, "fuel": game.campfire.fuel, "bleeding": game.bleeding,
+			"health": game.health, "hunger": game.hunger, "thirst": game.thirst, "fuel": game.campfire.fuel, "bleeding": game.bleeding, "warmth": game.warmth, "weather": game.weather.save(),
 			"slots": game.inventory.slots.duplicate(true), "selected": game.hud.selected, "spear_slot": game._spear_slot}
 	var built: Array = []
 	for s: Structure in game.builder.structures:
@@ -118,6 +118,8 @@ static func restore(game: Node3D) -> bool:
 	game.campfire.pot.restore(data.get("pot", {}))
 	game._spear_slot = data["spear_slot"]
 	game.day.set_time(data.get("time", DayNight.START))
+	game.warmth = data.get("warmth", 100.0)
+	game.weather.restore(data.get("weather", {}))
 	var slots: Array = data["slots"]
 	for i in mini(slots.size(), Inventory.ALL):
 		if Items.INFO.has(slots[i].get("id", "")):

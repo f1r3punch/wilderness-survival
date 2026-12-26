@@ -25,6 +25,10 @@ const LOOKS: Array[Array] = [
 ]
 
 var time := START  # 0 is sunrise, 1 is the next one
+var days := 0  # how many have gone by
+var clouds := 0.0  # how grey the sky is, 0 to 1; set by Weather
+var chill := 0.0  # 1 in winter, which has a paler, bluer light; set by Weather
+var _grey_at := 0.0
 var stopped := false  # the automatic test holds the sun still for its pictures
 var _env := Environment.new()
 var _sky := ProceduralSkyMaterial.new()
@@ -63,7 +67,10 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if stopped:
 		return
-	time = fposmod(time + delta / Tuning.num("day_length"), 1.0)
+	time += delta / Tuning.num("day_length")
+	if time >= 1.0:
+		time -= 1.0
+		days += 1
 	_paint()
 	if is_night() != _was_night:
 		_was_night = is_night()
@@ -91,8 +98,9 @@ func darkness() -> float:
 
 
 ## How far the glowing bugs have come out: only once the last daylight has gone, and home again before dawn.
+## They stay in when it's raining, and all winter.
 func bugs_out() -> float:
-	return smoothstep(0.725, 0.785, time) * (1.0 - smoothstep(0.92, 0.96, time))
+	return smoothstep(0.725, 0.785, time) * (1.0 - smoothstep(0.92, 0.96, time)) * (1.0 - chill) * (1.0 - smoothstep(0.1, 0.5, clouds))
 
 
 func _paint() -> void:
@@ -108,10 +116,19 @@ func _paint() -> void:
 	_env.fog_light_color = (a[5] as Color).lerp(b[5], t)
 	_env.ambient_light_color = (a[6] as Color).lerp(b[6], t)
 	_env.ambient_light_energy = lerpf(a[7], b[7], t)
-	if absf(time - _sky_at) > 0.003:
+	# Clouds take the colour out of the light and bring the haze closer. Winter light is thinner and bluer.
+	var plain := _env.fog_light_color.get_luminance()
+	var grey := Color(0.86, 0.93, 1.06) * plain * lerpf(1.0, 1.25, chill)
+	_light.light_color = _light.light_color.lerp(Color(0.84, 0.90, 1.0), clouds * 0.6 + chill * 0.25)
+	_light.light_energy *= (1.0 - 0.62 * clouds) * (1.0 - 0.14 * chill)
+	_env.fog_light_color = _env.fog_light_color.lerp(grey, clouds * 0.85)
+	_env.fog_depth_begin = lerpf(30.0, 20.0, clouds)
+	_env.fog_depth_end = lerpf(80.0, 62.0, clouds)
+	if absf(time - _sky_at) > 0.003 or absf(clouds - _grey_at) > 0.04:
 		_sky_at = time
-		_sky.sky_top_color = (a[3] as Color).lerp(b[3], t)
-		_sky.sky_horizon_color = (a[4] as Color).lerp(b[4], t)
+		_grey_at = clouds
+		_sky.sky_top_color = (a[3] as Color).lerp(b[3], t).lerp(grey * 0.8, clouds * 0.85)
+		_sky.sky_horizon_color = (a[4] as Color).lerp(b[4], t).lerp(grey, clouds * 0.85)
 		_sky.ground_horizon_color = _env.fog_light_color
 
 	# The sun goes from one side to the other, low at both ends. The moon takes the same road at night.

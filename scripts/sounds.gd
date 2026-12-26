@@ -11,6 +11,7 @@ var player: Player
 var scenery: Scenery
 var campfire: Campfire
 var day: DayNight
+var weather: Weather
 var played := {}  # name -> how many times it has been heard (used by the automatic test)
 var loops := {}  # name -> its player
 
@@ -41,6 +42,9 @@ func _ready() -> void:
 	_surround("forest", "Nature", -3.0)
 	_surround("birds_far", "Nature", -5.0)
 	_surround("crickets", "Crickets", 0.0)
+	for name_: String in ["rain", "wind"]:
+		if ResourceLoader.exists(FOLDER + name_ + ".ogg"):
+			_surround(name_, "Weather", -80.0)
 	_place("waterfall", Vector3(Terrain.FALLS.x, 0.8, Terrain.FALLS.y), 0.0, 4.5, 45.0)
 	_place("river", Vector3.ZERO, -6.0, 2.2, 22.0)
 	_place("lapping", Vector3.ZERO, -9.0, 1.6, 14.0)
@@ -61,6 +65,7 @@ func _process(delta: float) -> void:
 	_set_volume("Nature", Tuning.num("nature_volume"))
 	_set_volume("Effects", Tuning.num("effects_volume"))
 	_set_volume("Crickets", Tuning.num("cricket_volume"))
+	_set_volume("Weather", Tuning.num("weather_volume"))
 	var here := player.position
 	_ears.global_transform = Transform3D(Basis(Vector3.UP, player.camera_yaw), here + Vector3(0, 1.3, 0))
 
@@ -81,13 +86,20 @@ func _process(delta: float) -> void:
 	_bird_wait -= delta
 	if _bird_wait <= 0.0:
 		_bird_wait = randf_range(2.5, 8.0)
-		if day.darkness() < 0.3:
+		if day.darkness() < 0.3 and randf() > weather.strength * 0.9:
 			_sing()
 	# At night the birds go quiet, the wind drops and the crickets take over, with an owl now and then.
 	var dark := day.darkness()
-	loops["birds_far"].volume_db = -5.0 + linear_to_db(maxf(1.0 - dark, 0.0001))
+	# Rain and snow hush them all, and there are no crickets in winter.
+	var wild := weather.strength
+	loops["birds_far"].volume_db = -5.0 + linear_to_db(maxf((1.0 - dark) * (1.0 - 0.85 * wild), 0.0001))
+	var raining: float = wild if weather._last == "rain" else 0.0
+	if loops.has("rain"):
+		loops["rain"].volume_db = linear_to_db(maxf(raining, 0.0001)) + (-7.0 if player._on_boards else 0.0)
+	if loops.has("wind"):
+		loops["wind"].volume_db = linear_to_db(maxf(maxf(wild - raining, day.chill * 0.35), 0.0001)) + (-6.0 if player._on_boards else 0.0)
 	loops["forest"].volume_db = lerpf(-3.0, -9.0, dark)
-	loops["crickets"].volume_db = lerpf(0.0, 8.0, dark)
+	loops["crickets"].volume_db = lerpf(0.0, 8.0, dark) + linear_to_db(maxf((1.0 - wild) * (1.0 - day.chill), 0.0001))
 	_owl_wait -= delta
 	if _owl_wait <= 0.0:
 		_owl_wait = randf_range(25.0, 65.0)
@@ -141,6 +153,9 @@ func play_later(wait: float, name_: String, at := Vector3.INF, volume := 0.0) ->
 
 func footstep(ground: String, running: bool) -> void:
 	var volume: float = {"grass": -15.0, "dirt": -14.0, "sand": -15.0, "stone": -13.0, "wood": -16.0, "water": -10.0}[ground]
+	if weather.snow > 0.5 and ground in ["grass", "dirt", "sand"] and has("step_snow"):
+		play("step_snow", player.position, -14.0 + (4.0 if running else 0.0), 0.1)
+		return
 	play("step_" + ground, player.position, volume + (4.0 if running else 0.0), 0.1)
 
 
@@ -228,7 +243,7 @@ func _place(name_: String, at: Vector3, volume: float, reach: float, furthest: f
 func _make_buses() -> void:
 	if AudioServer.get_bus_index("Nature") >= 0:
 		return
-	for bus: Array in [["Nature", "Master"], ["Effects", "Master"], ["Birds", "Nature"], ["Crickets", "Nature"]]:
+	for bus: Array in [["Nature", "Master"], ["Effects", "Master"], ["Birds", "Nature"], ["Crickets", "Nature"], ["Weather", "Master"]]:
 		AudioServer.add_bus()
 		var i := AudioServer.bus_count - 1
 		AudioServer.set_bus_name(i, bus[0])

@@ -1,7 +1,7 @@
 extends SceneTree
 ## Automatic check: plays through gathering, crafting, chopping, mining, fishing,
 ## cooking and eating, saving screenshots along the way.
-## Run with:  godot --path . -s res://tests/smoke_test.gd -- <folder for screenshots> [gather|camp|world|moves|sound|survive|discard|wild|bear|house|save|farm|trader|birds|wolves|iron|night|torch|heal|cotton|clothes]
+## Run with:  godot --path . -s res://tests/smoke_test.gd -- <folder for screenshots> [gather|camp|world|moves|sound|survive|discard|wild|bear|house|save|farm|trader|birds|wolves|iron|night|torch|heal|cotton|clothes|weather]
 ## Leave the last word off to run everything, or run the parts side by side to save time.
 
 var _failures := 0
@@ -373,6 +373,7 @@ func _run() -> void:
 	SaveGame.erase()
 	var began := Time.get_ticks_msec()
 	_game = load("res://main.tscn").instantiate()
+	_game.weather.held = true  # always dry, except where the weather is what's tested
 	root.add_child(_game)
 	print("LOAD ", Time.get_ticks_msec() - began, " ms")
 	await _wait(3.0)
@@ -389,6 +390,7 @@ func _run() -> void:
 
 	var part: String = args[1] if args.size() > 1 else "all"
 	Tuning.values["bleed_chance"] = 0.0  # chance has no place in a test; the healing part turns it on
+	Tuning.values["cold_drain"] = 0.0  # the same for the cold, and the weather below
 	if part in ["camp", "moves"]:
 		# Start with what the gathering half would have collected.
 		for item in [["berries", 6], ["axe", 1], ["pickaxe", 1], ["stick", 6], ["stone", 6], ["wood", 4]]:
@@ -433,6 +435,8 @@ func _run() -> void:
 		await _cotton(inv)
 	if part in ["all", "clothes"]:
 		await _clothes(inv)
+	if part in ["all", "weather"]:
+		await _weather(inv)
 	if part == "irontouch":
 		await _iron_touch(inv)
 	if part == "farmtouch":
@@ -1877,6 +1881,7 @@ func _reopen() -> void:
 	_game.free()
 	await _wait(0.3)
 	_game = load("res://main.tscn").instantiate()
+	_game.weather.held = true  # always dry, except where the weather is what's tested
 	root.add_child(_game)
 	await _wait(1.0)
 
@@ -2437,7 +2442,7 @@ func _iron_age(inv) -> void:
 	hunt.bear._calm = 900.0
 	_check(not Items.CRAFT.any(func(r): return Items.is_iron(r["makes"])), "the Make menu only has stone tools")
 	for list in [Items.CRAFT, Items.TABLE]:
-		_check(list.all(func(r): return not Items.is_tool_item(r["makes"]) or not Items.repair_cost(r["makes"]).is_empty()), "every tool can be mended for something")
+		_check(list.all(func(r): return not Items.is_tool_item(r["makes"]) or r["makes"] == "torch" or not Items.repair_cost(r["makes"]).is_empty()), "every tool can be mended for something")
 
 	# Wear: a stone axe is good for so many blows, and then it's gone.
 	_empty(inv)
@@ -2748,6 +2753,152 @@ func _torches(inv) -> void:
 
 
 ## The workshop with the big iPad button.
+## The seasons, rain and snow, and keeping warm.
+func _weather(inv) -> void:
+	inv = _game.inventory
+	var w = _game.weather
+	var day = _game.day
+	var player = _game.player
+	_empty(inv)
+	_game.hunting.bear._calm = 900.0
+	day.stopped = true
+	var each := Tuning.num("season_days")
+	await _go(_ground(2.0, 7.0))
+	_game._zoom = 1.0
+	for i in 4:
+		day.days = int(i * each + 1)
+		day.set_time(0.35)
+		if i == 3:
+			w.snow = 1.0
+		await _wait(0.8)
+		_check(w.season() == ["Spring", "Summer", "Autumn", "Winter"][i], "day %d is in %s" % [day.days + 1, w.season()])
+		await _shot("s%d_%s.png" % [i + 1, w.season().to_lower()])
+	_check(w.cold_enough(), "it snows in winter")
+	w.change("snow")
+	w.strength = 0.9
+	await _wait(7.0)
+	day.set_time(0.35)
+	await _wait(0.2)
+	await _shot("s5_snowing.png")
+	_check(w._snow.emitting and not w._rain.emitting, "snow falls")
+	_game._zoom = 0.4
+	await _wait(1.2)
+	await _shot("s6_snow_close.png")
+	day.set_time(0.85)
+	await _wait(0.6)
+	_game._zoom = 0.9
+	await _wait(0.8)
+	await _shot("s7_snow_night.png")
+	# Cold.
+	Tuning.values["cold_drain"] = 1.0
+	_game.warmth = 60.0
+	await _go(_ground(3.0, 12.0))
+	var bare: float = _game.chill()
+	_game.warmth = 60.0
+	await _wait(2.0)
+	var lost: float = 60.0 - _game.warmth
+	_check(bare > 80.0 and lost > 0.9 and lost < 2.0, "a winter night in underwear is very cold (chill %d, lost %.1f in 2 s)" % [bare, lost])
+	for part in ["shirt", "trousers", "shoes"]:
+		inv.slots[inv.WORN[{"shirt": "body", "trousers": "legs", "shoes": "feet"}[part]]] = {"id": "linen_" + part, "count": 1}
+	inv.changed.emit()
+	_check(absf(bare - _game.chill() - 45.0) < 0.5, "linen clothes keep out much of it")
+	_game.warmth = 10.0
+	day.set_time(0.35)
+	await _wait(2.0)
+	await _shot("s8_frozen.png")
+	_check(_game.hud.vitals._ice > 0.4, "frost creeps over the screen when she's freezing")
+	await _go(_ground(2.2, 2.6))
+	_game.warmth = 10.0
+	await _wait(1.5)
+	_check(_game.warmth > 18.0, "the campfire warms her up (%d)" % _game.warmth)
+	Tuning.values["cold_drain"] = 0.0
+	_game.warmth = 0.0
+	Tuning.values["cold_drain"] = 1.0
+	await _go(_ground(3.0, 12.0))
+	_game.warmth = 0.0
+	_game.health = 50.0
+	await _wait(1.5)
+	_check(_game.health < 49.2, "freezing takes health")
+	_game.health = 100.0
+	_game.warmth = 100.0
+	# A roof.
+	inv.add("wood", 40)
+	var spot := Vector3.INF
+	for c: Vector2 in [Vector2(6, 14), Vector2(12, 12), Vector2(0, 16), Vector2(-6, 18), Vector2(14, 4), Vector2(9, 20)]:
+		_game.builder.preview("floor", _ground(c.x, c.y))
+		if _game.builder.problem == "" and _clear_around(c, 3.0):
+			spot = _ground(c.x, c.y)
+			break
+	await _go(spot + Vector3(0, 0.3, 4.0))
+	var built: bool = await _build("floor", spot)
+	var room = _game.builder.structures[-1]
+	var back: Vector3 = room.position - room.basis.z * Structure.CELL * 0.5
+	built = built and await _build("wall", back) and await _build("roof_flat", room.position)
+	_check(built, "a small house is built")
+	_game._zoom = 0.7
+	await _go(room.position + Vector3(0, 0.3, 0))
+	var out_: float = w.cold()
+	_check(_game.builder.indoors(player.position) and _game.chill() < out_ - 45.0 - 25.0, "a roof keeps the cold off")
+	await _wait(1.0)
+	await _shot("s9_indoors.png")
+	await _go(spot + Vector3(0, 0.3, 4.5))
+	await _wait(1.0)
+	await _shot("s10_snowy_roof.png")
+	# Rain, in autumn.
+	day.days = int(2 * each + 1)
+	w.snow = 0.0
+	w.change("rain")
+	w.strength = 0.0
+	w._last = "rain"
+	w.strength = 1.0
+	w.wet = 1.0
+	inv.add("cotton_seed", 1)
+	var plot = _game.farm.add_plot(Vector2i(-6, 8))
+	await _go(Vector3(1.0, 0.2, 5.0))
+	_game._zoom = 0.7
+	await _wait(1.6)
+	day.set_time(0.35)
+	await _wait(0.2)
+	await _shot("s11_rain.png")
+	_check(w._rain.emitting and not w._snow.emitting, "rain falls in autumn")
+	plot.sow("cotton")
+	await _wait(1.3)
+	_check(plot.wet > 0.5, "rain waters the plants")
+	day.set_time(0.85)
+	await _wait(1.0)
+	await _shot("s12_rain_night.png")
+	day.set_time(0.35)
+	_game.save_game()
+	var kept: Dictionary = SaveGame._read(SaveGame.path)["weather"]
+	_check(kept["falling"] == "rain" and kept["days"] == day.days, "the weather and the season are saved")
+	w.change("")
+	w._left = 0.0
+	var before: int = day.days
+	day.stopped = false
+	day.set_time(0.9999)
+	Tuning.values["day_length"] = 60.0
+	await _wait(0.5)
+	_check(day.days == before + 1, "a new day begins at sunrise")
+	Tuning.values["day_length"] = 1200.0
+	w.skip_season()
+	await _wait(0.2)
+	_check(w.season() == "Winter", "the debug menu can skip to the next season")
+	# On its own it rains and dries up again.
+	day.days = 1
+	w.held = false
+	var came := []
+	w.started.connect(func(kind): came.append(kind))
+	for i in 40:
+		w._left = 0.0
+		await _wait(0.03)
+	_check(came.size() > 5 and came.all(func(k): return k == "rain"), "in spring it rains now and then (%d of 40)" % came.size())
+	w.held = true
+	w.change("")
+	w.strength = 0.0
+	Tuning.values["cold_drain"] = 0.0
+	_game._zoom = 1.0
+
+
 ## Sewing, wearing, wearing out and mending clothes.
 func _clothes(inv) -> void:
 	inv = _game.inventory

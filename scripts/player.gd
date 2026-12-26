@@ -27,6 +27,7 @@ var _fire: Torch.Fire  # on the torch in her hand
 var _food: Node3D
 var _drops: GPUParticles3D  # when hurt
 var _bottle: Node3D  # being drunk from
+var _breath: GPUParticles3D  # seen in the cold
 var _roll: Node3D  # a bandage being wound on
 var _wrap: Node3D  # and the bandage on her arm afterwards
 var _wrapped := 0.0  # seconds it stays there
@@ -271,6 +272,26 @@ func _carry_props(delta: float) -> void:
 		_bottle.transform = Transform3D(Basis(Vector3.RIGHT, -tip).scaled(Vector3.ONE * 1.15), at + Vector3(0, 0.02, 0.03))
 	if _roll:
 		_roll.transform = Transform3D(Basis.from_euler(Vector3(body.winding, 0.0, 0.4)).scaled(Vector3.ONE * 0.9), at)
+
+
+## A little cloud of breath in the cold.
+func breathe() -> void:
+	if _breath == null:
+		_breath = Make.particles(9, 1.5, 0.26, PackedColorArray([Color(1, 1, 1, 0.0), Color(0.93, 0.97, 1.0, 0.34), Color(1, 1, 1, 0.0)]), false)
+		_breath.one_shot = true
+		_breath.explosiveness = 0.75
+		_breath.preprocess = 0.0
+		_breath.local_coords = false
+		var proc: ParticleProcessMaterial = _breath.process_material
+		proc.spread = 14.0
+		proc.initial_velocity_min = 0.35
+		proc.initial_velocity_max = 0.7
+		proc.gravity = Vector3(0, 0.12, 0)
+		add_child(_breath)
+	var ahead := Vector3(sin(body.rotation.y), 0, cos(body.rotation.y))
+	_breath.position = Vector3(0, 1.62, 0) + ahead * 0.2
+	(_breath.process_material as ParticleProcessMaterial).direction = ahead + Vector3(0, 0.15, 0)
+	_breath.restart()
 
 
 ## A burst of green sparkles: that did you good.

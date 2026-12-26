@@ -36,11 +36,13 @@ static func wood(color: Color) -> StandardMaterial3D:
 	return m
 
 
-static func leaves(color: Color, strength := 0.03) -> ShaderMaterial:
+static func leaves(color: Color, strength := 0.03, turns := 0.0, grassy := 0.0) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = SWAY
 	m.set_shader_parameter("tint", color)
 	m.set_shader_parameter("strength", strength)
+	m.set_shader_parameter("turns", turns)
+	m.set_shader_parameter("grassy", grassy)
 	return m
 
 
@@ -63,8 +65,16 @@ static func faded(solid_one: Material, how_solid := FADE) -> Material:
 	return m
 
 
+static var frost: Material  # snow lying on things, while there is some; set by Weather
+
+
 ## Fades every surface of a mesh made by merged(), or makes it solid again.
 static func fade(what: MeshInstance3D, on: bool, how_solid := FADE) -> void:
+	if on:  # or the snow on it would still be in the way
+		what.set_meta("faded", true)
+		what.material_overlay = null
+	elif what.has_meta("faded"):
+		what.remove_meta("faded")
 	for i in what.mesh.get_surface_count():
 		what.set_surface_override_material(i, faded(what.mesh.surface_get_material(i), how_solid) if on else null)
 

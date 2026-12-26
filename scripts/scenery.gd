@@ -36,6 +36,7 @@ var _groves := FastNoiseLite.new()  # where each kind of tree keeps together
 static var _trees_made := {}  # kind -> its shape
 static var _bark: StandardMaterial3D
 static var _leaves: ShaderMaterial
+static var _needles: ShaderMaterial  # firs and pines stay green all year
 
 
 func _ready() -> void:
@@ -169,12 +170,13 @@ static func tree_mesh(kind: String) -> ArrayMesh:
 	if _bark == null:
 		_bark = Make.mat(Color.WHITE)
 		_bark.vertex_color_use_as_albedo = true
-		_leaves = Make.leaves(Color(1.2, 1.2, 1.15), 0.014)
+		_leaves = Make.leaves(Color(1.2, 1.2, 1.15), 0.014, 1.0)
+		_needles = Make.leaves(Color(1.2, 1.2, 1.15), 0.014)
 	var model: Node = (load("res://models/trees/%s.glb" % kind) as PackedScene).instantiate()
 	var mesh: ArrayMesh = (model.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh
 	model.free()
 	for i in mesh.get_surface_count():
-		mesh.surface_set_material(i, _leaves if mesh.surface_get_material(i).resource_name == "leaves" else _bark)
+		mesh.surface_set_material(i, (_needles if kind.begins_with("fir") or kind.begins_with("pine") else _leaves) if mesh.surface_get_material(i).resource_name == "leaves" else _bark)
 	_trees_made[kind] = mesh
 	return mesh
 
@@ -480,6 +482,7 @@ func _blossoms(by_color: Array) -> void:
 		var inst := MultiMeshInstance3D.new()
 		inst.multimesh = mm
 		inst.material_override = colors[c]
+		inst.add_to_group("flowers")  # which Weather hides in winter
 		add_child(inst)
 
 
@@ -718,7 +721,7 @@ func _grass_tuft() -> ArrayMesh:
 ## Grass for the outer woods, in squares so the ones out of sight cost nothing to draw.
 func _outer_grass(tufts: int, inner: float, outer: float) -> void:
 	var tuft := _grass_tuft()
-	var leaf := Make.leaves(Color(0.42, 0.60, 0.20), 0.25)
+	var leaf := Make.leaves(Color(0.42, 0.60, 0.20), 0.25, 0.0, 1.0)
 	var squares := {}
 	for i in tufts:
 		var x := _rng.randf_range(-outer, outer)
@@ -771,7 +774,7 @@ func _grass() -> void:
 	_meadows.append(mm)
 	var inst := MultiMeshInstance3D.new()
 	inst.multimesh = mm
-	inst.material_override = Make.leaves(Color(0.42, 0.60, 0.20), 0.25)
+	inst.material_override = Make.leaves(Color(0.42, 0.60, 0.20), 0.25, 0.0, 1.0)
 	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(inst)
 

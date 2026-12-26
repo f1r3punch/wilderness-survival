@@ -39,6 +39,9 @@ var _root := Control.new()
 var _health := Meter.new()
 var _hunger := Meter.new()
 var _thirst := Meter.new()
+var _warmth := Meter.new()
+var _season := Control.new()  # the time of year, beside the bars
+var _season_words := ["Spring", ""]
 var vitals := Vitals.new()
 var _ails := Control.new()  # what's wrong with you, under the bars
 var _bleeding := 0.0  # seconds of it left
@@ -181,8 +184,9 @@ func _build_status() -> void:
 	_health.kind = "health"
 	_hunger.kind = "food"
 	_thirst.kind = "water"
+	_warmth.kind = "warmth"
 	var top := 16.0
-	for meter: Meter in [_health, _hunger, _thirst]:
+	for meter: Meter in [_health, _hunger, _thirst, _warmth]:
 		_root.add_child(meter)
 		meter.set_anchors_preset(Control.PRESET_TOP_LEFT)
 		meter.scale = Vector2.ONE * METER_SIZE
@@ -192,6 +196,10 @@ func _build_status() -> void:
 	_ails.position = Vector2(18, top + 2)
 	_ails.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ails.draw.connect(_draw_ails)
+	_season.position = Vector2(18 + 262 * METER_SIZE + 14, 21)
+	_season.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_season.draw.connect(_draw_season)
+	_root.add_child(_season)
 	_root.add_child(_ails)
 
 
@@ -213,6 +221,53 @@ func _draw_ails() -> void:
 	_ails.draw_colored_polygon(drop, Color(0.93, 0.16, 0.14))
 	_ails.draw_circle(c + Vector2(-2.5, 3), 1.8, Color(1, 0.8, 0.78), true, -1.0, true)
 	_ails.draw_string(font, Vector2(50, 29), "Bleeding  %d" % ceili(_bleeding), HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Look.CREAM)
+
+
+func set_warmth(value: float) -> void:
+	_warmth.value = value
+	vitals.warmth = value
+
+
+## The season, and "rain" or "snow" while it's falling.
+func set_season(name_: String, falling: String) -> void:
+	if _season_words != [name_, falling]:
+		_season_words = [name_, falling]
+		_season.queue_redraw()
+
+
+## A little wooden tag with a blossom, sun, leaf or snowflake on it.
+func _draw_season() -> void:
+	var font := _season.get_theme_default_font()
+	var words: String = _season_words[0] + ("" if _season_words[1] == "" else ", " + _season_words[1])
+	var wide := font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
+	_season.draw_style_box(Look.box(Look.PANEL, Look.FRAME, 3, 16), Rect2(16, 1, wide + 48, 34))
+	var c := Vector2(20, 18)
+	_season.draw_circle(c, 20, Look.FRAME, true, -1.0, true)
+	_season.draw_circle(c, 16, Look.INSET, true, -1.0, true)
+	match _season_words[0]:
+		"Spring":
+			for i in 5:
+				_season.draw_circle(c + Vector2.from_angle(-PI / 2 + i * TAU / 5.0) * 6.2, 4.8, Color(1.0, 0.70, 0.80), true, -1.0, true)
+			_season.draw_circle(c, 3.4, Look.GOLD, true, -1.0, true)
+		"Summer":
+			for i in 8:
+				var way := Vector2.from_angle(i * TAU / 8.0)
+				_season.draw_line(c + way * 8.0, c + way * 12.5, Look.GOLD, 2.6, true)
+			_season.draw_circle(c, 6.4, Look.GOLD, true, -1.0, true)
+		"Autumn":
+			var leaf := PackedVector2Array()
+			for i in 24:
+				var a := i * TAU / 24.0
+				leaf.append(c + Vector2.from_angle(a - 0.8) * Vector2(1, 1) * (6.0 + 5.5 * pow(absf(cos(a / 2.0)), 3.0) + 1.4 * cos(a * 5.0)))
+			_season.draw_colored_polygon(leaf, Color(0.95, 0.48, 0.14))
+			_season.draw_line(c + Vector2.from_angle(-0.8) * 8.0, c - Vector2.from_angle(-0.8) * 11.0, Color(0.55, 0.22, 0.08), 2.0, true)
+		_:
+			for i in 6:
+				var way := Vector2.from_angle(i * TAU / 6.0 + PI / 6.0)
+				_season.draw_line(c, c + way * 12.0, Color(0.85, 0.95, 1.0), 2.2, true)
+				for side: float in [-0.7, 0.7]:
+					_season.draw_line(c + way * 7.0, c + way * 7.0 + way.rotated(side) * 4.5, Color(0.85, 0.95, 1.0), 1.8, true)
+	_season.draw_string(font, Vector2(46, 25), words, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Look.CREAM)
 
 
 func set_bleeding(left: float) -> void:
@@ -410,7 +465,7 @@ func _say_clothes() -> void:
 		_clothes_note.text = "Just your underwear! Weave linen on a loom, then sew clothes there too."
 		return
 	var much := inventory.covered()
-	_clothes_note.text = "Bites hurt %d%% less, and %d%% less bleeding." % [roundi(much * Tuning.num("linen_guard")), roundi(much * Tuning.num("linen_bleed"))]
+	_clothes_note.text = "Warmth +%d. Bites hurt %d%% less, with %d%% less bleeding." % [roundi(much * Tuning.num("linen_warm")), roundi(much * Tuning.num("linen_guard")), roundi(much * Tuning.num("linen_bleed"))]
 
 
 ## A storage chest, shown beside the backpack.

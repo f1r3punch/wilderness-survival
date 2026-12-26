@@ -34,6 +34,9 @@ var dead := false
 var hunger := 100.0
 var thirst := 100.0
 var bleeding := 0.0  # seconds of it left
+var warmth := 100.0
+var _cold_hint := 0.0  # seconds until it may be mentioned again
+var _breath_wait := 2.0
 var _mending := 0.0  # health still on its way from a potion
 var _drip_wait := 0.0
 var hud := Hud.new()
@@ -43,6 +46,7 @@ var sounds := Sounds.new()
 var _terrain := Terrain.new()
 var day := DayNight.new()
 var fireflies := Fireflies.new()
+var weather := Weather.new()
 var torches: Array[Torch] = []  # standing in the ground
 var _camera := Camera3D.new()
 const TURN_SPEED := 2.2  # radians a second
@@ -161,6 +165,17 @@ func _ready() -> void:
 	fireflies.day = day
 	fireflies.pond = scenery.flies
 	add_child(fireflies)
+	weather.player = player
+	weather.builder = builder
+	weather.farm = farm
+	weather.scenery = scenery
+	weather.day = day
+	add_child(weather)
+	sounds.weather = weather
+	weather.season_changed.connect(_season_came)
+	weather.started.connect(func(kind: String) -> void:
+		if not dead:
+			hud.message("It's starting to rain. Your plants will like that." if kind == "rain" else "It's snowing!"))
 	day.night_fell.connect(func() -> void:
 		if not dead:
 			hud.message("Night is falling. You can sleep in a tent or a bed." if builder.spawn_point() else "Night is falling. Make a tent and you can sleep till morning."))
@@ -346,10 +361,11 @@ func _process(delta: float) -> void:
 	hud.set_hunger(hunger)
 	thirst = maxf(thirst - THIRST_PER_SECOND * Tuning.num("water_drain") * effort * delta, 0.0)
 	hud.set_thirst(thirst)
+	_keep_warm(delta)
 	_update_health(delta)
 	if dead:
 		return
-	player.speed_scale = (0.6 if hunger <= 0.0 or thirst <= 0.0 else 1.0) * Tuning.num("walk_speed")
+	player.speed_scale = (0.6 if hunger <= 0.0 or thirst <= 0.0 or warmth <= 0.0 else 1.0) * Tuning.num("walk_speed")
 	player.hold(held_item())
 	hud.set_fuel(campfire.fuel)
 	builder.preview(held_item() if Items.is_structure(held_item()) and not hud.menu_open() else "", aim_point())
@@ -391,11 +407,11 @@ func _process(delta: float) -> void:
 
 ## Hunger and thirst hurt once their bars are empty; being well fed and watered heals.
 func _update_health(delta: float) -> void:
-	var empty := int(hunger <= 0.0) + int(thirst <= 0.0)
+	var empty := int(hunger <= 0.0) + int(thirst <= 0.0) + int(warmth <= 0.0)
 	if empty > 0:
 		health = maxf(health - HEALTH_PER_SECOND * empty * Tuning.num("health_drain") * delta, 0.0)
 		if not _was_starving:
-			hud.message("You're %s! Your health is dropping." % ("starving" if hunger <= 0.0 else "dying of thirst"))
+			hud.message("You're %s! Your health is dropping." % ("starving" if hunger <= 0.0 else "dying of thirst" if thirst <= 0.0 else "freezing"))
 	elif hunger > HEAL_ABOVE and thirst > HEAL_ABOVE and bleeding <= 0.0:
 		health = minf(health + HEAL_PER_SECOND * Tuning.num("health_heal") * delta, 100.0)
 	_was_starving = empty > 0
@@ -406,7 +422,47 @@ func _update_health(delta: float) -> void:
 	_bleed(delta)
 	hud.set_health(health)
 	if health <= 0.0:
-		_pass_out("bleeding" if bleeding > 0.0 and empty == 0 else "")
+		_pass_out("bleeding" if bleeding > 0.0 and empty == 0 else "cold" if warmth <= 0.0 and hunger > 0.0 and thirst > 0.0 else "")
+
+
+## How cold it is for her, from the weather, less her clothes, a roof and a torch. Below 0 is cosy.
+func chill() -> float:
+	var much := weather.cold() - inventory.covered() * Tuning.num("linen_warm")
+	if builder.indoors(player.position):
+		much -= 25.0 + weather.strength * 10.0
+	if held_kind() == "torch":
+		much -= 12.0
+	return much
+
+
+## The campfire and warm clothes keep the cold away.
+func _keep_warm(delta: float) -> void:
+	var much := chill()
+	var by_fire := campfire.lit() and _flat_distance(campfire.position, player.position) < 5.5
+	if by_fire:
+		warmth = minf(warmth + 7.0 * delta, 100.0)
+	elif much <= 0.0:
+		warmth = minf(warmth + 1.2 * delta, 100.0)
+	else:
+		warmth = maxf(warmth - much * 0.0075 * Tuning.num("cold_drain") * delta, 0.0)
+	hud.set_warmth(warmth)
+	hud.set_season(weather.season(), weather.falling)
+	_cold_hint -= delta
+	if warmth < 30.0 and not by_fire and much > 0.0 and _cold_hint <= 0.0:
+		_cold_hint = 60.0
+		hud.message("You're getting cold! Warm up by the campfire." if inventory.covered() > 0.9 else "You're getting cold! Go to the campfire, and make warm clothes.")
+	_breath_wait -= delta
+	if _breath_wait <= 0.0:
+		_breath_wait = randf_range(2.2, 3.4)
+		if weather.cold() > 40.0:
+			player.breathe()
+
+
+func _season_came(name_: String) -> void:
+	if dead:
+		return
+	hud.message({"Spring": "Spring is here! The snow melts away.", "Summer": "Summer is here! Warm days and warm nights.",
+			"Autumn": "Autumn is here. It's getting colder: winter comes next!", "Winter": "Winter is here! Stay warm: clothes and fire help."}[name_])
 
 
 ## A bad bite keeps hurting for a while, then stops by itself. A bandage stops it at once.
@@ -547,7 +603,7 @@ func _pass_out(knocked_by := "") -> void:
 		why = "hunger and thirst"
 	hunting.forget()
 	await get_tree().create_timer(1.0).timeout
-	hud.fade(true, "You collapsed from bleeding. Bandages stop it!" if knocked_by == "bleeding" else "The %s knocked you out." % knocked_by if knocked_by != "" else "You collapsed from %s." % why)
+	hud.fade(true, "You collapsed from bleeding. Bandages stop it!" if knocked_by == "bleeding" else "You got too cold. Fire and clothes keep you warm!" if knocked_by == "cold" else "The %s knocked you out." % knocked_by if knocked_by != "" else "You collapsed from %s." % why)
 	await get_tree().create_timer(2.4).timeout
 
 	# Whatever was being carried stays where the camper fell.
@@ -569,6 +625,7 @@ func _pass_out(knocked_by := "") -> void:
 	health = 100.0
 	bleeding = 0.0
 	_mending = 0.0
+	warmth = 100.0
 	hud.set_bleeding(0.0)
 	player.unwrap()
 	hunger = 60.0
@@ -601,8 +658,10 @@ func _sleep(where: Structure) -> void:
 	player.running = false
 	hud.fade(true, "Good night...")
 	await get_tree().create_timer(2.6).timeout
+	day.days += 1
 	day.set_time(DayNight.START * 0.4)
 	bleeding = 0.0
+	warmth = 100.0
 	hunger = maxf(hunger - SLEEP_HUNGER, minf(hunger, 15.0))
 	thirst = maxf(thirst - SLEEP_THIRST, minf(thirst, 15.0))
 	hud.set_hunger(hunger)

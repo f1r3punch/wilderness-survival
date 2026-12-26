@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode cull_disabled, specular_schlick_ggx;
 
+#include "seasons.gdshaderinc"
+
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 uniform vec3 shallow_color : source_color = vec3(0.30, 0.72, 0.68);
 uniform vec3 deep_color : source_color = vec3(0.05, 0.24, 0.40);
@@ -51,6 +53,8 @@ void fragment() {
 	vec2 d = fract(g) - spot;
 	float star = smoothstep(0.16, 0.0, abs(d.x) * 0.5 + abs(d.y) * 2.0);
 	float glint = step(0.82, h) * star * pow(max(sin(TIME * 2.2 + h * 90.0), 0.0), 10.0);
+
+	foam = clamp(foam + season_drops(p, TIME) * 0.55, 0.0, 1.0);
 
 	ALBEDO = mix(col, foam_color, foam);
 	ROUGHNESS = 0.08;

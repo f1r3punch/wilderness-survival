@@ -1,6 +1,6 @@
 class_name Meter
 extends Control
-## A chunky health, food or water gauge: round wooden badge, then a bar that drains.
+## A chunky health, food, water or warmth gauge: round wooden badge, then a bar that drains.
 ## Wobbles and glows red when it runs low.
 
 const LOW := 25.0
@@ -28,7 +28,11 @@ func _draw() -> void:
 	var color := Color(0.96, 0.60, 0.20) if kind == "food" else Color(0.33, 0.72, 0.88)
 	if kind == "health":
 		color = Color(0.86, 0.27, 0.27)
-	color = color.lerp(Color(0.92, 0.22, 0.14), pulse * 0.75)
+	if kind == "warmth":  # goes blue as it drains
+		color = Color(0.45, 0.70, 0.95).lerp(Color(0.98, 0.78, 0.30), smoothstep(20.0, 65.0, _shown))
+		color = color.lerp(Color(0.75, 0.90, 1.0), pulse * 0.75)
+	else:
+		color = color.lerp(Color(0.92, 0.22, 0.14), pulse * 0.75)
 
 	# Bar: wooden trough with a rounded fill and a soft highlight.
 	var trough := Rect2(34, 14, size.x - 38, 28)
@@ -54,4 +58,18 @@ func _draw() -> void:
 	draw_circle(c + Vector2(0, 3), 27, Color(0, 0, 0, 0.3), true, -1.0, true)
 	draw_circle(c, 27, Look.FRAME, true, -1.0, true)
 	draw_circle(c, 22, Look.INSET.lerp(Color(0.6, 0.12, 0.08), pulse * 0.6), true, -1.0, true)
+	if kind == "warmth":
+		_thermometer(c, color)
+		return
 	Items.draw_icon(self, {"health": "heart", "food": "cooked_meat", "water": "water"}[kind], c, 34.0)
+
+
+func _thermometer(c: Vector2, color: Color) -> void:
+	var top := c + Vector2(0, -11)
+	var bulb := c + Vector2(0, 9)
+	for layer: Array in [[Look.INK, 8.0, 9.5], [Look.CREAM, 5.6, 7.4], [Color(0.33, 0.24, 0.18), 3.4, 5.4]]:
+		draw_line(top, bulb, layer[0], layer[1] * 1.6, true)
+		draw_circle(top, layer[1] * 0.8, layer[0], true, -1.0, true)
+		draw_circle(bulb, layer[2], layer[0], true, -1.0, true)
+	draw_line(bulb, bulb.lerp(top, clampf(_shown / 100.0, 0.08, 1.0)), color, 4.4, true)
+	draw_circle(bulb, 5.2, color, true, -1.0, true)

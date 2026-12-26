@@ -23,7 +23,7 @@ func setup(game: Node3D, hud: Hud) -> void:
 	_scroll.get_v_scroll_bar().custom_minimum_size.x = 16
 	column.add_child(_scroll)
 	_list = hud._column(_scroll, 0)
-	for level: Array in [["health", "Health now"], ["hunger", "Food level now"], ["thirst", "Water level now"]]:
+	for level: Array in [["health", "Health now"], ["hunger", "Food level now"], ["thirst", "Water level now"], ["warmth", "Warmth now"]]:
 		var key: String = level[0]
 		var slider := _slider(_list, level[1], 0.0, 100.0, 1.0, "")
 		slider.value_changed.connect(func(v: float) -> void: _game.set(key, v))
@@ -44,6 +44,11 @@ func setup(game: Node3D, hud: Hud) -> void:
 			_game.inventory.add(id, 20)
 		for id in ["potion", "bandage", "linen_shirt", "linen_trousers", "linen_shoes"]:
 			_game.inventory.add(id, 1))
+	var sky := hud._row(column, 8)
+	_button(sky, "Next season", func() -> void: _game.weather.skip_season())
+	_button(sky, "Rain or snow", func() -> void:
+		var w: Weather = _game.weather
+		w.change("" if w.falling != "" else "snow" if w.cold_enough() else "rain"))
 	_button(row, "Regrow all", func() -> void: _game.regrow_everything())
 	_button(row, "Reset", reset)
 	panel.visible = false
