@@ -47,18 +47,37 @@ STEPS = {
     "pour": ("Watering", "Watering your crops.", "pour", 0, 1.8),
     "waterfall": ("Waterfall", "By the falls. It plays round and round.", "waterfall", 0, 0),
     "furnace": ("Furnace fire", "While iron is melting. It plays round and round.", "furnace", 0, 0),
+    "craft": ("Crafting", "Making or repairing something.", "craft", 0, 0),
+    "hammer": ("Placing a structure", "Putting up a tent, a wall, a chest and so on.", "hammer", 0, 0),
+    "owl": ("Owl", "Now and then at night, from a tree some way off.", "owl", 0, 0),
+    "crickets": ("Crickets at night", "All night long. It plays round and round.", "crickets", 0, 0),
+    "bunny": ("Bunny hopping", "Each hop, when a bunny is near you. Much quieter in the game than here, like all the animals below.", "step_bunny", .5, .7),
+    "deer": ("Deer walking", "Each step, when a deer is near you.", "step_deer", .5, .6),
+    "turkey": ("Turkey walking", "Each step, when a turkey is near you.", "step_turkey", .42, .5),
+    "wolf": ("Wolf trotting", "Each step, when a wolf is near you.", "step_wolf", .36, .4),
+    "bear": ("Bear walking", "Each step, when the bear is near you.", "step_bear", .75, .85),
 }
 # Sounds picked out by eye: roughly where each one is in the recording. It starts right where the sound does.
 PARTS = {"bow": [(.6, 1.5)], "thud": [(.1, .8), (1.4, 2.1), (2.8, 3.4)],
          "body_fall": [(1.0, 2.1)],
          "whoosh": [(1.7, 2.25), (2.6, 3.2)], "plop": [(.5, 1.0), (1.8, 2.3), (3.55, 4.1)], "bite": [(1.1, 2.0)],
-         "catch": [(.4, 2.6)], "land": [(.2, .9), (3.7, 4.3), (6.8, 7.4)], "wings": [(.95, 2.5)], "pour": [(.8, 2.0), (2.05, 3.2), (4.1, 5.2)]}
-LOOPS = ("waterfall", "furnace")
+         "bunny": [(.45, 1.0), (1.55, 2.1), (2.5, 3.1), (3.5, 4.1), (4.65, 5.2)], "catch": [(.4, 2.6)], "land": [(.2, .9), (3.7, 4.3), (6.8, 7.4)], "wings": [(.95, 2.5)], "pour": [(.8, 2.0), (2.05, 3.2), (4.1, 5.2)]}
+LOOPS = ("waterfall", "furnace", "crickets")
+RECORDED = {"bunny": "bunny_b", "deer": "deer_a", "turkey": "turkey_a", "wolf": "wolf_a", "bear": "bear_a"}  # these have a recording of another name
+# New sounds: what the game plays there today, or, where it plays nothing yet, a sound to match the loudness of.
+TODAY = {"hammer": "logs_drop", "deer": "step_dirt", "bear": "step_dirt"}
+SILENT = {"owl": "gobble", "bunny": "step_dirt", "turkey": "step_dirt", "wolf": "step_dirt"}
 # Two different recordings to choose between: (title, words, recording, where each sound is in it).
 TAKES = {"hit_animal": {"A": ("Deep and juicy", "A low thud with a wet squelch after it.", "hit_animal_a", [(.15, .75), (2.35, 3.0), (3.75, 4.3)]),
                         "B": ("Wet smack", "Quicker and lighter, like slapping raw meat.", "hit_animal_b", [(.4, .9), (1.6, 2.1), (2.75, 3.2), (3.5, 4.0), (4.35, 4.85), (5.05, 5.5)])},
          "body_hit": {"A": ("Heavy bite", "Jaws closing, then a tear. About half a second.", "body_hit_a", [(.4, 1.3)]),
-                      "B": ("Crunchy bite", "Teeth crunching in, drier and sharper.", "body_hit_b", [(.4, 1.15)])}}
+                      "B": ("Crunchy bite", "Teeth crunching in, drier and sharper.", "body_hit_b", [(.4, 1.15)])},
+         "craft": {"A": ("Slow wrench", "A dull, woody cranking that ends with a tap.", "craft_b", [(1.1, 3.7)]),
+                   "B": ("Light ratchet", "Three small, soft clicks of a hand wrench.", "craft_a", [(.05, .55), (1.6, 2.05), (2.98, 3.4)])},
+         "hammer": {"A": ("Steady hammering", "Four slow, solid blows on a nail.", "hammer_a", [(2.72, 4.8)]),
+                    "B": ("Quick hammering", "Five quick knocks, driving the nail in.", "hammer_b", [(.6, 2.4)])},
+         "owl": {"A": ("Tawny owl", "One hoot, a pause, then a long wavering one.", "owl_a", [(2.3, 8.0)]),
+                 "B": ("Great horned owl", "A deep, soft phrase.", "owl_b", [(0, 5)])}}
 # Sounds used whole, once: the stretches of the recording to keep, in seconds. The tree must land .7 s in.
 WHOLE = {"tree_fall": [(3.30, 3.82), (4.02, 6.2)], "rock_break": [(.86, 3.5)],
          "door_open": [(.15, .60), (1.92, 2.6)], "door_close": [(.72, 1.75)]}
@@ -66,6 +85,7 @@ WAYS = {"A": ("As recorded", "Crisp and full.", 11000), "B": ("Softer", "The sam
 
 
 def recording(key):
+    key = RECORDED.get(key, key)
     s = aud.Sound(os.path.join(HERE, "recordings", "%s.mp3" % (("steps_" if key in STEPS and STEPS[key][2].startswith("step_") else "") + key)))
     if int(s.specs[0]) != RATE:
         s = s.resample(RATE, 2)
@@ -153,7 +173,8 @@ def make_loop(key):
     before = more.loop(name, 9)
     want, rows, made = more.loud(before), [], []
     for letter, (title, words, top) in WAYS.items():
-        y = band(np.tile(x, 3), 50, top)[len(x):2 * len(x)]
+        top = 4200 if key == "crickets" and letter == "B" else top  # their song is higher than that of anything else here
+        y = band(np.tile(x, 3), 300 if key == "crickets" else 50, top)[len(x):2 * len(x)]
         y = y * (want / more.loud(y))
         with open(os.path.join(OUT, "el_%s_%s.wav" % (letter, name)), "wb") as f:
             f.write(as_wav(y))
@@ -169,15 +190,18 @@ def make_loop(key):
 
 def make(key):
     _, _, name, longest, gap = STEPS[key]
-    old = [breaks.in_game(f[:-4]) for f in sorted(os.listdir(GAME)) if f.endswith(".wav") and f[:-4].rstrip("0123456789").rstrip("_") == name]
+    today = TODAY.get(key, SILENT.get(key, name))
+    old = [breaks.in_game(f[:-4]) for f in sorted(os.listdir(GAME)) if f.endswith(".wav") and f[:-4].rstrip("0123456789").rstrip("_") == today]
     want = np.mean([strength(x) for x in old])
-    cards = [("now", "In the game now", "Made from old recordings.", old)]
+    cards = [] if key in SILENT else [("now", "In the game now", "Made from old recordings." if key != "bear" and key != "deer" else "Your own steps on dirt, borrowed.", old)]
     raw = [] if key in TAKES else [whole(recording(key), WHOLE[key])] if key in WHOLE else [part(recording(key), *p) for p in PARTS[key]] if key in PARTS else cut(recording(key), longest)
-    times = 1 if key in WHOLE else 10 if name.startswith("step_") else 5 if key in TAKES else 3 if key in PARTS and len(raw) < 4 else 5
-    ways = {a: (t[0], t[1], 5000) for a, t in TAKES[key].items()} if key in TAKES else WAYS
+    times = 1 if key in WHOLE or gap == 0 else 10 if name.startswith("step_") else 5 if key in TAKES else 3 if key in PARTS and len(raw) < 4 else 5
+    ways = {a: (t[0], t[1], 4000 if t[2] == "craft_a" else 5000) for a, t in TAKES[key].items()} if key in TAKES else WAYS
     for letter, (title, words, top) in ways.items():
         if key in TAKES:
             raw = [part(recording(TAKES[key][letter][2]), *p) for p in TAKES[key][letter][3]]
+            if gap == 0:  # one sound, so its pieces are played one after the other
+                raw = [np.concatenate(raw)]
         made = [band(x, 50, top) for x in raw]
         made = [x * (want / strength(x)) for x in made]
         made = [tamed(x) for x in made]

@@ -132,6 +132,9 @@ func _ready() -> void:
 	hunting.wolf_bit.connect(func(by: Wolf) -> void: _bitten(by, "wolf_bite", "wolves"))
 	hunting.noise.connect(func(what: String, at: Vector3, volume: float, reach: float) -> void:
 		sounds.play(what, at, volume, 0.08, "Effects", reach))
+	hunting.stepped.connect(func(what: String, at: Vector3, volume: float) -> void:
+		if sounds.has(what):
+			sounds.play(what, at, volume, 0.1, "Effects", 3.5))
 	hunting.bear.warned.connect(func() -> void: hud.message("A bear! This is its home. Run away!"))
 	hunting.bear.bit.connect(func() -> void: _bitten())
 	hunting.bear.beaten.connect(func() -> void: hud.message("You beat the bear!"))
@@ -617,7 +620,7 @@ func _place_structure() -> void:
 	_busy = 0.35
 	inventory.remove(id, 1)
 	player.play("gather")
-	sounds.play("logs_drop", Vector3.INF, -9.0)
+	sounds.play("hammer", Vector3.INF, -9.0)
 	hud.message("You'll wake up here if you collapse." if Structure.KINDS[id].get("spawn", false) else "%s placed." % Items.title(id))
 
 

@@ -144,7 +144,10 @@ func _strut(delta: float) -> void:
 		pace = 0.0
 		_heading += PI * 0.6
 	_speed = lerpf(_speed, pace, 1.0 - exp(-8.0 * delta))
+	var before := _stride
 	_stride += delta * _speed * 9.0
+	if _speed > 0.3 and floorf(before / PI) != floorf(_stride / PI):
+		hunting.step("step_turkey", position, -17.0)
 
 
 func _listen(delta: float) -> void:

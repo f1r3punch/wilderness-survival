@@ -75,6 +75,8 @@ func _process(delta: float) -> void:
 		_hop = minf(_hop + delta / _hop_time, 1.0)
 		position = _from.lerp(_to, _hop)
 		position.y += sin(_hop * PI) * (0.42 if fleeing else 0.25)
+		if _hop >= 1.0:
+			hunting.step("step_bunny", position, -10.0 if fleeing else -15.0)
 	else:
 		_wait -= delta
 		if _wait <= 0.0:

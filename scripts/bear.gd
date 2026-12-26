@@ -196,7 +196,7 @@ func _pose(delta: float, pace: float) -> void:
 	var before := _stride
 	_stride += delta * _speed * 2.3
 	if floorf(before / PI) != floorf(_stride / PI):
-		hunting.noise.emit("step_dirt", position, -9.0 if _speed < 3.0 else -3.0, 7.0)
+		hunting.noise.emit("step_bear", position, -9.0 if _speed < 3.0 else -3.0, 7.0)
 	var ease_ := 1.0 - exp(-9.0 * delta)
 	var stand := state == State.WARN
 	var swipe := state == State.BITE

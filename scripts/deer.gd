@@ -103,7 +103,10 @@ func _process(delta: float) -> void:
 
 	# Legs: opposite pairs at a walk, front then back in a gallop.
 	var gallop := clampf((_speed - 2.0) / 4.0, 0.0, 1.0)
+	var before := _stride
 	_stride += delta * lerpf(_speed * 4.6, 15.0, gallop)
+	if not fleeing and _speed > 0.3 and floorf(before / PI) != floorf(_stride / PI):
+		hunting.step("step_deer", position, -14.0)
 	var ease_ := 1.0 - exp(-10.0 * delta)
 	for i in 4:
 		var front := i % 2 == 0
@@ -118,7 +121,7 @@ func _process(delta: float) -> void:
 		_hoof -= delta
 		if _hoof <= 0.0:
 			_hoof = 0.21
-			hunting.noise.emit("step_dirt", position, -7.0, 6.0)
+			hunting.noise.emit("step_deer", position, -7.0, 6.0)
 
 
 func _listen(delta: float) -> void:

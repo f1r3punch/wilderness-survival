@@ -18,12 +18,15 @@ const HOME_RANGE := 26.0  # nor this close to anything that has been built
 
 const GUARDS := 2  # wolves living beside each iron mine out in the wilds
 
+const STEPS_HEARD := 13.0  # metres
+
 signal spear_broke(item: String)
 signal wolves_warned
 signal wolf_bit(by: Wolf)
 signal landed(at: Vector3)
 signal caught(at: Vector3)
 signal noise(name: String, at: Vector3, volume: float, reach: float)
+signal stepped(name: String, at: Vector3, volume: float)  # an animal putting a foot down near the camper
 
 var terrain: Terrain
 var scenery: Scenery
@@ -142,6 +145,12 @@ func animals() -> Array[Animal]:
 	all.append_array(wolves)
 	all.append(crow)
 	return all
+
+
+## An animal's soft footfall. Far ones are left out, so a busy forest doesn't use up all the voices.
+func step(name_: String, at: Vector3, volume: float) -> void:
+	if at.distance_to(player.position) < STEPS_HEARD:
+		stepped.emit(name_, at, volume)
 
 
 func ground(x: float, z: float) -> Vector3:

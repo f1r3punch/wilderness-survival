@@ -175,7 +175,10 @@ func _wander(delta: float) -> float:
 func _pose(delta: float, pace: float) -> void:
 	_speed = lerpf(_speed, pace, 1.0 - exp(-9.0 * delta))
 	var run := clampf((_speed - 2.0) / 3.0, 0.0, 1.0)
+	var before := _stride
 	_stride += delta * lerpf(_speed * 4.4, 15.0, run)
+	if _speed > 0.3 and floorf(before / PI) != floorf(_stride / PI):
+		hunting.step("step_wolf", position, lerpf(-15.0, -10.0, run))
 	var ease_ := 1.0 - exp(-10.0 * delta)
 	var growling := state == State.WARN
 	var lunge := state == State.BITE and _clock < 0.45
