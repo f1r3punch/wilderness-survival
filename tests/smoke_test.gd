@@ -1196,7 +1196,7 @@ func _bear(inv) -> void:
 		await _wait(0.1)
 		t += 0.1
 	await _shot("x_bear_bites.png")
-	_check(_game.health > 80.0 and _game.health < 90.0, "a bite takes a little health (%d left)" % _game.health)
+	_check(_game.health > 45.0 and _game.health < 55.0, "a bear bite takes half your health (%d left)" % _game.health)
 	var after: float = _game.health
 	await _wait(2.5)
 	_check(_game.health >= after, "there's time to get away after a bite")
@@ -2031,9 +2031,10 @@ func _trading(inv) -> void:
 	var player = _game.player
 	var trader = _game.trader
 	_empty(inv)
-	inv.add("berries", 12)
+	inv.add("fish", 3)
 	inv.add("wood", 3)
 	inv.add("steak", 1)
+	inv.add("hide", 1)
 	_check(not _game.map.seen(Trader.SPOT.x, Trader.SPOT.y), "the trader isn't on the map yet")
 	for i in [1, 3, 6]:
 		var on_road: Vector2 = Terrain.ROAD[i]
@@ -2058,13 +2059,19 @@ func _trading(inv) -> void:
 	_check(_game.hud.trade_open(), "the trade window opens")
 	var card := func(id: String) -> Dictionary: return _game.hud._offers.filter(func(o): return o["offer"]["id"] == id)[0]
 	await _click(card.call("steak")["button"])
-	_check(inv.count("coin") == 5 and inv.count("steak") == 0, "a bear steak sells for 5 coins")
-	await _click(card.call("berries")["all"])
-	_check(inv.count("coin") == 7 and inv.count("berries") == 2, "All sells every full lot of berries")
+	_check(inv.count("coin") == 2 and inv.count("steak") == 0, "a steak sells for 2 coins")
+	await _click(card.call("fish")["all"])
+	_check(inv.count("coin") == 5 and inv.count("fish") == 0, "All sells every fish")
+	await _click(card.call("hide")["button"])
+	_check(inv.count("coin") == 9, "a hide sells for 4 coins")
 	await _click(card.call("pumpkin_seed")["button"])
-	_check(inv.count("pumpkin_seed") == 1 and inv.count("coin") == 3, "pumpkin seeds cost 4 coins")
+	_check(inv.count("pumpkin_seed") == 1 and inv.count("coin") == 4, "pumpkin seeds cost 5 coins")
 	await _click(card.call("pumpkin_seed")["button"])
 	_check(inv.count("pumpkin_seed") == 1, "can't buy without enough coins")
+	inv.add("coin", 11)
+	await _click(card.call("iron_ore")["button"])
+	_check(inv.count("iron_ore") == 1 and inv.count("coin") == 0, "iron ore costs 15 coins")
+	_check(not _game.hud._offers.any(func(o): return o["selling"] and o["offer"]["id"] in ["berries", "wood", "feather"]), "the trader no longer buys berries, wood or feathers")
 	await _shot("d4_after.png")
 	await _press(KEY_F)
 	_check(not _game.hud.trade_open(), "F closes the trade window")
@@ -2073,6 +2080,7 @@ func _trading(inv) -> void:
 	_check(not _game.hud.trade_open(), "walking away closes it too")
 	await _go(_ground(front.x, front.z + 1.5))
 	_check(not await _build("tent", _ground(front.x, front.z)) and _game.builder.problem == "The trader needs this spot.", "nothing can be built on the stall")
+	inv.add("coin", 3)
 	inv.take_loot()
 	_check(inv.count("coin") == 3 and inv.count("pumpkin_seed") == 1 and inv.count("wood") == 0, "coins and seeds are kept after collapsing")
 
@@ -2347,7 +2355,7 @@ func _farm_touch(inv) -> void:
 	await _tap("pack")
 	await _wait(0.8)
 	_check(farm.plots.is_empty(), "soil removed by touch")
-	inv.add("berries", 10)
+	inv.add("carrot", 1)
 	var front: Vector3 = _game.trader.position + Vector3(sin(Trader.FACING), 0, cos(Trader.FACING)) * 2.2
 	await _go(_ground(front.x, front.z))
 	await _wait(0.3)
@@ -2356,7 +2364,7 @@ func _farm_touch(inv) -> void:
 	await _wait(0.4)
 	await _shot("ft5_trade.png")
 	_check(_game.hud.trade_open(), "trade window opens by touch")
-	var berries: Dictionary = _game.hud._offers.filter(func(o): return o["offer"]["id"] == "berries")[0]
+	var berries: Dictionary = _game.hud._offers.filter(func(o): return o["offer"]["id"] == "carrot")[0]
 	var at: Vector2 = berries["button"].get_global_rect().get_center()
 	await _finger(0, at, true)
 	await _finger(0, at, false)

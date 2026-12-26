@@ -71,16 +71,17 @@ const INFO := {
 
 ## What the trader pays: this many of something for this many coins.
 const SELL: Array[Dictionary] = [
-	{"id": "stick", "count": 5, "coins": 1}, {"id": "stone", "count": 5, "coins": 1}, {"id": "wood", "count": 3, "coins": 1},
-	{"id": "berries", "count": 5, "coins": 1}, {"id": "feather", "count": 2, "coins": 1}, {"id": "fish", "count": 1, "coins": 2},
-	{"id": "meat", "count": 1, "coins": 2}, {"id": "turkey", "count": 1, "coins": 3}, {"id": "venison", "count": 1, "coins": 3},
-	{"id": "steak", "count": 1, "coins": 5}, {"id": "fur", "count": 1, "coins": 2}, {"id": "hide", "count": 1, "coins": 4}, {"id": "pelt", "count": 1, "coins": 5},
-	{"id": "carrot", "count": 1, "coins": 1}, {"id": "potato", "count": 1, "coins": 2}, {"id": "pumpkin", "count": 1, "coins": 5},
+	{"id": "meat", "count": 1, "coins": 1}, {"id": "turkey", "count": 1, "coins": 1}, {"id": "steak", "count": 1, "coins": 2},
+	{"id": "venison", "count": 1, "coins": 3}, {"id": "fur", "count": 1, "coins": 1}, {"id": "pelt", "count": 1, "coins": 3},
+	{"id": "hide", "count": 1, "coins": 4}, {"id": "fish", "count": 1, "coins": 1}, {"id": "carrot", "count": 1, "coins": 2},
+	{"id": "potato", "count": 1, "coins": 2}, {"id": "pumpkin", "count": 1, "coins": 3},
 ]
 
 ## What the trader sells, and for how many coins.
 const BUY: Array[Dictionary] = [
-	{"id": "carrot_seed", "count": 1, "coins": 1}, {"id": "potato_seed", "count": 1, "coins": 2}, {"id": "pumpkin_seed", "count": 1, "coins": 4},
+	{"id": "carrot_seed", "count": 1, "coins": 5}, {"id": "potato_seed", "count": 1, "coins": 5}, {"id": "pumpkin_seed", "count": 1, "coins": 5},
+	{"id": "stick", "count": 1, "coins": 5}, {"id": "wood", "count": 1, "coins": 7}, {"id": "stone", "count": 1, "coins": 7},
+	{"id": "iron_ore", "count": 1, "coins": 15},
 ]
 
 const CATEGORIES: Array[String] = ["Tools", "Weapons", "Workshop", "Structures", "House", "Food"]

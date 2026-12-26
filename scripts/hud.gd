@@ -604,7 +604,7 @@ func _repair_card(index: int) -> void:
 	repair_buttons.append(button)
 
 
-## The trader's stall: what you can sell on the left, seeds on the right.
+## The trader's stall: what you can sell on the left, what you can buy on the right.
 func _build_trade() -> void:
 	_trade = _bubble(Control.PRESET_CENTER, Vector2(0, -50))
 	var column := _column(_trade, 10)
@@ -617,7 +617,7 @@ func _build_trade() -> void:
 	_trade_coins = _label(top, "", 26)
 	var row := _row(column, 26)
 	var left := _column(row, 8)
-	_label(left, "Sell what you've gathered", 21)
+	_label(left, "Sell", 21)
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 14)
@@ -636,7 +636,7 @@ func _build_trade() -> void:
 		pair.add_child(all)
 		card["all"] = all
 	var right := _column(row, 8)
-	_label(right, "Buy seeds", 21)
+	_label(right, "Buy", 21)
 	for offer in Items.BUY:
 		_offer(right, offer, false, 300)
 	_trade_hint = _label(right, "", 17)

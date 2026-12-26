@@ -75,6 +75,14 @@ const ACTIONS := {
 		[0.80, {"al": -1.05, "el": -1.85, "yl": -0.9, "nod": 0.10}]]},
 }
 
+## One whole stride of one leg, as real legs do it: [how far through, hip, knee] in degrees, from the
+## moment the foot lands. The knee gives as it takes the weight, straightens to push off, folds up
+## to swing the foot through, then reaches out again. The other leg is half a stride behind.
+const WALK_STRIDE: Array[Vector3] = [Vector3(0.00, -33, 7), Vector3(0.12, -27, 23), Vector3(0.30, -4, 12), Vector3(0.44, 16, 10),
+		Vector3(0.54, 23, 27), Vector3(0.63, 10, 54), Vector3(0.74, -17, 68), Vector3(0.86, -36, 40), Vector3(0.95, -37, 12)]
+const RUN_STRIDE: Array[Vector3] = [Vector3(0.00, -40, 24), Vector3(0.12, -30, 44), Vector3(0.24, -4, 36), Vector3(0.36, 26, 20),
+		Vector3(0.45, 30, 44), Vector3(0.56, 10, 90), Vector3(0.68, -28, 112), Vector3(0.80, -58, 86), Vector3(0.91, -54, 42)]
+
 const LEG_JOINTS: Array[String] = ["hr", "hl", "kr", "kl", "y"]
 
 var model: PackedScene  # another body with the same bones, instead of the woman
@@ -96,6 +104,7 @@ var _eyes: Array[MeshInstance3D] = []
 var _arm := {}  # "r" / "l" -> [shoulder, elbow]
 var _leg := {}
 var _stride := 0.0
+var _run := 0.0  # 0 walking, 1 running, sliding between the two
 var _time := 0.0
 var _action := ""
 var _progress := 0.0
@@ -216,8 +225,11 @@ func animate(delta: float, speed: float, running: bool, yaw: float) -> void:
 			target = _action_pose(target, speed)
 			snap = 32.0
 	var ease_ := 1.0 - exp(-snap * delta)
+	# Easing would iron the bend out of quick steps, so moving legs follow almost at once.
+	var quick := 1.0 - exp(-lerpf(snap, 75.0, clampf(speed, 0.0, 1.0)) * delta)
+	var brisk := 1.0 - exp(-maxf(snap, lerpf(16.0, 26.0, clampf(speed, 0.0, 1.0))) * delta)
 	for joint: String in _pose:
-		_pose[joint] = lerpf(_pose[joint], target[joint], ease_)
+		_pose[joint] = lerpf(_pose[joint], target[joint], ease_ if airborne else quick if joint in LEG_JOINTS else brisk)
 	if _woman:
 		_blink -= delta
 		if _blink < -0.13:
@@ -273,6 +285,21 @@ func _air_pose(p: Dictionary) -> void:
 		p["er"] = -0.7
 
 
+## The hip and knee, in radians, part-way through a stride.
+static func _in_stride(keys: Array[Vector3], at: float) -> Vector2:
+	var n := keys.size()
+	var i := n - 1
+	while i > 0 and keys[i].x > at:
+		i -= 1
+	var from := keys[i]
+	var to := keys[(i + 1) % n]
+	var before := keys[(i + n - 1) % n]
+	var after := keys[(i + 2) % n]
+	var t := (at - from.x) / (fposmod(to.x - from.x, 1.0))
+	return Vector2(deg_to_rad(cubic_interpolate(from.y, to.y, before.y, after.y, t)),
+			deg_to_rad(maxf(cubic_interpolate(from.z, to.z, before.z, after.z, t), 2.0)))
+
+
 func _moving_pose(delta: float, speed: float, running: bool) -> Dictionary:
 	var p := REST.duplicate()
 	var go := clampf(speed, 0.0, 1.0)
@@ -309,12 +336,17 @@ func _moving_pose(delta: float, speed: float, running: bool) -> Dictionary:
 		_give_speed += 2.2 if running else 1.5
 	var s := sin(_stride)
 	var c := cos(_stride)
-	var reach := (0.68 if not running else 0.95) * go
-	p["hr"] = p["hr"] * still - s * reach
-	p["hl"] = p["hl"] * still + s * reach
-	p["kr"] = p["kr"] * still + maxf(c, 0.0) * (0.8 if not running else 1.5) * go
-	p["kl"] = p["kl"] * still + maxf(-c, 0.0) * (0.8 if not running else 1.5) * go
-	p["y"] += absf(c) * (0.07 if not running else 0.13) * go - 0.02 * go
+	_run = lerpf(_run, 1.0 if running else 0.0, 1.0 - exp(-9.0 * delta))
+	var through := fposmod((_stride - PI / 2) / TAU, 1.0)  # since the right foot landed
+	for k: String in ["r", "l"]:
+		var at := through if k == "r" else fposmod(through + 0.5, 1.0)
+		var leg := _in_stride(WALK_STRIDE, at).lerp(_in_stride(RUN_STRIDE, at), _run)
+		p["h" + k] = p["h" + k] * still + leg.x * go
+		p["k" + k] = p["k" + k] * still + leg.y * go
+	if _woman:  # her hips follow her legs by themselves; running, she leaves the ground just before each foot lands
+		p["y"] += sin(clampf((fposmod(through * 2.0, 1.0) - 0.68) / 0.32, 0.0, 1.0) * PI) * 0.13 * _run * go
+	else:
+		p["y"] += absf(c) * (0.07 if not running else 0.13) * go - 0.02 * go
 	p["lean"] = (0.07 if not running else 0.26) * go
 	p["twist"] = p["twist"] + s * (0.12 if not running else 0.2) * go
 	p["nod"] = -p["lean"] * 0.6 + absf(s) * 0.04 * go

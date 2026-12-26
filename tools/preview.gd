@@ -87,6 +87,23 @@ func _run() -> void:
 						her.land(1.0)
 					her.animate(0.016, 0.0 if what not in ["walk", "run"] else 1.0 if what == "walk" else 1.7, what == "run", 0.0)
 		ids = []
+	if not ids.is_empty() and ids[0] == "stride":  # one whole stride from the side: walking above, running below
+		view.size = Vector2i(1800, 1000)
+		camera.size = 4.6
+		camera.position = Vector3(0, 0.2, 10)
+		for row in 2:
+			Make.part(_stand(view), Make.box(Vector3(9, 0.02, 1.5)), Make.mat(Color(0.5, 0.4, 0.3)), Vector3(0, 0.3 - row * 2.3, 0))
+			for k in 8:
+				var her := Camper.new()
+				her.position = Vector3(-3.5 + k, 0.31 - row * 2.3, 0)
+				her.rotation.y = deg_to_rad(float(args[1]))
+				view.add_child(her)
+				var speed := 1.0 if row == 0 else 1.7
+				her._stride = PI / 2 + k * TAU / 8.0 - 90 * speed * 0.016 * (10.4 if row == 0 else 8.0)
+				for n in 90:
+					her._glance_wait = 9.0
+					her.animate(0.016, speed, row == 1, 0.0)
+		ids = []
 	for i in ids.size():
 		var it := HeldTool.build(ids[i])
 		it.position.x = (i - (ids.size() - 1) / 2.0) * 0.83
@@ -97,3 +114,10 @@ func _run() -> void:
 	await RenderingServer.frame_post_draw
 	view.get_texture().get_image().save_png(args[0])
 	quit()
+
+
+## Something to hang shapes on.
+func _stand(view: Node) -> Node3D:
+	var n := Node3D.new()
+	view.add_child(n)
+	return n
