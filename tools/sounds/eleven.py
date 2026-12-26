@@ -31,7 +31,27 @@ STEPS = {
     "door_close": ("Closing a door", "The door of your house.", "door_close", 0, 0),
     "eat": ("Eating", "Each bite.", "eat", .42, .5),
     "pick_berries": ("Picking berries", "Berry bushes, and gathering your crops.", "pick_berries", .60, .9),
+    "bow": ("Shooting the bow", "Each arrow you let go.", "bow", 0, 1.3),
+    "hit_animal": ("Arrow hitting an animal", "An arrow or a spear that hits.", "hit_animal", 0, 1.2),
+    "thud": ("Spear landing", "A spear or an arrow that misses and sticks in the ground.", "thud", 0, 1.1),
+    "body_hit": ("Being bitten", "When a wolf or the bear gets you.", "body_hit", 0, 1.1),
+    "body_fall": ("Collapsing", "When your health runs out.", "body_fall", 0, 1.8),
+    "whoosh": ("Swinging a tool", "Axe, pickaxe, spear and rod, and jumping.", "whoosh", 0, .9),
+    "plop": ("Float landing", "Your fishing float hitting the water.", "plop", 0, 1.2),
+    "bite": ("Fish biting", "The moment to pull.", "bite", 0, 1.4),
+    "catch": ("Fish pulled out", "Landing a fish.", "catch", 0, 2.2),
+    "land": ("Landing from a jump", "Your feet hitting the ground.", "land", 0, 1.0),
+    "wings": ("Wings", "Crows and turkeys taking off.", "wings", 0, 2.0),
+    "pour": ("Watering", "Watering your crops.", "pour", 0, 1.8),
+    "waterfall": ("Waterfall", "By the falls. It plays round and round.", "waterfall", 0, 0),
+    "furnace": ("Furnace fire", "While iron is melting. It plays round and round.", "furnace", 0, 0),
 }
+# Sounds picked out by eye: roughly where each one is in the recording. It starts right where the sound does.
+PARTS = {"bow": [(.6, 1.5)], "hit_animal": [(.2, 1.0)], "thud": [(.1, .8), (1.4, 2.1), (2.8, 3.4)],
+         "body_hit": [(.3, 1.0), (2.1, 2.8), (3.7, 4.3), (5.6, 6.2)], "body_fall": [(1.0, 2.1)],
+         "whoosh": [(1.7, 2.25), (2.6, 3.2)], "plop": [(.5, 1.0), (1.8, 2.3), (3.55, 4.1)], "bite": [(1.1, 2.0)],
+         "catch": [(.4, 2.6)], "land": [(.2, .9), (3.7, 4.3), (6.8, 7.4)], "wings": [(.95, 2.5)], "pour": [(.8, 2.0), (2.05, 3.2), (4.1, 5.2)]}
+LOOPS = ("waterfall", "furnace")
 # Sounds used whole, once: the stretches of the recording to keep, in seconds. The tree must land .7 s in.
 WHOLE = {"tree_fall": [(3.30, 3.82), (4.02, 6.2)], "rock_break": [(.86, 3.5)],
          "door_open": [(.15, .60), (1.92, 2.6)], "door_close": [(.72, 1.75)]}
@@ -106,13 +126,47 @@ def whole(x, parts):
     return out
 
 
+def part(x, a, b):
+    y = x[int(a * RATE):int(b * RATE)].copy()
+    n = int(.01 * RATE)
+    e = np.sqrt(np.convolve(y ** 2, np.ones(n) / n, "same"))
+    y = y[max(0, int(np.argmax(e > .1 * e.max())) - n):]
+    m, n = min(int(.35 * RATE), len(y) // 3), int(.004 * RATE)
+    y[:n] *= np.linspace(0, 1, n)
+    y[-m:] *= np.linspace(1, 0, m) ** 2
+    return y
+
+
+def make_loop(key):
+    """A sound that goes round and round: the end is blended into the start, and the page plays across the join."""
+    x, n, name = recording(key), int(.4 * RATE), STEPS[key][2]
+    t = np.linspace(0, np.pi / 2, n)
+    x[:n] = x[:n] * np.sin(t) + x[-n:] * np.cos(t)
+    x = x[:-n]
+    before = more.loop(name, 9)
+    want, rows, made = more.loud(before), [], []
+    for letter, (title, words, top) in WAYS.items():
+        y = band(np.tile(x, 3), 50, top)[len(x):2 * len(x)]
+        y = y * (want / more.loud(y))
+        with open(os.path.join(OUT, "el_%s_%s.wav" % (letter, name)), "wb") as f:
+            f.write(as_wav(y))
+        made.append((letter, title, words, np.tile(y, 2)[len(y) - 4 * RATE:len(y) + 5 * RATE]))
+    clips = [("now", "In the game now", "Made from old recordings.", before)] + made
+    turn = min(1, .8 / max(abs(c[3]).max() for c in clips))
+    for letter, title, words, out in clips:
+        rows.append((letter, title, words, more.small(out * turn, "el_" + key)))
+        print("MADE", key, letter, "peak %.2f" % abs(out * turn).max(), "loud", more.loud(out), "bands", more.shares(out))
+    with open(os.path.join(OUT, "more_el_%s.json" % key), "w") as f:
+        json.dump(rows, f)
+
+
 def make(key):
     _, _, name, longest, gap = STEPS[key]
     old = [breaks.in_game(f[:-4]) for f in sorted(os.listdir(GAME)) if f.endswith(".wav") and f[:-4].rstrip("0123456789").rstrip("_") == name]
     want = np.mean([strength(x) for x in old])
     cards = [("now", "In the game now", "Made from old recordings.", old)]
-    raw = [whole(recording(key), WHOLE[key])] if key in WHOLE else cut(recording(key), longest)
-    times = 1 if key in WHOLE else 10 if name.startswith("step_") else 5
+    raw = [whole(recording(key), WHOLE[key])] if key in WHOLE else [part(recording(key), *p) for p in PARTS[key]] if key in PARTS else cut(recording(key), longest)
+    times = 1 if key in WHOLE else 10 if name.startswith("step_") else 3 if key in PARTS and len(raw) < 4 else 5
     for letter, (title, words, top) in WAYS.items():
         made = [band(x, 50, top) for x in raw]
         made = [x * (want / strength(x)) for x in made]
@@ -141,5 +195,7 @@ os.makedirs(OUT, exist_ok=True)
 if more.WHAT == "page":
     more.PICKS, more.SETS = {}, {"el_" + k: (v[0], v[1], None, None) for k, v in STEPS.items() if k not in PICKED}
     more.page()
+elif more.WHAT in LOOPS:
+    make_loop(more.WHAT)
 else:
     make(more.WHAT)
