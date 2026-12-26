@@ -29,6 +29,10 @@ A cosy forest survival game made in Godot 4.8.
 | Mouse wheel | Zoom |
 | F1 | Debug menu: sliders for drain rates, regrow times, speeds and more |
 
+## Main menu
+
+The game opens on the main menu: Continue, Worlds, Sound, Controls and Quit, over a camp at dusk. There are three worlds, one for each child. A new game asks for the season it starts in and how hard it is. Easy: bites hurt 40% less, and hunger, thirst and cold come slower. Hard: bites hurt 40% more, and all three come about half as fast again. Menu, then Main menu, saves and goes back.
+
 ## How to play
 
 1. Pick up loose sticks and stones near camp.
@@ -66,18 +70,24 @@ Coins and seeds are kept when you collapse, like tools. Your coins show in the t
 28. The furnace melts 2 ore and 1 wood into an iron bar, up to 10 at once, and like the campfire it works on while you are away. The crafting table turns bars into iron tools, which also need wood, hide or a wolf pelt. Iron does twice the work of stone: half the blows for a tree, rock or animal. The iron fishing pole gets a bite twice as fast, and the iron watering can holds twice as much. Iron arrows hit harder still, and the bow uses them first.
 29. The repair bench lists every worn tool and makes it like new for half of what it cost to make.
 
-The game saves by itself every 10 seconds and when it is closed. Menu, then Start over, begins a new game (it asks first).
+The game saves by itself every 10 seconds and when it is closed. Menu, then Start over, begins a new game in the same world (it asks first).
 
-30. A whole day lasts 20 minutes: about 14 of daylight and 6 of night (the "One whole day lasts" slider under F1 changes it). Nights are really dark away from the campfire, with faint blue moonlight, and the animals act just the same. Fireflies come out only once it is night, the birds go quiet and the crickets take over. Stand by a tent or a bed at night and press F to sleep until morning; you wake a bit hungrier and thirstier. Sleeping does not hurry crops, regrowing or melting.
+30. A whole day lasts 5 minutes: about 3 and a half of daylight and 1 and a half of night (the "One whole day lasts" slider under F1 changes it). Nights are really dark away from the campfire, with faint blue moonlight, and the animals act just the same. Fireflies come out only once it is night, the birds go quiet and the crickets take over. Stand by a tent or a bed at night and press F to sleep until morning; you wake a bit hungrier and thirstier. Sleeping does not hurry crops, regrowing or melting.
 
 31. The forest has eleven kinds of tree: firs, pines, oaks, a maple, birches, willows by the water and a few dead ones. All give the same wood.
 
 32. Torch: 2 sticks and 1 fur or cotton. It lights the dark for 4 minutes, in your hand or stood in the ground, and wolves are afraid of it (the bear isn't).
 33. A bite sometimes makes you bleed (35 in 100): health drains for about 30 seconds and then it stops by itself. A bandage (1 linen makes 2) stops it at once. Under a quarter of your health the screen goes red at the edges and beats like a heart.
-34. Healing herbs are the pink flowers in the woods. 3 herbs and 2 berries make a potion (Make, then Medicine), which gives back 60 health.
+34. Healing herbs are the pink flowers in the woods. 3 herbs and 2 berries make a potion in a cauldron, which gives back 50 health. A bandage only stops bleeding. The trader sells bandages for 15 and potions for 20.
 35. Cotton grows from seeds like the vegetables. The loom (6 wood, 6 sticks, under Workshop) turns 2 cotton into 1 linen, and sews linen into a shirt (3), trousers (3) and shoes (2).
 36. Everyone starts in an undershirt and shorts. The backpack shows you and what you wear. Full linen makes bites hurt 20% less, bleeding 40% less likely, and keeps you much warmer. Clothes wear out after about 12 bites; the repair bench mends them.
-37. Seasons: spring, summer, autumn, winter, 3 days each, shown beside the bars. It rains in the first three (rain waters your crops) and snows in winter. The fourth bar is warmth. Cold nights, rain, snow and winter drain it; the campfire, linen clothes, a roof and a torch help. At zero you slow down and lose health.
+37. Seasons: spring, summer, autumn, winter, 5 days each, shown beside the bars. It rains in the first three (rain waters your crops) and snows in winter. The fourth bar is warmth. Cold nights, rain, snow and winter drain it; the campfire, linen clothes, a roof and a torch help. At zero you slow down and lose health.
+38. In winter the pond freezes: you can walk on it, but not fish or drink there. The river still runs. Berries and vegetables don't grow until spring.
+39. You start without a backpack, with only the eight places at the bottom. A small backpack (3 fur and 2 sticks, or 3 linen, in the Make menu) adds 12. A leather one adds 24. Backpacks never wear out, and only come off when everything fits without them.
+40. The tanning rack (6 sticks, 4 wood) turns a hide and a wood into leather, and sews a jacket (3 leather, 1 linen), trousers (3 and 1), boots (2 and 1) and the leather backpack (4 and 2). Leather is warmer and tougher than linen.
+41. The cauldron (2 iron, 6 stone, 3 sticks) brews potions. More recipes can go there later.
+42. The cozy carpet (4 linen) lies on a wooden floor, and furniture can stand on it.
+43. Fish jump in the pond and under the waterfall now and then.
 
 ## Direction
 
@@ -89,15 +99,15 @@ Look to aim for: the "Split-Level Lives" concept set, https://opengame.io/gui?se
 
 ## Sound
 
-Birds, wind, waterfall, river, pond, campfire, faint crickets, footsteps for each kind of ground, and every action. No music for now. Volumes are in the F1 menu. The recordings are free ones from OpenGameArt; `sounds/CREDITS.md` lists them. The waterfall one legally needs its credit if the game is ever shared.
+Birds, wind, waterfall, river, pond, campfire, faint crickets, footsteps for each kind of ground, and every action. Music is ready to go in once the user picks a style. Volumes are in the F1 menu. The recordings are free ones from OpenGameArt; `sounds/CREDITS.md` lists them. The waterfall one legally needs its credit if the game is ever shared.
 
 ## Next
 
-**Waiting for the user: picking the new sounds.** 24 samples of 13 sounds (rain, winter wind, torch, loom, snow steps, bandage, potion, herb, torch going out, clothes, clothes tearing, bleeding, heartbeat) are in `tools/sounds/samples/more.html`. When they answer, put the picks in `PICKED` in `tools/sounds/wild.py`, run it with `-- wild_use`, import, and test. Until then those moments use an older sound or are silent. ElevenLabs credits used: about 1,615 of the agreed 2,500.
+**Waiting for the user: picking the new sounds and the music.** 18 kinds are in `tools/sounds/samples/more.html`, music first. When they answer, put the picks in `PICKED` in `tools/sounds/wild.py` (not music), run it with `-- wild_use`, import, and test. Until then those moments use an older sound or are silent.
 
-Built on 2026-12-26 and saved on this PC only, not yet uploaded: the torch, healing, bleeding, cotton, the loom, clothes, the new backpack screen, seasons, weather and warmth.
+**Music:** the samples are 14 second tastes. The picked style has to be made into full pieces, saved as `sounds/music_1.ogg`, `music_2.ogg` and so on; `scripts/music.gd` then plays them by itself with long quiet gaps, and the music slider appears. Full pieces cost 15 credits a second (90 seconds is 1,350), so ask the user for more credits first. About 2,341 of the agreed 2,500 are used.
 
-**Later, as the user asked:** the old red outfit comes back as level 2 clothes. It is kept as `RED` in `tools/blender/make_camper.py`.
+Built on 2026-12-26 and saved on this PC only, not yet uploaded: everything since the torch, up to the main menu.
 
 Ask how these feel: how fast you get cold, how long a season is, how often it rains, how likely bleeding is. All are sliders under F1, and F1 can also skip to the next season or start rain and snow.
 
@@ -184,9 +194,10 @@ Carved wood and cream, set in `scripts/look.gd`. Health, food and water sit top 
 - `scripts/day_night.gd` is the clock, the sky and the one light that is both sun and moon (`LOOKS` is its colours through the day). `scripts/fireflies.gd` has the bugs. Animal steps go through `Hunting.step()`, which leaves out far ones.
 - Trees are made by `tools/blender/make_trees.py` into `models/trees`; `scenery.gd` decides which kind stands where. See them all with `preview.gd` and the word `trees`. Where trees stand must not change, or saves stop fitting.
 - `scripts/weather.gd` decides the season, the weather and how cold it is (`LOOKS` has a row for each season), and tells the shaders through `shaders/seasons.gdshaderinc`. `main.gd` (`chill`, `_keep_warm`) works out the warmth bar. Snow on stones and roofs is `shaders/frost.gdshader`, laid over them only while there is snow.
-- Clothes are separate meshes on the camper's bones, made by `make_camper.py`; `woman.gd` `wear()` shows them. Worn things live in `inventory.slots[32]` to `[34]`. `scripts/vitals.gd` draws the red and frosty screen edges.
+- Clothes are separate meshes on the camper's bones, made by `make_camper.py`; `woman.gd` `wear()` shows them. Worn things live in `inventory.slots[32]` to `[35]`; the last is the backpack, and `inventory.room()` is how many places can be used. `change_pack()` puts one on or off. `scripts/vitals.gd` draws the red and frosty screen edges.
 - Herbs, bottles, bandages, cotton, linen and the loom are made by `tools/blender/make_items.py`.
-- `scripts/save_game.gd` saves to `user://saved_game.dat`. Trees, bushes and loose things are remembered by position, so don't move existing ones in an update; add new ones instead. Anything new that should be remembered has to be added there.
+- `scripts/main_menu.gd` (`menu.tscn`, where the game starts) shows `main.tscn` with `stage` on as its background. The title picture is made by `tools/blender/make_title.py`. Test it with `godot --path . -s res://tests/menu_test.gd -- <folder>`.
+- `scripts/save_game.gd` saves to `user://saved_game.dat` (world 1), `saved_game_2.dat` and `saved_game_3.dat`. Trees, bushes and loose things are remembered by position, so don't move existing ones in an update; add new ones instead. Anything new that should be remembered has to be added there.
 - The outer woods, meadow and cave are made by `_outer_woods()` in `scenery.gd`, after the first forest, so the first forest stays put. The far woods, three more meadows and the stone circle are made last by `_far_woods()`. The player can walk 80 metres from camp (`Player.LIMIT`).
 - The debug menu's defaults in `scripts/tuning.gd` are the real game balance. Debug changes are not saved, so ask the user for numbers they like and put them there.
 - `terrain.gd` decides where the river runs; `river.gd` draws it.
@@ -197,7 +208,7 @@ Carved wood and cream, set in `scripts/look.gd`. Health, food and water sit top 
 - All other shapes are built by the scripts in `scripts/`. Apart from the models, the only imported files are sounds and the item icons in `icons/`, which are photos of little 3D models: change a model in `tools/make_icons.gd`, run `godot --path . -s res://tools/make_icons.gd` (needs a window), then `godot --path . --headless --import`, and commit the PNGs. A new item needs a model there. Tool icons are photos of the same models the camper holds, so redo them after changing a tool.
 - `scripts/world_map.gd` is both maps and the fog; the uncovered area is saved.
 - Automatic play test (saves screenshots):
-  `godot --path . -s res://tests/smoke_test.gd -- <screenshot folder> [gather|camp|world|moves|sound|survive|discard|wild|bear|house|save|farm|trader|birds|wolves|iron|touch --touch|farmtouch --touch|irontouch --touch|night|torch|heal|cotton|clothes|weather]`  (add `--audio-driver Dummy` before `-s`, not after the `--`, so tests stay silent; run the parts side by side, about four at a time, to save time)
+  `godot --path . -s res://tests/smoke_test.gd -- <screenshot folder> [gather|camp|world|moves|sound|survive|discard|wild|bear|house|save|farm|trader|birds|wolves|iron|touch --touch|farmtouch --touch|irontouch --touch|night|torch|heal|cotton|clothes|weather|winter|packs|stuck]`  (add `--audio-driver Dummy` before `-s`, not after the `--`, so tests stay silent; run the parts side by side, about four at a time, to save time)
 
 ## Discarding items (added 2026-12-25)
 - With the backpack open, drag an item outside the panels to drop the whole stack in front of you. F picks it up again.

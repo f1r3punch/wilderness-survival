@@ -18,6 +18,20 @@ SOFTER = ("Softer", "The same sound with the sharp highs turned down.", SOFT)
 # key: heading, where it plays, a game sound to match the loudness of, how many times that loudness, then for each letter:
 # (title, words, highest pitch kept), recording, where it is in the recording (None = it plays round and round; [] = find the steps)
 KINDS = {
+    "music": ("Music", "Now and then while you play, with long quiet gaps between, and on the main menu. These are 14 second tastes of a style. The one you pick is made into full pieces.", "", 1.0, {
+        "A": (("Campfire guitar", "Slow fingerpicked guitar with a low cello behind.", 9000), "el_music_guitar", [(0, 13.2)]),
+        "B": (("Quiet piano", "A few soft piano notes with a lot of space.", 9000), "el_music_piano", [(0, 13.2)]),
+        "C": (("Homely clarinet", "A friendly low tune over ukulele and double bass.", 9000), "el_music_clarinet", [(0, 13.4)])}),
+    "cauldron": ("Cauldron bubbling", "While a potion brews. It plays round and round.", "furnace", 1.1, {
+        "A": (("Lazy bubbles", "Slow, round and thick.", 5000), "el_cauldron", None),
+        "B": (("Pot over a fire", "Softer bubbles with a warm crackle.", 4000), "el_cauldron2", None)}),
+    "tanning_rack": ("Tanning a hide", "While a hide turns to leather. It plays round and round.", "furnace", 1.1, {
+        "A": (("Scraping the hide", "Slow scrapes and leather creaks.", 5000), "el_tanning", None),
+        "B": (("Softer scraping", "The same with the highs turned down.", 2200), "el_tanning", None)}),
+    "fish_splash": ("Jumping fish", "When a fish jumps in the pond or by the waterfall.", "plop", 1.0, {
+        "A": (RAW, "el_fish_splash", [(.8, 2.2)]), "B": (SOFTER, "el_fish_splash", [(.8, 2.2)])}),
+    "backpack": ("Putting on a backpack", "When you put a backpack on or take it off.", "pick_berries", 1.1, {
+        "A": (RAW, "el_backpack", [(.6, 1.3), (2.3, 2.95)]), "B": (SOFTER, "el_backpack", [(.6, 1.3), (2.3, 2.95)])}),
     "rain": ("Rain", "While it rains. It plays round and round.", "forest", 1.6, {
         "A": (("Steady rain", "Soft and even, on leaves and grass.", 6000), "el_rain", None),
         "B": (("Pattering rain", "Closer, with drips on big leaves.", 4500), "el_rain2", None)}),
@@ -49,14 +63,19 @@ KINDS = {
     "heartbeat": ("Heartbeat", "Beats while your health is very low.", "", 1.0, {
         "A": (("Deep heartbeat", "Lub-dub, low and muffled. A phone or tablet speaker may hardly play it.", 3000), "el_heartbeat", [(.25, 1.0)])}),
 }
-TIMES = {"step_snow": (10, .51), "heartbeat": (5, 1.0), "bleed": (3, 1.2), "pick_herb": (2, 1.7)}
+DIPS = {"el_cauldron2": (8.42, 8.68)}  # one pop much louder than the rest
+TIMES = {"music": (1, 14), "step_snow": (10, .51), "heartbeat": (5, 1.0), "bleed": (3, 1.2), "pick_herb": (2, 1.7)}
 
 
 def recording(name):
     s = aud.Sound(os.path.join(HERE, "recordings", name + ".mp3"))
     if int(s.specs[0]) != RATE:
         s = s.resample(RATE, 2)
-    return s.data().astype(float).mean(axis=1)
+    x = s.data().astype(float).mean(axis=1)
+    if name in DIPS:
+        a, b = (int(t * RATE) for t in DIPS[name])
+        x[a:b] *= 1 - .88 * np.sin(np.linspace(0, np.pi, b - a)) ** .3
+    return x
 
 
 def strength(x):

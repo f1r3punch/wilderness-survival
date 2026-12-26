@@ -24,7 +24,10 @@ float season_green(vec3 c) {
 
 // How much snow lies here. `up` is how level the surface is.
 float season_snow(vec3 at, float up, float low, float high) {
-	float patches = season_noise(at.xz * 0.9) * 0.6 + season_noise(at.xz * 3.1) * 0.4;
+	// Bent and turned layers, so the edges of a patch wander instead of following a grid.
+	vec2 p = at.xz + 0.55 * vec2(season_noise(at.xz * 1.3 + 7.0), season_noise(at.zx * 1.3 + 19.0));
+	float patches = season_noise(mat2(vec2(0.80, 0.60), vec2(-0.60, 0.80)) * p * 0.8) * 0.62
+			+ season_noise(mat2(vec2(0.28, 0.96), vec2(-0.96, 0.28)) * p * 2.1) * 0.28 + season_noise(mat2(vec2(0.92, -0.39), vec2(0.39, 0.92)) * p * 5.0) * 0.10;
 	float lies = smoothstep(patches * 0.75, patches * 0.75 + 0.25, snow);
 	return lies * smoothstep(low, high, up + (patches - 0.5) * 0.15);
 }
