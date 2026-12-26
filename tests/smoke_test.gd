@@ -709,6 +709,17 @@ func _sound() -> void:
 	await _wait(1.0)
 	Input.action_release("move_right")
 	_check(_heard("step_grass") + _heard("step_dirt") >= 2, "footsteps are heard")
+	var shore := Vector3.INF
+	for i in 60:
+		var out := Terrain.POND + Vector2(0.0, 3.0 + i * 0.05)
+		var spot := Vector3(out.x, s.terrain.height(out.x, out.y), out.y)
+		if s.terrain.ground_kind(spot) == "sand":
+			shore = spot
+			break
+	_check(shore != Vector3.INF, "the pond has a sandy shore")
+	await _go(shore + Vector3(0, 0.2, 0))
+	s.player._on_footstep(false)
+	_check(_heard("step_sand") >= 1 and s._library.has("step_sand"), "sand has its own footsteps")
 
 	for id in ["axe", "pickaxe"]:
 		inv.add(id, 1)
