@@ -1,4 +1,4 @@
-"""Cuts the ElevenLabs recordings (recordings/steps_*.mp3) into single sounds and makes a page to pick from.
+"""Cuts the ElevenLabs recordings (in recordings/) into single sounds and makes a page to pick from.
      blender -b --factory-startup -P tools/sounds/eleven.py -- <one of STEPS>   (they can run side by side)
      blender -b --factory-startup -P tools/sounds/eleven.py -- page            (then this puts them together)
 It only cuts, evens out the loudness and, in B, takes the edge off the highs. Nothing is layered, and the game is not touched.
@@ -10,21 +10,29 @@ sys.dont_write_bytecode = True
 import aud
 import numpy as np
 import more
-from hits import HERE, OUT, RATE, add, as_wav, band
+from hits import GAME, HERE, OUT, RATE, add, as_wav, band
 import breaks
 
-# key: (heading, where it plays, the game's name for it, longest cut in seconds, seconds between steps on the page)
+PICKED = {"dirt": "B", "stone": "B", "water": "B", "sand": "B"}  # in the game already, so not on the page
+# key: (heading, where it plays, the game's name for it, longest cut in seconds, seconds between them on the page)
 STEPS = {
     "dirt": ("Footsteps on dirt", "The road, and the ground round the campfire.", "step_dirt", .50, .51),
     "stone": ("Footsteps on stone", "Rocky ground.", "step_stone", .45, .51),
     "water": ("Footsteps in water", "Wading in the shallows.", "step_water", .80, .60),
     "sand": ("Footsteps on sand", "The beach by the water.", "step_sand", .55, .51),
+    "wood": ("Footsteps on wood", "The floor of your house.", "step_wood", .50, .55),
+    "chop": ("Chopping a tree", "Each blow of the axe.", "chop", .80, 1.0),
+    "mine": ("Mining rock", "Each blow of the pickaxe.", "mine", .80, .95),
+    "tree_fall": ("Falling tree", "After the last chop. The crash is timed to when the tree lands.", "tree_fall", 0, 0),
+    "rock_break": ("Breaking rock", "After the last blow of the pickaxe.", "rock_break", 0, 0),
 }
-WAYS = {"A": ("As recorded", "Crisp and full.", 11000), "B": ("Softer", "The same steps with the sharp highs turned down.", 3200)}
+# Sounds used whole, once: the stretches of the recording to keep, in seconds. The tree must land .7 s in.
+WHOLE = {"tree_fall": [(3.30, 3.82), (4.02, 6.2)], "rock_break": [(.86, 3.5)]}
+WAYS = {"A": ("As recorded", "Crisp and full.", 11000), "B": ("Softer", "The same sound with the sharp highs turned down.", 3200)}
 
 
 def recording(key):
-    s = aud.Sound(os.path.join(HERE, "recordings", "steps_%s.mp3" % key))
+    s = aud.Sound(os.path.join(HERE, "recordings", "%s.mp3" % (("steps_" if STEPS[key][2].startswith("step_") else "") + key)))
     if int(s.specs[0]) != RATE:
         s = s.resample(RATE, 2)
     return s.data().astype(float).mean(axis=1)
@@ -74,24 +82,42 @@ def cut(x, longest, count=6):
     return out
 
 
+def whole(x, parts):
+    """The wanted stretches joined with a short blend, fading out at the end."""
+    n, out = int(.02 * RATE), None
+    for a, b in parts:
+        y = x[int(a * RATE):int(b * RATE)].copy()
+        y[:n] *= np.linspace(0, 1, n)
+        if out is None:
+            out = y
+        else:
+            out[-n:] *= np.linspace(1, 0, n)
+            out[-n:] += y[:n]
+            out = np.concatenate([out, y[n:]])
+    m = int(.6 * RATE)
+    out[-m:] *= np.linspace(1, 0, m) ** 2
+    return out
+
+
 def make(key):
     _, _, name, longest, gap = STEPS[key]
-    old = [breaks.in_game("%s_%d" % (name, i)) for i in range(1, 7)]
+    old = [breaks.in_game(f[:-4]) for f in sorted(os.listdir(GAME)) if f.endswith(".wav") and f[:-4].rstrip("0123456789").rstrip("_") == name]
     want = np.mean([strength(x) for x in old])
     cards = [("now", "In the game now", "Made from old recordings.", old)]
-    raw = cut(recording(key), longest)
+    raw = [whole(recording(key), WHOLE[key])] if key in WHOLE else cut(recording(key), longest)
+    times = 1 if key in WHOLE else 10 if name.startswith("step_") else 5
     for letter, (title, words, top) in WAYS.items():
         made = [band(x, 50, top) for x in raw]
         made = [x * (want / strength(x)) for x in made]
         made = [tamed(x) for x in made]
         for i, x in enumerate(made):
-            with open(os.path.join(OUT, "el_%s_%s_%d.wav" % (letter, name, i + 1)), "wb") as f:
+            with open(os.path.join(OUT, "el_%s_%s%s.wav" % (letter, name, "" if key in WHOLE else "_%d" % (i + 1))), "wb") as f:
                 f.write(as_wav(x))
         cards.append((letter, title, words, made))
     clips = []
     for letter, title, words, made in cards:
-        out = more.blank(.3 + 9 * gap + max(len(x) for x in made) / RATE)
-        for i in range(10):
+        out = more.blank(.3 + (times - 1) * gap + max(len(x) for x in made) / RATE)
+        for i in range(times):
             add(out, made[i % len(made)], .1 + i * gap)
         clips.append((letter, title, words, out))
     loudest, rows = max(abs(c[3]).max() for c in clips), []
@@ -106,7 +132,7 @@ def make(key):
 
 os.makedirs(OUT, exist_ok=True)
 if more.WHAT == "page":
-    more.PICKS, more.SETS = {}, {"el_" + k: (v[0], v[1], None, None) for k, v in STEPS.items()}
+    more.PICKS, more.SETS = {}, {"el_" + k: (v[0], v[1], None, None) for k, v in STEPS.items() if k not in PICKED}
     more.page()
 else:
     make(more.WHAT)
