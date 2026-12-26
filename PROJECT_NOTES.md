@@ -83,7 +83,7 @@ The game saves by itself every 10 seconds and when it is closed. Menu, then Star
 36. Everyone starts in an undershirt and shorts. The backpack shows you and what you wear. Full linen makes bites hurt 20% less, bleeding 40% less likely, and keeps you much warmer. Clothes wear out after about 12 bites; the repair bench mends them.
 37. Seasons: spring, summer, autumn, winter, 5 days each, shown beside the bars. It rains in the first three (rain waters your crops) and snows in winter. The fourth bar is warmth. Cold nights, rain, snow and winter drain it; the campfire, linen clothes, a roof and a torch help. At zero you slow down and lose health.
 38. In winter the pond freezes: you can walk on it, but not fish or drink there. The river still runs. Berries and vegetables don't grow until spring.
-39. You start without a backpack, with only the eight places at the bottom. A small backpack (3 fur and 2 sticks, or 3 linen, in the Make menu) adds 12. A leather one adds 24. Backpacks never wear out, and only come off when everything fits without them.
+39. You start without a backpack, with only the eight places at the bottom. A small backpack (2 hide and 2 sticks, in the Make menu) adds 12, a linen one (4 linen, at the loom) adds 18, and a leather one (tanning rack) adds 24. Backpacks never wear out, and only come off when everything fits without them.
 40. The tanning rack (6 sticks, 4 wood) turns a hide and a wood into leather, and sews a jacket (3 leather, 1 linen), trousers (3 and 1), boots (2 and 1) and the leather backpack (4 and 2). Leather is warmer and tougher than linen.
 41. The cauldron (2 iron, 6 stone, 3 sticks) brews potions. More recipes can go there later.
 42. The cozy carpet (4 linen) lies on a wooden floor, and furniture can stand on it.
@@ -203,6 +203,7 @@ Carved wood and cream, set in `scripts/look.gd`. Health, food and water sit top 
 - `terrain.gd` decides where the river runs; `river.gd` draws it.
 - The trader is `tools/blender/make_trader.py`, which borrows the hands, boots and bones from `make_camper.py`; check him with `preview.gd` and the word `trader`.
 - The camper, tools, weapons and arrows are sculpted by Python scripts run in Blender (5.3): `tools/blender/make_camper.py`, `make_tools.py` and their shared kit `sculpt.py`, which write `models/*.glb`. How to run them is at the top of each file; then import with Godot. Never edit the `.glb` files by hand. To check them: `godot --path . -s res://tools/preview.gd -- <picture.png> 0 camper` (or `50 poses 0`, `6` or `12` for every action, or `65 axe iron_axe` for tools).
+- A recipe can take one thing instead of another with `"or"`, as the torch does with fur or cotton. Never list the same thing twice in the Make menu (the user asked).
 - Tools: `Items.kind_of()` is the sort ("axe"), the id says stone or iron ("axe", "iron_axe"). Wear is `"wear"` in the inventory slot. Crafting table recipes are `Items.TABLE`, the furnace's `Items.SMELT`.
 - Iron veins are at `Scenery.MINES` and `DEN_IRON`; a pack with a `post` guards each mine.
 - All other shapes are built by the scripts in `scripts/`. Apart from the models, the only imported files are sounds and the item icons in `icons/`, which are photos of little 3D models: change a model in `tools/make_icons.gd`, run `godot --path . -s res://tools/make_icons.gd` (needs a window), then `godot --path . --headless --import`, and commit the PNGs. A new item needs a model there. Tool icons are photos of the same models the camper holds, so redo them after changing a tool.
@@ -211,5 +212,5 @@ Carved wood and cream, set in `scripts/look.gd`. Health, food and water sit top 
   `godot --path . -s res://tests/smoke_test.gd -- <screenshot folder> [gather|camp|world|moves|sound|survive|discard|wild|bear|house|save|farm|trader|birds|wolves|iron|touch --touch|farmtouch --touch|irontouch --touch|night|torch|heal|cotton|clothes|weather|winter|packs|stuck]`  (add `--audio-driver Dummy` before `-s`, not after the `--`, so tests stay silent; run the parts side by side, about four at a time, to save time)
 
 ## Discarding items (added 2026-12-25)
-- With the backpack open, drag an item outside the panels to drop the whole stack in front of you. F picks it up again.
+- Drag an item out of the hotbar (any time) or the open backpack to drop the whole stack in front of you. F picks it up again.
 - Dropped items flicker for the last 10 seconds, then vanish after 10 minutes ("Dropped items vanish" in the F1 debug menu).

@@ -27,6 +27,7 @@ const CONTROLS := [
 
 var inventory: Inventory
 var _drop_zone := Control.new()
+var _pointer := Vector2.ZERO  # where the mouse or finger last was
 var help_button := Button.new()
 var _menu_button := Button.new()
 var _hotbar: PanelContainer
@@ -171,15 +172,24 @@ func apply_controls() -> void:
 	refresh()
 
 
-## Fills the screen behind the panels while the backpack is open: letting go of an item here discards it.
+## Fills the screen behind the panels while the backpack is open or something is being dragged:
+## letting go of an item here discards it. Close around the hotbar it stays, in case a tap slipped a little.
 func _build_drop_zone() -> void:
 	_drop_zone.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_drop_zone.mouse_filter = Control.MOUSE_FILTER_PASS
 	_drop_zone.visible = false
+	var away := func() -> bool: return not _hotbar.get_global_rect().grow(36.0).has_point(_pointer)
 	_drop_zone.set_drag_forwarding(Callable(),
-			func(_at: Vector2, data: Variant) -> bool: return data is Dictionary and data.has("slot"),
-			func(_at: Vector2, data: Variant) -> void: discard_pressed.emit(int(data["slot"])))
+			func(_at: Vector2, data: Variant) -> bool: return data is Dictionary and data.has("slot") and away.call(),
+			func(_at: Vector2, data: Variant) -> void:
+				if away.call():
+					discard_pressed.emit(int(data["slot"])))
 	_root.add_child(_drop_zone)
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouse:
+		_pointer = event.position
 
 
 ## Health, food and water in the top left corner, with no panel behind them.
@@ -392,7 +402,7 @@ func _build_bag() -> void:
 	left.add_child(grid)
 	for i in range(Inventory.HOTBAR, Inventory.SIZE):
 		_slot(grid, i)
-	_no_pack = _label(left, "You can only carry what fits in the eight places below.\n\nMake a small backpack in the Make menu, from fur and sticks or from linen. A leather one from a tanning rack holds twice as much.", 19)
+	_no_pack = _label(left, "You can only carry what fits in the eight places below.\n\nMake a small backpack in the Make menu, from hide and sticks. A linen one from a loom holds more, and a leather one from a tanning rack holds the most.", 19)
 	_no_pack.custom_minimum_size = Vector2(470, 200)
 	_no_pack.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_bag_hint = _label(left, "", 17)
@@ -712,8 +722,8 @@ func _build_stations() -> void:
 	var words := {"worktable": ["Crafting table", "Iron is twice as strong as stone and lasts three times as long."],
 			"furnace": ["Furnace", "Melts iron ore into bars. Look for ore where the wolves and the bear live."],
 			"bench": ["Repair bench", "Mend tools and clothes before they fall apart. It costs half of what making them did."],
-			"loom": ["Loom", "Weave cotton into linen, then sew it into clothes. The trader sells cotton seeds."],
-			"tanning_rack": ["Tanning rack", "Turn hides into leather, then sew it into tougher, warmer clothes and a bigger backpack."],
+			"loom": ["Loom", "Weave cotton into linen, then sew it into clothes and a bigger backpack. The trader sells cotton seeds."],
+			"tanning_rack": ["Tanning rack", "Turn hides into leather, then sew it into tougher, warmer clothes and the biggest backpack."],
 			"cauldron": ["Cauldron", "Brew healing potions from herbs and berries. A bottle gives back half your health."]}
 	var uses := {"worktable": Items.TABLE, "furnace": Items.SMELT, "loom": Items.WEAVE, "tanning_rack": Items.TAN, "cauldron": Items.BREW}
 	var sews := {"loom": Items.SEW, "tanning_rack": Items.STITCH}
@@ -906,14 +916,17 @@ func _recipe(parent: Node, recipe: Dictionary, what: Signal, campfire_only := fa
 			x += font.get_string_size("At the campfire:  ", HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 		# What you have / what it takes, in orange when you're short. Squeezed up if there's a lot.
 		var needs: Array = recipe["needs"].keys()
-		var line := "    ".join(needs.map(func(id: String) -> String: return "%s %d/%d" % [Items.title(id), inventory.in_reach(id), recipe["needs"][id]]))
+		var words := func(id: String) -> String:
+			var other: String = recipe.get("or", {}).get(id, "")
+			return "%s %d/%d" % [Items.title(id) + (" or " + Items.title(other).to_lower() if other != "" else ""), inventory.in_reach_for(recipe, id), recipe["needs"][id]]
+		var line := "    ".join(needs.map(words))
 		var size_ := 16
 		while size_ > 11 and x + font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, size_).x > 350.0:
 			size_ -= 1
 		for id: String in recipe["needs"]:
 			var need: int = recipe["needs"][id]
-			var have := inventory.in_reach(id)
-			var text := "%s %d/%d" % [Items.title(id), have, need]
+			var have := inventory.in_reach_for(recipe, id)
+			var text: String = words.call(id)
 			button.draw_string(font, Vector2(x, 53), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_,
 					Color(0.90, 0.98, 0.74) if have >= need else Look.SHORT)
 			x += font.get_string_size(text + "    ", HORIZONTAL_ALIGNMENT_LEFT, -1, size_).x)
@@ -976,6 +989,7 @@ func _slot(parent: Node, index: int) -> ItemSlot:
 	slot.pressed.connect(_slot_pressed.bind(index))
 	slot.index = index
 	slot.dropped.connect(func(from: int) -> void: _move(from, index))
+	slot.dragging.connect(func(on: bool) -> void: _drop_zone.visible = on or _bag.visible)
 	slot.gui_input.connect(func(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
 			_use_slot(index))

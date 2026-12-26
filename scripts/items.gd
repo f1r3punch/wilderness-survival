@@ -77,6 +77,7 @@ const INFO := {
 	"linen_trousers": {"name": "Linen trousers", "clothes": "legs", "pair": true},
 	"linen_shoes": {"name": "Linen shoes", "clothes": "feet", "pair": true},
 	"small_backpack": {"name": "Small backpack", "clothes": "back", "space": 12},
+	"linen_backpack": {"name": "Linen backpack", "clothes": "back", "space": 18},
 	"leather_backpack": {"name": "Leather backpack", "clothes": "back", "space": 24},
 	"leather": {"name": "Leather"},
 	"leather_jacket": {"name": "Leather jacket", "clothes": "body", "leather": true},
@@ -121,10 +122,8 @@ const CRAFT: Array[Dictionary] = [
 	{"makes": "pickaxe", "category": "Tools", "needs": {"stick": 3, "stone": 3}},
 	{"makes": "spear", "category": "Weapons", "needs": {"stick": 4, "stone": 1}},
 	{"makes": "rod", "category": "Tools", "needs": {"stick": 4, "wood": 1}},
-	{"makes": "torch", "category": "Tools", "needs": {"stick": 2, "fur": 1}},
-	{"makes": "torch", "category": "Tools", "needs": {"stick": 2, "cotton": 1}},
-	{"makes": "small_backpack", "category": "Tools", "needs": {"fur": 3, "stick": 2}},
-	{"makes": "small_backpack", "category": "Tools", "needs": {"linen": 3}},
+	{"makes": "torch", "category": "Tools", "needs": {"stick": 2, "fur": 1}, "or": {"fur": "cotton"}},  # either will do
+	{"makes": "small_backpack", "category": "Tools", "needs": {"hide": 2, "stick": 2}},
 	{"makes": "tent", "category": "Structures", "needs": {"stick": 6, "wood": 8}},
 	{"makes": "bow", "category": "Weapons", "needs": {"stick": 5, "wood": 1}},
 	{"makes": "arrow", "category": "Weapons", "needs": {"stick": 2, "stone": 1, "feather": 1}, "count": 4},
@@ -174,6 +173,7 @@ const SEW: Array[Dictionary] = [
 	{"makes": "linen_shirt", "needs": {"linen": 3}},
 	{"makes": "linen_trousers", "needs": {"linen": 3}},
 	{"makes": "linen_shoes", "needs": {"linen": 2}},
+	{"makes": "linen_backpack", "needs": {"linen": 4}},
 ]
 
 ## Tanned on a rack: bark from the wood is what turns a hide into leather.

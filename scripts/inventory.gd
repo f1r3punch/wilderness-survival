@@ -247,17 +247,31 @@ func _use(id: String, amount: int) -> void:
 
 func can_make(recipe: Dictionary) -> bool:
 	for id: String in recipe["needs"]:
-		if in_reach(id) < int(recipe["needs"][id]):
+		if in_reach_for(recipe, id) < int(recipe["needs"][id]):
 			return false
 	return true
+
+
+## How much there is of an ingredient, counting what may be used instead of it (a recipe's "or").
+func in_reach_for(recipe: Dictionary, id: String) -> int:
+	var other: String = recipe.get("or", {}).get(id, "")
+	return in_reach(id) + (in_reach(other) if other != "" else 0)
+
+
+func _use_all(recipe: Dictionary) -> void:
+	for id: String in recipe["needs"]:
+		var amount := int(recipe["needs"][id])
+		var some := mini(in_reach(id), amount)
+		_use(id, some)
+		if amount > some:
+			_use(recipe["or"][id], amount - some)
 
 
 ## Uses up the ingredients for something that will be ready later. Returns false if it can't.
 func spend(recipe: Dictionary) -> bool:
 	if not can_make(recipe):
 		return false
-	for id: String in recipe["needs"]:
-		_use(id, int(recipe["needs"][id]))
+	_use_all(recipe)
 	changed.emit()
 	return true
 
@@ -277,8 +291,7 @@ func make(recipe: Dictionary) -> bool:
 	var before := slots.duplicate(true)
 	var chests := _chests()
 	var stored := chests.duplicate(true)
-	for id: String in recipe["needs"]:
-		_use(id, int(recipe["needs"][id]))
+	_use_all(recipe)
 	if not add(recipe["makes"], recipe.get("count", 1)):
 		slots = before
 		for i in chests.size():

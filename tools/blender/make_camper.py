@@ -580,7 +580,8 @@ OUTFITS["leather_jacket"] = [dyed("coat", "coat", (0.66, 0.30, 0.16), JACKET, 0.
 OUTFITS["leather_trousers"] = [dyed("pants", "pants", (0.38, 0.245, 0.15), PANTS, 0.55)]
 OUTFITS["leather_boots"] = [BY_NAME[n] for n in ("boots", "soles", "socks", "laces")]
 
-# Backpacks. The big leather one is the one she used to start with; the small one is a linen sack with a drawstring.
+# Backpacks. The big leather one is the one she used to start with; the linen one is a sack
+# with a drawstring; the small one is a pouch of raw hide with the fur still on its flap.
 OUTFITS["leather_backpack"] = [dyed("pack", "pack", (0.50, 0.29, 0.15), PACK, 0.60)] + [BY_NAME[n] for n in ("bands", "clips", "roll", "ties")]
 OUTFITS["thick_straps"] = [BY_NAME["straps"]]
 S = -0.142
@@ -595,11 +596,47 @@ toggle = limb((-0.013, 1.196, S - 0.0705), (0.013, 1.196, S - 0.0705), 0.0058, 0
 def small_paint(P, N):
     c = cloth(FLAX, 74, 0.05, 1.10, 0.80)(P, N)
     return mix(c, np.array(FLAX) * 0.62, step(0.003, 0.0, np.abs(small_flap(P))) * (P[:, 1] < 1.225) * 0.5)
-OUTFITS["small_backpack"] = [
+sack_parts = [
     (blend(0.002, small_f, small_flap), (-0.13, 1.03, -0.24), (0.13, 1.35, -0.06), 0.0044, 1500, small_paint, 0.95, 0, one("chest"), "sack"),
     (small_band, (-0.13, 1.08, -0.24), (0.13, 1.13, -0.06), 0.0034, 420, cloth(INDIGO, 43, 0.04, 1.12, 0.86), 0.95, 0, one("chest"), "band"),
     (cord, (-0.06, 1.19, -0.24), (0.06, 1.32, -0.08), 0.0026, 420, plain(ROPE, 44), 0.9, 0, one("chest"), "cord"),
     (toggle, (-0.025, 1.18, -0.23), (0.025, 1.21, -0.20), 0.0022, 90, plain(HAIR, 45), 0.6, 0, one("chest"), "toggle")]
+
+
+def bigger(piece, k, pin):
+    """A piece k times the size, growing away from a point that stays put."""
+    p = list(piece); f, paint = p[0], p[5]; c = V(*pin)
+    p[0] = lambda P: f((P - c) / k + c) * k
+    p[1], p[2] = (tuple(float(x) for x in (V(*q) - c) * k + c) for q in p[1:3])
+    p[5] = lambda P, N: paint((P - c) / k + c, N)
+    return tuple(p)
+
+
+OUTFITS["linen_backpack"] = [bigger(p, 1.20, (0, 1.235, -0.088)) for p in sack_parts]
+
+HIDE = (0.71, 0.43, 0.26); FURRY = (0.86, 0.70, 0.50)
+hide_f = blend(0.020, box((0, 1.165, S + 0.004), (0.080, 0.078, 0.042), 0.036), ball((0, 1.125, S), (0.090, 0.062, 0.056)))
+hide_f = lambda P, g=hide_f: g(P) + 0.0030 * noise(P, 0.060, 81)
+def hide_edge(P):  # how far above the flap's ragged edge
+    x = P[:, 0]
+    return P[:, 1] - (1.148 + 5.0 * x ** 2 + 0.0055 * np.sin(x * 210) + 0.0035 * np.sin(x * 390 + 1.0))
+hide_flap = both(grow(hide_f, 0.0095), lambda P: np.maximum(-hide_edge(P), P[:, 2] - S - 0.030), 0.005)
+def hide_paint(P, N):
+    return mix(np.array(HIDE) * 0.84, np.minimum(np.array(HIDE) * 1.12, 1), 0.5 + 0.5 * noise(P, 0.045, 82))
+def flap_paint(P, N):
+    c = mix(np.array(HIDE) * 0.80, np.array(HIDE) * 1.02, 0.5 + 0.5 * noise(P * V(1, 0.35, 1), 0.016, 83))
+    spots = step(0.42, 0.62, noise(P, 0.034, 84))
+    return mix(mix(c, FURRY, spots * 0.75), FURRY, step(0.022, 0.006, hide_edge(P)))
+hide_front = S - 0.060
+hide_thongs = mirror(path(snug(curve([(0.034, 1.236, S - 0.030), (0.035, 1.205, hide_front), (0.034, 1.150, hide_front), (0.034, 1.108, hide_front)], 6), grow(hide_f, 0.0095), 0.0015), 0.0042))
+hide_pegs = mirror(limb((0.020, 1.112, S - 0.0715), (0.048, 1.112, S - 0.0715), 0.0062, 0.0062))
+hide_seam = union(*[limb((s * 0.083, y - 0.007, S - 0.016), (s * 0.083, y + 0.007, S + 0.016), 0.0036, 0.0036) for s in (-1, 1) for y in (1.105, 1.130, 1.155)])
+OUTFITS["small_backpack"] = [
+    (hide_f, (-0.12, 1.04, -0.23), (0.12, 1.27, -0.07), 0.0044, 1100, hide_paint, 0.8, 0, one("chest"), "pouch"),
+    (hide_flap, (-0.12, 1.12, -0.24), (0.12, 1.28, -0.07), 0.0034, 1000, flap_paint, 0.95, 0, one("chest"), "flap"),
+    (hide_thongs, (-0.05, 1.09, -0.24), (0.05, 1.26, -0.13), 0.0026, 420, plain(STRAP, 85), 0.7, 0, one("chest"), "thongs"),
+    (hide_pegs, (-0.06, 1.10, -0.23), (0.06, 1.13, -0.20), 0.0024, 180, plain((0.90, 0.84, 0.70), 86), 0.6, 0, one("chest"), "pegs"),
+    (hide_seam, (-0.10, 1.08, -0.19), (0.10, 1.18, -0.10), 0.0026, 420, plain(STRAP, 87), 0.8, 0, one("chest"), "seam")]
 
 
 def armature():

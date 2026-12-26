@@ -3,6 +3,7 @@ extends Button
 ## One square in the hotbar or backpack. Drag an item onto another square to move it.
 
 signal dropped(from_index: int)
+signal dragging(on: bool)  # its item has been picked up, or let go of
 
 var index := 0
 var item := ""
@@ -45,6 +46,7 @@ func _get_drag_data(_at: Vector2) -> Variant:
 	ghost.draw.connect(func() -> void: Items.draw_icon(ghost, id, Vector2.ZERO, 56))
 	set_drag_preview(ghost)
 	held = true
+	dragging.emit(true)
 	queue_redraw()
 	return {"slot": index}
 
@@ -60,6 +62,7 @@ func _drop_data(_at: Vector2, data: Variant) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_DRAG_END and held:
 		held = false
+		dragging.emit(false)
 		queue_redraw()
 
 

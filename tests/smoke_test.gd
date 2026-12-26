@@ -127,6 +127,34 @@ func _touching(inv) -> void:
 	await _go(Vector3(1.0, 0.2, 3.0))
 	await _shot("t1_start.png")
 
+	# A finger drags something out of the hotbar and drops it. Fingers count as the mouse only when they come in by the front door.
+	inv.slots[6] = {"id": "stone", "count": 4}  # materials would go to the backpack by themselves
+	inv.changed.emit()
+	var spare := 6
+	var grab: Vector2 = root.get_final_transform() * _game.hud._slots[spare].get_global_rect().get_center()
+	var let_go: Vector2 = root.get_final_transform() * Vector2(size.x * 0.5, size.y * 0.35)
+	var tip := InputEventScreenTouch.new()
+	tip.position = grab
+	tip.pressed = true
+	Input.parse_input_event(tip)
+	await _wait(0.1)
+	for i in range(1, 9):
+		var slide := InputEventScreenDrag.new()
+		slide.position = grab.lerp(let_go, i / 8.0)
+		slide.relative = (let_go - grab) / 8.0
+		Input.parse_input_event(slide)
+		await _wait(0.04)
+	tip = InputEventScreenTouch.new()
+	tip.position = let_go
+	Input.parse_input_event(tip)
+	await _wait(0.2)
+	var fallen: Array = _game.scenery.pickups.filter(func(p): return p.discarded)
+	_check(inv.count("stone") == 0 and fallen.size() == 1, "a finger can drag things out of the hotbar")
+	for p in fallen:
+		p.position = Vector3(40, 0, 40)
+		p._waited = 1e9
+	await _wait(0.3)
+
 	var from := Vector2(220, size.y - 320)
 	var start := player.position
 	await _finger(0, from, true)
@@ -478,6 +506,29 @@ func _discarding(inv) -> void:
 	spot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(spot)
 	var dropped := func(): return _game.scenery.pickups.filter(func(p): return p.discarded)
+	# Straight from the hotbar, with no backpack open.
+	inv.slots[6] = {"id": "stone", "count": 4}  # materials would go to the backpack by themselves
+	inv.changed.emit()
+	var slot: Control = _game.hud._slots[6]
+	var close := Control.new()
+	close.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	close.position = slot.get_global_rect().get_center() - Vector2(0, 62)
+	root.add_child(close)
+	await _drag(slot, close)
+	_check(inv.count("stone") == 4 and dropped.call().is_empty(), "a tap that slips off the hotbar keeps the item")
+	await _drag(slot, spot)
+	_check(inv.count("stone") == 0 and dropped.call().size() == 1 and not _game.hud._drop_zone.visible, "dragging from the hotbar drops it, with the backpack closed")
+	await _press(KEY_C)
+	inv.slots[6] = {"id": "stone", "count": 4}  # materials would go to the backpack by themselves
+	inv.changed.emit()
+	await _drag(slot, spot)
+	_check(inv.count("stone") == 0 and dropped.call().size() == 2, "and with the Make menu open")
+	await _press(KEY_C)
+	for p in dropped.call():
+		p.position = Vector3(40, 0, 40)
+		p._waited = 1e9
+	await _wait(0.5)
+	_check(dropped.call().is_empty(), "those are out of the way")
 	await _press(KEY_TAB)
 	await _drag(_game.hud._slots[0], _game.hud._bag.get_child(0).get_child(0))
 	_check(inv.count("berries") == 7, "letting go on the backpack panel keeps the item")
@@ -2698,6 +2749,13 @@ func _torches(inv) -> void:
 	await _click_recipe("torch")
 	await _press(KEY_C)
 	_check(inv.count("torch") == 1 and inv.count("stick") == 0 and inv.count("fur") == 0, "a torch is made from sticks and fur")
+	var recipe: Dictionary = Items.CRAFT.filter(func(r): return r["makes"] == "torch")[0]
+	inv.remove("torch", 1) if inv.has_method("remove") else inv._use("torch", 1)
+	inv.add("stick", 2)
+	_check(not inv.can_make(recipe), "not from sticks alone")
+	inv.add("cotton", 2)
+	_check(inv.make(recipe) and inv.count("cotton") == 1 and inv.count("stick") == 0 and inv.count("torch") == 1, "cotton does as well as fur")
+	inv._use("cotton", 1)
 	await _go(_ground(14.0, 12.0))
 	await _hold("torch")
 	await _wait(2.5)
@@ -2947,15 +3005,19 @@ func _packs(inv) -> void:
 	_check(hud._slots.filter(func(s): return s.index >= 8 and s.index < 32 and s.visible).is_empty(), "no backpack places are shown")
 	await _press(KEY_TAB)
 	_empty(inv)
-	inv.add("fur", 3)
+	inv.add("hide", 2)
 	inv.add("stick", 2)
+	var once := {}
+	for r in Items.CRAFT:
+		once[r["makes"]] = once.get(r["makes"], 0) + 1
+	_check(once.values().max() == 1, "nothing is in the Make menu twice")
 	await _press(KEY_C)
 	await _click(hud._tabs["Tools"])
 	await _wait(0.2)
 	await _shot("p2_make_backpack.png")
 	await _click_recipe("small_backpack")
 	await _press(KEY_C)
-	_check(inv.id_at(inv.BACK) == "small_backpack" and inv.count("fur") == 0 and inv.room() == 20, "a small backpack of fur goes straight on, with 12 more places")
+	_check(inv.id_at(inv.BACK) == "small_backpack" and inv.count("hide") == 0 and inv.room() == 20, "a small backpack of hide goes straight on, with 12 more places")
 	_check("small_backpack" in seen.call() and "straps" in seen.call(), "and can be seen on her back")
 	await _go(_ground(3.0, 6.0))
 	player.body.rotation.y = player.camera_yaw + PI - 0.5
@@ -2982,6 +3044,28 @@ func _packs(inv) -> void:
 	await _right_click_on(hud._slots.filter(func(s): return s.item == "small_backpack")[0])
 	_check(inv.id_at(inv.BACK) == "small_backpack", "right-clicking it puts it back on")
 	await _press(KEY_TAB)
+	_empty(inv)
+
+	# The linen one, from a loom.
+	_check(await _build("loom", _ground(-4.0, 9.0)), "loom put down")
+	var loom = _game.builder.structures[-1]
+	hud.select(7)
+	await _go(loom.position + loom.basis.z * 1.3 + Vector3(0, 0.2, 0))
+	player.face(loom.position)
+	inv.add("linen", 4)
+	await _wait(0.4)
+	await _open_station("loom")
+	await _shot("p4_loom.png")
+	await _click_recipe("linen_backpack")
+	await _press(KEY_ESCAPE)
+	_check(inv.count("linen_backpack") == 1 and inv.count("linen") == 0, "a linen backpack is sewn at the loom")
+	_game.change_clothes(inv.slots.find_custom(func(s): return s.get("id", "") == "linen_backpack"))
+	_check(inv.id_at(inv.BACK) == "linen_backpack" and inv.room() == 26 and "linen_backpack" in seen.call() and not "small_backpack" in seen.call(), "it swaps with the small one, and holds 18")
+	await _go(_ground(3.0, 6.0))
+	player.body.rotation.y = player.camera_yaw + PI - 0.5
+	await _wait(1.0)
+	await _shot("p4_linen_backpack.png")
+	_game.change_clothes(inv.slots.find_custom(func(s): return s.get("id", "") == "small_backpack"))
 	_empty(inv)
 
 	# The tanning rack: hides to leather, leather to clothes and a bigger backpack.
