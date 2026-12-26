@@ -2582,10 +2582,12 @@ func _night(inv) -> void:
 	await _go(Vector3(2.0, 0.2, 5.0))
 	_check(not day.is_night() and not _game.fireflies.visible, "a new game starts by day, without fireflies")
 	day.stopped = true
-	for at in [["01dawn", 0.02], ["10morning", 0.12], ["30noon", 0.32], ["57evening", 0.57], ["67sunset", 0.67], ["72dusk", 0.725], ["85night", 0.85]]:
+	for at in [["01dawn", 0.02], ["10morning", 0.12], ["30noon", 0.32], ["57evening", 0.57], ["67sunset", 0.67], ["72dusk", 0.72], ["85night", 0.85]]:
 		day.set_time(at[1])
 		await _wait(0.35)
 		await _shot("n1_%s.png" % at[0])
+		var bugs: bool = _game.fireflies.visible or _game.scenery.flies.visible
+		_check(bugs == (at[0] == "85night"), "glowing bugs only at night: %s" % at[0])
 	await _wait(5.0)
 	await _shot("n2_camp.png")
 	_check(day.is_night() and day.darkness() > 0.95, "it's dark at night")

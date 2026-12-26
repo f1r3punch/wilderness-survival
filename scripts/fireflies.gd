@@ -1,7 +1,7 @@
 class_name Fireflies
 extends MultiMeshInstance3D
 ## Little glowing bugs that drift around the camper at night, most of all by the pond and the trees.
-## They come out at dusk and go to bed at dawn.
+## They come out when night has fallen and go to bed before dawn.
 
 const MANY := 64
 const FAR := 19.0  # further off than this they come back somewhere closer
@@ -13,6 +13,7 @@ var terrain: Terrain
 var player: Player
 var builder: Builder
 var day: DayNight
+var pond: GPUParticles3D  # the small ones that stay over the water
 var lit := 0  # how many are glowing right now (used by the automatic test)
 
 var _homes := PackedVector3Array()
@@ -69,8 +70,10 @@ func _glow() -> GradientTexture2D:
 
 
 func _process(delta: float) -> void:
-	var dark := day.darkness()
-	visible = dark > 0.02
+	var dark := day.bugs_out()
+	visible = dark > 0.0
+	pond.visible = visible
+	pond.amount_ratio = maxf(dark, 0.05)
 	lit = 0
 	if not visible:
 		return

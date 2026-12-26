@@ -68,7 +68,7 @@ Coins and seeds are kept when you collapse, like tools. Your coins show in the t
 
 The game saves by itself every 10 seconds and when it is closed. Menu, then Start over, begins a new game (it asks first).
 
-30. A whole day lasts 20 minutes: about 14 of daylight and 6 of night (the "One whole day lasts" slider under F1 changes it). Nights are blue and moonlit, never too dark to see, and the animals act just the same. Fireflies come out, the birds go quiet and the crickets take over. Stand by a tent or a bed at night and press F to sleep until morning; you wake a bit hungrier and thirstier. Sleeping does not hurry crops, regrowing or melting.
+30. A whole day lasts 20 minutes: about 14 of daylight and 6 of night (the "One whole day lasts" slider under F1 changes it). Nights are dark blue with strong moon shadows, but never too dark to see, and the animals act just the same. Fireflies come out only once it is night, the birds go quiet and the crickets take over. Stand by a tent or a bed at night and press F to sleep until morning; you wake a bit hungrier and thirstier. Sleeping does not hurry crops, regrowing or melting.
 
 31. The forest has eleven kinds of tree: firs, pines, oaks, a maple, birches, willows by the water and a few dead ones. All give the same wood.
 

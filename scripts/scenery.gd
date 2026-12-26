@@ -25,6 +25,7 @@ var bare: Callable  # is (x, z) dug soil, where no grass grows; set by the game
 var surface: Callable  # how high a built floor is at (x, z), or -INF; set by the game
 var _faded: Array[Harvestable] = []
 var harvestables: Array[Harvestable] = []
+var flies: GPUParticles3D  # fireflies over the pond, which only Fireflies turns on
 var pickups: Array[Pickup] = []
 var cleared := {}  # where trees, boulders and bushes were removed for good
 var _meadows: Array[MultiMesh] = []  # all the grass
@@ -554,7 +555,7 @@ func _pond_details() -> void:
 				continue
 			Make.part(self, Make.rock(i, size), stone, _ground(x, z), Vector3.ZERO, Vector3(1, 0.6, 1))
 
-	var flies := Make.particles(40, 5.0, 0.14, PackedColorArray([
+	flies = Make.particles(40, 5.0, 0.14, PackedColorArray([
 			Color(1.0, 0.9, 0.4, 0.0), Color(1.0, 0.9, 0.4, 1.0), Color(0.8, 1.0, 0.4, 0.0)]))
 	var proc: ParticleProcessMaterial = flies.process_material
 	proc.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
@@ -565,6 +566,7 @@ func _pond_details() -> void:
 	proc.initial_velocity_min = 0.1
 	proc.initial_velocity_max = 0.35
 	flies.position = Vector3(Terrain.POND.x + 1.0, 1.1, Terrain.POND.y)
+	flies.visible = false
 	add_child(flies)
 
 

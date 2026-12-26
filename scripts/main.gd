@@ -151,6 +151,7 @@ func _ready() -> void:
 	fireflies.player = player
 	fireflies.builder = builder
 	fireflies.day = day
+	fireflies.pond = scenery.flies
 	add_child(fireflies)
 	day.night_fell.connect(func() -> void:
 		if not dead:
