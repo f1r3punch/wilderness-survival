@@ -16,6 +16,9 @@ signal fuel_pressed
 signal discard_pressed(index: int)
 signal slot_clicked
 signal seed_pressed(id: String)
+signal heart_beat  # health is very low
+signal wear_pressed(index: int)  # put these clothes on, or take them off
+signal dressed  # the same, by dragging
 
 const CONTROLS := [
 	["W A S D", "Walk"], ["Shift", "Run"], ["Space", "Jump"], ["F", "Interact, dig, plant, water"], ["1 - 8", "Hold an item"],
@@ -36,6 +39,9 @@ var _root := Control.new()
 var _health := Meter.new()
 var _hunger := Meter.new()
 var _thirst := Meter.new()
+var vitals := Vitals.new()
+var _ails := Control.new()  # what's wrong with you, under the bars
+var _bleeding := 0.0  # seconds of it left
 var _prompt: PanelContainer
 var _prompt_label: Label
 var _prompt_key: Label
@@ -46,6 +52,11 @@ const CHEST := 100  # slots from this number up belong to the open chest
 var _slots: Array[ItemSlot] = []
 var _slot_size := Vector2.ZERO
 var _bag: PanelContainer
+var _wardrobe: VBoxContainer  # what she's wearing, beside the backpack
+var _mirror := Camper.new()  # her, in the wardrobe
+var _mirror_view: SubViewportContainer
+var _mirror_turn := 0.35
+var _clothes_note: Label
 var _chest: PanelContainer
 var _chest_items: Array[Dictionary] = []  # what is in the chest that is open
 var _chest_hint: Label
@@ -85,6 +96,8 @@ func _ready() -> void:
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
+	_root.add_child(vitals)
+	vitals.beat.connect(func() -> void: heart_beat.emit())
 	_build_drop_zone()
 	_build_status()
 	_build_hotbar()
@@ -143,7 +156,7 @@ func apply_controls() -> void:
 	_hotbar.offset_right = 0
 	_hotbar.offset_top = -18
 	_hotbar.offset_bottom = -18
-	_bag_hint.text = "Drag items to move them, or outside to drop them. %s food to eat it." % ("Tap" if touch else "Right-click")
+	_bag_hint.text = "Drag items to move them, or outside to drop them. %s food, medicine or clothes to use them." % ("Tap" if touch else "Right-click")
 	_chest_hint.text = "%s something to move it across." % ("Tap" if touch else "Click")
 	_trade_hint.text = "Tap Close when done" if touch else "F or Esc to close"
 	_cook_hint.text = "Tap Close when done" if touch else "F or Esc to close"
@@ -176,6 +189,36 @@ func _build_status() -> void:
 		meter.position = Vector2(18, top)
 		meter.size = meter.custom_minimum_size
 		top += meter.custom_minimum_size.y * METER_SIZE + 4
+	_ails.position = Vector2(18, top + 2)
+	_ails.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ails.draw.connect(_draw_ails)
+	_root.add_child(_ails)
+
+
+## A red tag with a drop of blood on it and a ring that empties as the bleeding wears off.
+func _draw_ails() -> void:
+	if _bleeding <= 0.0:
+		return
+	var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.007)
+	var font := _ails.get_theme_default_font()
+	var tag := Look.box(Color(0.52, 0.10, 0.08).lerp(Color(0.72, 0.13, 0.10), beat), Look.FRAME, 3, 16)
+	_ails.draw_style_box(tag, Rect2(18, 4, 158, 36))
+	var c := Vector2(22, 22)
+	_ails.draw_circle(c, 21, Look.FRAME, true, -1.0, true)
+	_ails.draw_circle(c, 17, Look.INSET, true, -1.0, true)
+	_ails.draw_arc(c, 18.5, -PI / 2, -PI / 2 + TAU * clampf(_bleeding / Tuning.num("bleed_time"), 0.0, 1.0), 32, Color(1.0, 0.35, 0.28), 4.0, true)
+	var drop := PackedVector2Array([c + Vector2(0, -12)])
+	for i in 13:
+		drop.append(c + Vector2(0, 3) + Vector2.from_angle(-0.45 + (PI + 0.9) * i / 12.0) * (7.5 + beat))
+	_ails.draw_colored_polygon(drop, Color(0.93, 0.16, 0.14))
+	_ails.draw_circle(c + Vector2(-2.5, 3), 1.8, Color(1, 0.8, 0.78), true, -1.0, true)
+	_ails.draw_string(font, Vector2(50, 29), "Bleeding  %d" % ceili(_bleeding), HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Look.CREAM)
+
+
+func set_bleeding(left: float) -> void:
+	_bleeding = left
+	vitals.bleeding = left > 0.0
+	_ails.queue_redraw()
 
 
 ## A small round "?" in the corner; the list of controls opens under it.
@@ -264,7 +307,8 @@ func _build_hotbar() -> void:
 
 func _build_bag() -> void:
 	_bag = _bubble(Control.PRESET_CENTER, Vector2(0, -60))
-	var left := _column(_bag, 10)
+	var sides := _row(_bag, 24)
+	var left := _column(sides, 10)
 	var top := _row(left, 10)
 	_label(top, "Backpack", 30).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	# The coin balance, in the corner.
@@ -290,8 +334,83 @@ func _build_bag() -> void:
 	for i in range(Inventory.HOTBAR, Inventory.SIZE):
 		_slot(grid, i)
 	_bag_hint = _label(left, "", 17)
+	_bag_hint.custom_minimum_size = Vector2(470, 0)
+	_bag_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_build_wardrobe(sides)
+	sides.move_child(_wardrobe, 0)
 	_bag.visibility_changed.connect(func() -> void: _drop_zone.visible = _bag.visible)
 	_bag.visible = false
+
+
+## Her on a little stage, with a place for each piece of clothing beside her.
+func _build_wardrobe(parent: Node) -> void:
+	_wardrobe = _column(parent, 10)
+	_label(_wardrobe, "Wearing", 30)
+	var row := _row(_wardrobe, 12)
+	var frame := PanelContainer.new()
+	var style := Look.box(Color(0.42, 0.33, 0.20), Look.FRAME, 3, 18)
+	style.set_content_margin_all(4)
+	frame.add_theme_stylebox_override("panel", style)
+	row.add_child(frame)
+	_mirror_view = SubViewportContainer.new()
+	_mirror_view.stretch = true
+	_mirror_view.custom_minimum_size = Vector2(206, 330)
+	_mirror_view.mouse_default_cursor_shape = Control.CURSOR_DRAG
+	_mirror_view.gui_input.connect(func(event: InputEvent) -> void:  # drag to turn her round
+		if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+			_mirror_turn += event.relative.x * 0.012)
+	frame.add_child(_mirror_view)
+	var view := SubViewport.new()
+	view.own_world_3d = true
+	view.transparent_bg = true
+	view.msaa_3d = Viewport.MSAA_4X
+	view.handle_input_locally = false
+	view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	_mirror_view.add_child(view)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_CLEAR_COLOR
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.74, 0.70, 0.80)
+	env.ambient_light_energy = 0.75
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	var world := WorldEnvironment.new()
+	world.environment = env
+	view.add_child(world)
+	var sun := DirectionalLight3D.new()
+	sun.light_color = Color(1.0, 0.86, 0.68)
+	sun.light_energy = 1.25
+	sun.rotation = Vector3(-0.6, 0.6, 0)
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 12.0
+	view.add_child(sun)
+	var stage := Node3D.new()
+	view.add_child(stage)
+	Make.part(stage, Make.cylinder(0.52, 0.56, 0.08, 32), Make.mat(Color(0.52, 0.36, 0.20)), Vector3(0, -0.04, 0))
+	view.add_child(_mirror)
+	var camera := Camera3D.new()
+	camera.fov = 21.0
+	view.add_child(camera)
+	camera.look_at_from_position(Vector3(0, 1.45, 5.2), Vector3(0, 0.91, 0))
+
+	var places := _column(row, 12)
+	places.alignment = BoxContainer.ALIGNMENT_CENTER
+	for part: String in Inventory.WORN:
+		var slot := _slot(places, Inventory.WORN[part])
+		slot.part = part
+		slot.takes = func(from: int) -> bool: return Inventory.fits(slot.index, stack(from).get("id", ""))
+	_clothes_note = _label(_wardrobe, "", 17)
+	_clothes_note.custom_minimum_size = Vector2(290, 0)
+	_clothes_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+
+func _say_clothes() -> void:
+	var on := inventory.outfit()
+	_mirror.wear(on)
+	if on.is_empty():
+		_clothes_note.text = "Just your underwear! Weave linen on a loom, then sew clothes there too."
+		return
+	var much := inventory.covered()
+	_clothes_note.text = "Bites hurt %d%% less, and %d%% less bleeding." % [roundi(much * Tuning.num("linen_guard")), roundi(much * Tuning.num("linen_bleed"))]
 
 
 ## A storage chest, shown beside the backpack.
@@ -319,6 +438,8 @@ func open_chest(items: Array[Dictionary]) -> void:
 	_chest_items = items
 	_chest.visible = true
 	_bag.visible = true
+	_wardrobe.visible = false  # no room beside a chest
+	_bag.reset_size()
 	_bag.offset_left = 190
 	_bag.offset_right = 190
 	refresh()
@@ -351,7 +472,11 @@ func _move(from: int, to: int) -> void:
 	var b := stack(to)
 	if from == to or a.is_empty():
 		return
-	if a["id"] == b.get("id", "") and not Items.is_tool_item(a["id"]):
+	if not Inventory.fits(to, a["id"]) or not Inventory.fits(from, b.get("id", "")):
+		return
+	if (from in Inventory.WORN.values()) or (to in Inventory.WORN.values()):
+		dressed.emit()
+	if a["id"] == b.get("id", "") and not Items.wears(a["id"]):
 		var some := mini(Inventory.STACK - int(b["count"]), a["count"])
 		b["count"] += some
 		a["count"] -= some
@@ -369,7 +494,7 @@ func send_across(from: int) -> void:
 		return
 	var targets: Array = range(CHEST, CHEST + _chest_items.size()) if from < CHEST \
 			else range(Inventory.HOTBAR, Inventory.SIZE) + range(Inventory.HOTBAR)
-	if not Items.is_tool_item(id):
+	if not Items.wears(id):
 		for to: int in targets:
 			if stack(to).get("id", "") == id and not stack(from).is_empty() and int(stack(to)["count"]) < Inventory.STACK:
 				_move(from, to)
@@ -509,7 +634,8 @@ func _build_cooking() -> void:
 func _build_stations() -> void:
 	var words := {"worktable": ["Crafting table", "Iron is twice as strong as stone and lasts three times as long."],
 			"furnace": ["Furnace", "Melts iron ore into bars. Look for ore where the wolves and the bear live."],
-			"bench": ["Repair bench", "Mend a tool before it breaks. It costs half of what making it did."]}
+			"bench": ["Repair bench", "Mend tools and clothes before they fall apart. It costs half of what making them did."],
+			"loom": ["Loom", "Weave cotton into linen, then sew it into clothes. The trader sells cotton seeds."]}
 	for kind: String in words:
 		var panel := _bubble(Control.PRESET_CENTER, Vector2(0, -10))
 		var column := _column(panel, 12)
@@ -517,19 +643,23 @@ func _build_stations() -> void:
 		_label(column, words[kind][1], 18)
 		stations[kind] = panel
 		match kind:
-			"worktable", "furnace":
+			"worktable", "furnace", "loom":
 				var grid := GridContainer.new()
 				grid.columns = 2 if kind == "worktable" else 1
 				grid.add_theme_constant_override("h_separation", 12)
 				grid.add_theme_constant_override("v_separation", 10)
 				column.add_child(grid)
-				for recipe in (Items.TABLE if kind == "worktable" else Items.SMELT):
+				for recipe: Dictionary in {"worktable": Items.TABLE, "furnace": Items.SMELT, "loom": Items.WEAVE}[kind]:
 					if kind == "worktable":
 						_recipe(grid, recipe, craft_pressed)
 					else:
 						_recipe_with_all(grid, recipe, smelt_pressed)
-				if kind == "furnace":
-					_pot_row(column, "In the furnace")
+				if kind == "loom":
+					grid.columns = 2
+					for recipe in Items.SEW:
+						_recipe(grid, recipe, craft_pressed)
+				if kind != "worktable":
+					_pot_row(column, "In the furnace" if kind == "furnace" else "On the loom")
 			"bench":
 				var scroll := ScrollContainer.new()
 				scroll.custom_minimum_size = Vector2(620, 310)
@@ -557,7 +687,7 @@ func open_station(kind: String) -> void:
 ## One card for every worn tool being carried.
 func _list_repairs() -> void:
 	var worn: Array[int] = []
-	for i in Inventory.SIZE:
+	for i in Inventory.ALL:
 		if int(inventory.slots[i].get("wear", 0)) > 0 and not Items.repair_cost(inventory.id_at(i)).is_empty():
 			worn.append(i)
 	var now := str(worn.map(func(i: int) -> Dictionary: return inventory.slots[i]), worn)
@@ -568,7 +698,7 @@ func _list_repairs() -> void:
 			child.queue_free()
 		repair_buttons.clear()
 		if worn.is_empty():
-			_label(_repairs, "Nothing needs mending. All your tools are like new.", 20)
+			_label(_repairs, "Nothing needs mending. Everything is like new.", 20)
 		for i in worn:
 			_repair_card(i)
 	for button in repair_buttons:
@@ -767,10 +897,14 @@ func _slot(parent: Node, index: int) -> ItemSlot:
 	slot.dropped.connect(func(from: int) -> void: _move(from, index))
 	slot.gui_input.connect(func(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
-			if index < CHEST and Items.food(inventory.id_at(index)) > 0:
-				eat_pressed.emit(inventory.id_at(index)))
+			_use_slot(index))
 	_slots.append(slot)
 	return slot
+
+
+## Something to eat, drink or wrap round yourself.
+func _usable(id: String) -> bool:
+	return Items.food(id) > 0 or Items.use_of(id) != ""
 
 
 func _slot_pressed(index: int) -> void:
@@ -780,8 +914,19 @@ func _slot_pressed(index: int) -> void:
 	elif index < Inventory.HOTBAR:
 		select(index)
 		slot_clicked.emit()
-	elif TouchControls.on and Items.food(inventory.id_at(index)) > 0:
-		eat_pressed.emit(inventory.id_at(index))  # no right-click on a touch screen
+	elif TouchControls.on or index >= Inventory.SIZE:
+		_use_slot(index)  # no right-click on a touch screen
+
+
+## Eats, drinks, wraps on or changes into whatever is in a slot.
+func _use_slot(index: int) -> void:
+	if index >= CHEST:
+		return
+	var id := inventory.id_at(index)
+	if Items.clothes_part(id) != "":
+		wear_pressed.emit(index)
+	elif _usable(id):
+		eat_pressed.emit(id)
 
 
 func refresh() -> void:
@@ -798,7 +943,8 @@ func refresh() -> void:
 			many = inventory.count("arrow") + inventory.count("iron_arrow")
 		elif tool == "can" and can_water.is_valid():
 			many = can_water.call()
-		slot.show_item(id, many, Inventory.left_in(data) if tool != "" else -1.0)
+		slot.show_item(id, many, Inventory.left_in(data) if Items.wears(id) else -1.0)
+	_say_clothes()
 	_trade_coins.text = "%d" % inventory.count("coin")
 	_purse.text = _trade_coins.text
 	for entry in _offers:
@@ -844,6 +990,7 @@ func close_menus() -> void:
 	_chest.visible = false
 	_bag.offset_left = 0
 	_bag.offset_right = 0
+	_wardrobe.visible = true
 	_craft.visible = false
 	_cook.visible = false
 	_trade.visible = false
@@ -916,6 +1063,7 @@ func flash() -> void:
 
 func set_health(value: float) -> void:
 	_health.value = value
+	vitals.health = value
 
 
 func set_hunger(value: float) -> void:
@@ -954,6 +1102,9 @@ func message(text: String) -> void:
 func _process(delta: float) -> void:
 	_toast_time -= delta
 	_toast.modulate.a = clampf(_toast_time * 2.0, 0.0, 1.0)
+	if _wardrobe.is_visible_in_tree():
+		_mirror.rotation.y = lerp_angle(_mirror.rotation.y, _mirror_turn, 1.0 - exp(-14.0 * delta))
+		_mirror.animate(delta, 0.0, false, 0.0)
 
 
 func _bubble(preset: Control.LayoutPreset, offset: Vector2) -> PanelContainer:

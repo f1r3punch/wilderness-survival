@@ -51,6 +51,9 @@ func _ready() -> void:
 	loops["furnace"].stream_paused = true
 	_place("torch", Vector3.ZERO, -7.0, 1.2, 9.0, "torch" if ResourceLoader.exists(FOLDER + "torch.ogg") else "campfire")
 	loops["torch"].stream_paused = true
+	if ResourceLoader.exists(FOLDER + "loom.ogg"):
+		_place("loom", Vector3.ZERO, -4.0, 2.0, 14.0)
+		loops["loom"].stream_paused = true
 
 
 ## Ears stand where the camper is, facing the way the camera does.
@@ -120,6 +123,16 @@ func play(name_: String, at := Vector3.INF, volume := 0.0, wobble := 0.06, bus :
 	voice.play()
 
 
+## For sounds that may not have been picked yet: plays it if it's there.
+func maybe(name_: String, at := Vector3.INF, volume := 0.0) -> void:
+	if has(name_):
+		play(name_, at, volume)
+
+
+func either(name_: String, otherwise: String, at := Vector3.INF, volume := 0.0) -> void:
+	play(name_ if has(name_) else otherwise, at, volume)
+
+
 ## Same as play(), after a pause.
 func play_later(wait: float, name_: String, at := Vector3.INF, volume := 0.0) -> void:
 	await get_tree().create_timer(wait).timeout
@@ -144,6 +157,8 @@ func landing(ground: String) -> void:
 
 ## Where food is cooking ("sizzle"), iron is melting ("furnace") or a "torch" is burning, or Vector3.INF if nothing is.
 func working(what: String, at: Vector3) -> void:
+	if not loops.has(what):
+		return
 	loops[what].stream_paused = at == Vector3.INF
 	if at != Vector3.INF:
 		loops[what].position = at + Vector3(0, 0.5, 0)

@@ -73,7 +73,7 @@ func buttons() -> Dictionary:
 		out["pack"] = {"at": side, "r": 54.0, "text": "Remove", "icon": ""}
 	elif _game._action in ["remove", "bush"] and _game._removable():
 		out["pack"] = {"at": side, "r": 54.0, "text": "Remove", "icon": ""}
-	elif _game._action in ["structure", "door", "chest", "worktable", "furnace", "bench"]:
+	elif _game._action in ["structure", "door", "chest", "worktable", "furnace", "bench", "loom"]:
 		out["pack"] = {"at": side, "r": 54.0, "text": "Pack up", "icon": ""}
 	out["jump"] = {"at": big + Vector2(-150, 105), "r": 54.0, "text": "Jump", "icon": ""}
 	return out
@@ -146,6 +146,8 @@ func _plan() -> Array:
 			return ["Melt" if (_game._target as Structure).pot.ready.is_empty() else "Take", "furnace", "", "interact"]
 		"bench":
 			return ["Repair", "bench", "", "interact"]
+		"loom":
+			return ["Weave" if (_game._target as Structure).pot.ready.is_empty() else "Take", "loom", "", "interact"]
 		"bush":
 			return ["Pick", "berries", "", "interact"]
 		"fire":
@@ -171,6 +173,10 @@ func _plan() -> Array:
 			return ["Chop" if h.kind == "tree" else "Mine", shown, h.tool_needed(), "interact"]
 	if Items.food(item) > 0:
 		return ["Eat", item, "", "use"]
+	if Items.use_of(item) != "":
+		return ["Drink" if Items.use_of(item) == "potion" else "Wrap", item, "", "use"]
+	if Items.clothes_part(item) != "":
+		return ["Wear", item, "", "use"]
 	if held == "bow":
 		return ["Shoot", _game.next_arrow(), "", "use"]
 	if held != "" and held != "rod":

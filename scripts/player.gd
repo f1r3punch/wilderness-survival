@@ -25,6 +25,11 @@ var _wants_jump := 0.0  # pressed a moment too early still counts
 var _tool: Node3D
 var _fire: Torch.Fire  # on the torch in her hand
 var _food: Node3D
+var _drops: GPUParticles3D  # when hurt
+var _bottle: Node3D  # being drunk from
+var _roll: Node3D  # a bandage being wound on
+var _wrap: Node3D  # and the bandage on her arm afterwards
+var _wrapped := 0.0  # seconds it stays there
 var _held_id := ""
 var _on_boards := false
 var _dust: GPUParticles3D
@@ -46,6 +51,8 @@ func _ready() -> void:
 	body.footstep.connect(_on_footstep)
 	_dust = _puff(Color(0.72, 0.60, 0.42), 0.32, Vector3(0, 0.3, 0))
 	_splash = _puff(Color(0.90, 0.97, 1.0), 0.16, Vector3(0, -6.0, 0))
+	_drops = _puff(Color(0.75, 0.06, 0.05), 0.075, Vector3(0, -7.0, 0))
+	_drops.position.y = 0.95
 
 
 ## A one-shot burst used under the feet.
@@ -118,6 +125,7 @@ func _physics_process(delta: float) -> void:
 	if dir.length() > 0.1:
 		body.rotation.y = lerp_angle(body.rotation.y, atan2(dir.x, dir.z), 14.0 * delta)
 	body.animate(delta, Vector2(velocity.x, velocity.z).length() / SPEED, running, body.rotation.y)
+	_carry_props(delta)
 
 
 func jump() -> void:
@@ -153,7 +161,7 @@ func hold(id: String) -> void:
 		_food.queue_free()
 		_food = null
 	body.tool_kind = Items.kind_of(id)
-	body.holding_food = Items.food(id) > 0
+	body.holding_food = Items.food(id) > 0 or Items.use_of(id) != ""
 	if body.tool_kind != "":
 		_tool = HeldTool.build(id)
 		body.hand.add_child(_tool)
@@ -187,6 +195,105 @@ func eat(id: String) -> void:
 	body.off_hand.add_child(bite)
 	await get_tree().create_timer(0.9).timeout
 	bite.queue_free()
+
+
+## A few drops fall from a wound.
+func drip(many := 2) -> void:
+	_drops.amount = many
+	_drops.restart()
+
+
+## Uncorks a potion and drinks it down.
+func sip(id: String) -> void:
+	_drop_props()
+	body.play("potion")
+	_bottle = HeldTool.build(id)
+	_bottle.scale = Vector3.ONE * 1.15
+	body.hand.get_parent().add_child(_bottle)
+	if _food:
+		_food.visible = false
+	await get_tree().create_timer(1.4).timeout
+	_drop_props()
+
+
+## Winds a bandage round her right arm. It stays on for a while.
+func bandage() -> void:
+	_drop_props()
+	unwrap()
+	body.play("bandage")
+	_roll = HeldTool.build("bandage")
+	_roll.scale = Vector3.ONE * 0.9
+	body.hand.get_parent().add_child(_roll)
+	_wrap = HeldTool.build("wrap")
+	_wrap.scale = Vector3(1, 0.02, 1)
+	body.forearm.add_child(_wrap)
+	_wrapped = 90.0
+	var t := _wrap.create_tween()
+	t.tween_interval(0.3)
+	t.tween_property(_wrap, "scale", Vector3.ONE, 1.1)
+	if _tool:
+		_tool.visible = false
+	if _food:
+		_food.visible = false
+	await get_tree().create_timer(1.75).timeout
+	_drop_props()
+
+
+func unwrap() -> void:
+	if _wrap:
+		_wrap.queue_free()
+		_wrap = null
+
+
+func _drop_props() -> void:
+	for prop: Node3D in [_bottle, _roll]:
+		if prop:
+			prop.queue_free()
+	_bottle = null
+	_roll = null
+	if _tool:
+		_tool.visible = true
+	if _food:
+		_food.visible = true
+
+
+## Keeps a bottle or bandage in her left hand, turned the right way for what she's doing.
+func _carry_props(delta: float) -> void:
+	if _wrap:
+		_wrapped -= delta
+		if _wrapped <= 0.0:
+			unwrap()
+	var at: Vector3 = body.palm
+	if _bottle:
+		# Upright in the hand, then tipped up so it runs out of the neck.
+		var t: float = body.doing()[1] if body.acting() else 1.0
+		var tip := smoothstep(0.30, 0.45, t) * (1.0 - smoothstep(0.82, 0.95, t)) * (2.0 + 0.10 * sin(t * 60.0))
+		_bottle.transform = Transform3D(Basis(Vector3.RIGHT, -tip).scaled(Vector3.ONE * 1.15), at + Vector3(0, 0.02, 0.03))
+	if _roll:
+		_roll.transform = Transform3D(Basis.from_euler(Vector3(body.winding, 0.0, 0.4)).scaled(Vector3.ONE * 0.9), at)
+
+
+## A burst of green sparkles: that did you good.
+func glow() -> void:
+	var p := Make.particles(26, 1.3, 0.13, PackedColorArray([Color(0.55, 1.0, 0.55, 0.0), Color(0.75, 1.0, 0.60, 0.95), Color(0.40, 0.95, 0.60, 0.0)]), true)
+	p.one_shot = true
+	p.explosiveness = 0.55
+	p.preprocess = 0.0
+	p.local_coords = true
+	var proc: ParticleProcessMaterial = p.process_material
+	proc.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	proc.emission_ring_axis = Vector3.UP
+	proc.emission_ring_radius = 0.55
+	proc.emission_ring_inner_radius = 0.35
+	proc.emission_ring_height = 0.9
+	proc.direction = Vector3.UP
+	proc.spread = 12.0
+	proc.initial_velocity_min = 0.7
+	proc.initial_velocity_max = 1.5
+	proc.gravity = Vector3.ZERO
+	p.position.y = 0.6
+	add_child(p)
+	get_tree().create_timer(2.5).timeout.connect(p.queue_free)
 
 
 func face(point: Vector3) -> void:

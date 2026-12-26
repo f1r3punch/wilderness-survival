@@ -14,6 +14,9 @@ const EYES_SHUT := 0.95
 ## Where the left hand holds on, along the tool, for things done with both hands.
 const LEFT_GRIP := {"chop": -0.13, "mine": -0.13, "reel": -0.15, "cast": -0.15}
 
+## Her model holds every piece of clothing. These are what shows on each part of her when there's nothing on it.
+const BARE := {"body": ["undershirt", "arms"], "legs": ["shorts"], "feet": ["feet"]}
+
 var model: PackedScene = MODEL
 var _bones: Skeleton3D
 var _index := {}
@@ -44,6 +47,37 @@ func _ready() -> void:
 		_turned[id] = rest.basis.orthonormalized()
 		var p := _bones.get_bone_parent(i)
 		_parent[id] = "" if p < 0 else String(_bones.get_bone_name(p))
+	wear({})
+
+
+## Shows her in these clothes: part of the body -> item. She's in her undershirt and shorts underneath.
+func wear(outfit: Dictionary) -> void:
+	if model != MODEL:
+		return
+	var shown := ["her", "legs"]
+	for part: String in BARE:
+		if outfit.has(part):
+			shown.append(outfit[part])
+		else:
+			shown.append_array(BARE[part])
+	for mesh: Node3D in _bones.find_children("*", "MeshInstance3D", true, false):
+		mesh.visible = String(mesh.name) in shown
+
+
+static var _garments := {}
+
+
+## One piece of clothing on its own, as it lies there: for pictures and for the ground.
+static func garment(id: String) -> MeshInstance3D:
+	if not _garments.has(id):
+		var her := MODEL.instantiate()
+		for each: MeshInstance3D in her.find_children("*", "MeshInstance3D", true, false):
+			if String(each.name) == id:
+				_garments[id] = each.mesh
+		her.free()
+	var out := MeshInstance3D.new()
+	out.mesh = _garments[id]
+	return out
 
 
 ## Turns a bone to face `way`, and works out where that puts it.
@@ -118,12 +152,15 @@ func bend(who: Camper, pose: Dictionary, delta: float, speed: float, blink: bool
 	_face("elbow_r", fore)
 	_face("hand_r", fore * _turn(clampf(wrapf(angle - PI / 2, -PI, PI), -0.7, 0.7) if tool_ else 0.0))
 	who.hand.transform = Transform3D(fore * _turn(angle), _at["hand_r"] + (_now["hand_r"] as Basis) * GRIP)
+	who.forearm.transform = Transform3D(fore, _at["elbow_r"] + fore * Vector3(0, -0.145, 0))
 
 	# The left arm, which joins in when a tool takes two hands.
 	var pull: bool = who.tool_kind == "bow" and action == "shoot" and doing[1] < 0.50
-	var wants: bool = tool_ and (action in LEFT_GRIP or who.fishing or pull)
+	var winds := action == "bandage"  # the left hand goes round and round the right arm
+	var sips: bool = action == "potion" and doing[1] > 0.14 and doing[1] < 0.86  # and lifts a bottle to her mouth
+	var wants: bool = winds or sips or (tool_ and (action in LEFT_GRIP or who.fishing or pull))
 	_both = lerpf(_both, 1.0 if wants else 0.0, ease_)
-	if wants and not pull:
+	if wants and not pull and not winds and not sips:
 		_along = lerpf(_along, LEFT_GRIP.get(action, -0.15), ease_)
 	arm = chest * _turn(pose["al"], pose["yl"] * 0.6, pose["ol"])
 	fore = arm * _turn(pose["el"])
@@ -136,6 +173,15 @@ func bend(who: Camper, pose: Dictionary, delta: float, speed: float, blink: bool
 			hold = tool_at * Vector3(0, 0, -lerpf(0.24, 0.50, smoothstep(0.16, 0.42, doing[1])))
 		elif who.tool_kind == "rod":
 			hold = tool_at * Vector3(0, _along, _along * 0.27)
+		if winds:
+			var round_: Transform3D = who.forearm.transform
+			who.winding = smoothstep(0.10, 0.92, doing[1]) * TAU * 3.0
+			hold = round_ * Vector3(0.105 * cos(who.winding), lerpf(-0.05, 0.05, doing[1]), 0.105 * sin(who.winding))
+			tool_at.basis = round_.basis
+		elif action == "potion":
+			var head: Basis = _now["head"]
+			hold = (_at["head"] as Vector3) + head * Vector3(0.015, 0.075, 0.255)
+			tool_at.basis = chest * _turn(-0.5)
 		var reach := _reach(hold, tool_at.basis.y)
 		arm = Basis(Quaternion(arm).slerp(Quaternion(reach[0]), _both))
 		fore = Basis(Quaternion(fore).slerp(Quaternion(reach[1]), _both))
@@ -144,6 +190,7 @@ func bend(who: Camper, pose: Dictionary, delta: float, speed: float, blink: bool
 	_face("elbow_l", fore)
 	_face("hand_l", palm)
 	var at := Vector3(-GRIP.x, GRIP.y, 0)
+	who.palm = _at["hand_l"] + palm * at
 	if _palm_up > 0.5:  # food sits on the open palm
 		at += Vector3(-0.045, 0, 0)
 	who.off_hand.transform = Transform3D(fore.scaled_local(Vector3.ONE * 0.75), _at["hand_l"] + palm * at - fore * Vector3(0, -0.1, 0.04) * 0.75)

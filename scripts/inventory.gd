@@ -1,21 +1,45 @@
 class_name Inventory
 extends RefCounted
-## What the camper is carrying: slots 0-7 are the hotbar, the rest the backpack.
+## What the camper is carrying: slots 0-7 are the hotbar, up to 31 the backpack, and the last three what she's wearing.
 
 signal changed
 
 const HOTBAR := 8
 const SIZE := 32
+const WORN := {"body": 32, "legs": 33, "feet": 34}  # part of the body -> its slot
+const ALL := 35
 const STACK := 99
-const MATERIALS: Array[String] = ["stick", "stone", "wood", "arrow", "iron_arrow", "iron_ore", "iron", "fur", "hide", "pelt", "feather", "coin", "carrot_seed", "potato_seed", "pumpkin_seed"]
+const MATERIALS: Array[String] = ["stick", "stone", "wood", "arrow", "iron_arrow", "iron_ore", "iron", "fur", "hide", "pelt", "feather", "coin", "carrot_seed", "potato_seed", "pumpkin_seed", "cotton_seed", "cotton", "linen", "herb"]
 
 var nearby: Callable  # gives the contents of chests close enough to craft from; set by the game
 var slots: Array[Dictionary] = []  # {} when empty, else {"id", "count"}, and for a used tool "wear"
 
 
 func _init() -> void:
-	for i in SIZE:
+	for i in ALL:
 		slots.append({})
+
+
+## Whether something may go in a slot: only the right sort of clothes can be worn.
+static func fits(index: int, id: String) -> bool:
+	return index < SIZE or index >= ALL or id == "" or WORN.get(Items.clothes_part(id), -1) == index
+
+
+## What's being worn: part of the body -> item.
+func outfit() -> Dictionary:
+	var on := {}
+	for part: String in WORN:
+		if id_at(WORN[part]) != "":
+			on[part] = id_at(WORN[part])
+	return on
+
+
+## How much of a whole outfit is being worn, 0 to 1.
+func covered() -> float:
+	var much := 0.0
+	for part: String in outfit():
+		much += Items.SHARE[part]
+	return much
 
 
 func count(id: String) -> int:
@@ -73,9 +97,9 @@ func id_at(index: int) -> String:
 
 
 func _room_for(id: String) -> int:
-	var limit := 1 if Items.is_tool_item(id) else STACK
+	var limit := 1 if Items.wears(id) else STACK
 	var room := 0
-	for s in slots:
+	for s in slots.slice(0, SIZE):
 		if s.is_empty():
 			room += limit
 		elif s["id"] == id:
@@ -87,7 +111,7 @@ func _room_for(id: String) -> int:
 func add(id: String, amount: int, wear := 0) -> bool:
 	if _room_for(id) < amount:
 		return false
-	var limit := 1 if Items.is_tool_item(id) else STACK
+	var limit := 1 if Items.wears(id) else STACK
 	for s in slots:
 		if amount > 0 and s.get("id", "") == id:
 			var take := mini(limit - int(s["count"]), amount)

@@ -1,7 +1,7 @@
 extends SceneTree
 ## Automatic check: plays through gathering, crafting, chopping, mining, fishing,
 ## cooking and eating, saving screenshots along the way.
-## Run with:  godot --path . -s res://tests/smoke_test.gd -- <folder for screenshots> [gather|camp|world|moves|sound|survive|discard|wild|bear|house|save|farm|trader|birds|wolves|iron|night|torch]
+## Run with:  godot --path . -s res://tests/smoke_test.gd -- <folder for screenshots> [gather|camp|world|moves|sound|survive|discard|wild|bear|house|save|farm|trader|birds|wolves|iron|night|torch|heal|cotton|clothes]
 ## Leave the last word off to run everything, or run the parts side by side to save time.
 
 var _failures := 0
@@ -388,6 +388,7 @@ func _run() -> void:
 	_check(absf(player.position.y) < 0.5, "camper stays on the ground")
 
 	var part: String = args[1] if args.size() > 1 else "all"
+	Tuning.values["bleed_chance"] = 0.0  # chance has no place in a test; the healing part turns it on
 	if part in ["camp", "moves"]:
 		# Start with what the gathering half would have collected.
 		for item in [["berries", 6], ["axe", 1], ["pickaxe", 1], ["stick", 6], ["stone", 6], ["wood", 4]]:
@@ -426,6 +427,12 @@ func _run() -> void:
 		await _night(inv)
 	if part in ["all", "torch"]:
 		await _torches(inv)
+	if part in ["all", "heal"]:
+		await _healing(inv)
+	if part in ["all", "cotton"]:
+		await _cotton(inv)
+	if part in ["all", "clothes"]:
+		await _clothes(inv)
 	if part == "irontouch":
 		await _iron_touch(inv)
 	if part == "farmtouch":
@@ -464,6 +471,7 @@ func _discarding(inv) -> void:
 	await _wait(0.4)
 	await _shot("20_discarded.png")
 	Tuning.values["loot"] = 3.0
+	_game.hud.select(7)  # so a picked-up tent isn't in her hands, ready to be put down
 	var tries := 0
 	while dropped.call().size() > 1 and tries < 8:
 		tries += 1
@@ -2415,6 +2423,9 @@ func _workshop() -> void:
 
 
 func _stand_at(kind: String) -> void:
+	for p in _game.scenery.pickups:
+		if p.item == "herb" and p.ready_to_take:
+			p.take()  # none close by to pick instead
 	var at: Vector3 = _game.builder.structures.filter(func(s): return s.kind == kind)[0].position
 	await _go(_ground(at.x, at.z + 1.25))
 
@@ -2737,6 +2748,275 @@ func _torches(inv) -> void:
 
 
 ## The workshop with the big iPad button.
+## Sewing, wearing, wearing out and mending clothes.
+func _clothes(inv) -> void:
+	inv = _game.inventory
+	var player = _game.player
+	var hud = _game.hud
+	var seen := func() -> Array: return player.body._woman._bones.find_children("*", "MeshInstance3D", true, false).filter(func(m): return m.visible).map(func(m): return String(m.name))
+	_empty(inv)
+	_check(inv.outfit().is_empty() and "undershirt" in seen.call() and "shorts" in seen.call() and "feet" in seen.call() and not "linen_shirt" in seen.call(), "everyone starts in their underwear")
+	await _go(_ground(3.0, 6.0))
+	player.body.rotation.y = player.camera_yaw + 0.4
+	_game._zoom = 0.24
+	await _wait(1.2)
+	await _shot("w1_underwear.png")
+	inv.add("loom", 1)
+	_check(await _build("loom", _ground(3.0, 8.0)), "loom put down")
+	var loom = _game.builder.structures[-1]
+	hud.select(7)
+	await _go(loom.position + loom.basis.z * 1.1 + Vector3(0, 0.2, 0))
+	player.face(loom.position)
+	inv.add("linen", 9)
+	await _wait(0.5)
+	for i in 5:
+		if _game._action == "pickup":  # loose sticks beside it come first
+			await _press(KEY_F)
+			await _wait(0.4)
+	await _press(KEY_F)
+	await _wait(0.3)
+	await _shot("w2_loom.png")
+	await _click_recipe("linen_shirt")
+	_check(inv.outfit().get("body", "") == "linen_shirt" and inv.count("linen") == 6, "a linen shirt can be sewn, and goes straight on")
+	await _click_recipe("linen_trousers")
+	await _click_recipe("linen_shoes")
+	_check(inv.outfit().size() == 3 and "linen_trousers" in seen.call() and "linen_shoes" in seen.call() and not "shorts" in seen.call() and not "feet" in seen.call(), "trousers and shoes too")
+	await _press(KEY_ESCAPE)
+	await _go(_ground(3.0, 5.0))
+	player.body.rotation.y = player.camera_yaw + 0.4
+	await _wait(0.8)
+	await _shot("w3_dressed.png")
+	await _press(KEY_TAB)
+	await _wait(0.6)
+	await _shot("w4_backpack.png")
+	var worn_slot := func(part: String) -> Control: return hud._slots.filter(func(s): return s.part == part)[0]
+	await _click(worn_slot.call("feet"))
+	_check(not inv.outfit().has("feet") and inv.count("linen_shoes") == 1 and "feet" in seen.call(), "clicking what she's wearing takes it off")
+	inv.add("berries", 3)
+	var berries: Control = hud._slots.filter(func(s): return s.item == "berries")[0]
+	var shoes: Control = hud._slots.filter(func(s): return s.item == "linen_shoes")[0]
+	await _drag(berries, worn_slot.call("feet"))
+	_check(not inv.outfit().has("feet") and inv.count("berries") == 3, "berries can't be worn as shoes")
+	await _drag(shoes, worn_slot.call("feet"))
+	_check(inv.outfit().get("feet", "") == "linen_shoes", "dragging shoes onto her feet puts them on")
+	await _click(worn_slot.call("legs"))
+	await _wait(0.4)
+	await _shot("w5_half_dressed.png")
+	await _right_click_on(hud._slots.filter(func(s): return s.item == "linen_trousers")[0])
+	_check(inv.outfit().size() == 3, "right-clicking clothes puts them on")
+	await _press(KEY_TAB)
+
+	# Bites hurt less, and wear the clothes out.
+	Tuning.values["linen_uses"] = 3.0
+	_game.health = 100.0
+	_game._bitten(_game.hunting.packs[0].wolves[0], "wolf_bite", "wolves")
+	_check(absf(_game.health - 80.0) < 0.6, "a bite hurts a fifth less in full linen (%.1f)" % _game.health)
+	_check(int(inv.slots[inv.WORN["body"]].get("wear", 0)) == 1, "and wears the clothes a little")
+	_game.save_game()
+	_check(SaveGame._read(SaveGame.path)["slots"][32]["id"] == "linen_shirt", "what she wears is saved")
+	inv.add("linen", 1)
+	var had: int = inv.count("linen")
+	_check(Items.repair_cost("linen_shirt") == {"linen": 1} and inv.repair(inv.WORN["body"]) and inv.count("linen") == had - 1, "clothes can be mended with linen")
+	inv.slots[inv.WORN["feet"]]["wear"] = 2
+	_game.health = 100.0
+	_game._bitten(_game.hunting.packs[0].wolves[0], "wolf_bite", "wolves")
+	await _wait(0.3)
+	_check(not inv.outfit().has("feet") and "feet" in seen.call() and "torn" in hud._toast.text, "worn-out shoes fall apart")
+	Tuning.values["linen_uses"] = 12.0
+	inv.take_loot()
+	_check(inv.outfit().size() == 2, "clothes stay on when you're knocked out")
+	_game.discard(inv.WORN["body"])
+	_game.discard(inv.WORN["legs"])
+	inv.add("linen_shoes", 1)
+	_game.discard(8 if inv.id_at(8) != "" else 0)
+	await _wait(0.5)
+	await _shot("w6_on_the_ground.png")
+	_game.health = 100.0
+	_game._zoom = 1.0
+
+
+## Healing herbs, potions, bites that bleed, and bandages.
+func _healing(inv) -> void:
+	inv = _game.inventory
+	var player = _game.player
+	var hud = _game.hud
+	_empty(inv)
+	_game.hunting.bear._calm = 900.0
+	var herbs: Array = _game.scenery.pickups.filter(func(p): return p.item == "herb")
+	var closest := INF
+	for h in herbs:
+		closest = minf(closest, Vector2(h.position.x, h.position.z).length())
+	_check(herbs.size() >= 25 and closest > 8.0 and closest < 22.0, "healing herbs grow wild (%d, nearest %.0f m from camp)" % [herbs.size(), closest])
+	herbs.sort_custom(func(a, b): return Vector2(a.position.x, a.position.z).length() < Vector2(b.position.x, b.position.z).length())
+	var herb = herbs[0]
+	await _go(herb.position + Vector3(0, 0.2, 1.3))
+	player.body.rotation.y = PI
+	_game._zoom = 0.6
+	await _wait(1.0)
+	await _shot("h1_herb.png")
+	_check(_game._action == "pickup" and hud._prompt_label.text == "Pick up healing herb", "they can be picked (%s)" % hud._prompt_label.text)
+	herb = _game._target  # they grow close together
+	await _press(KEY_F)
+	await _wait(0.6)
+	_check(inv.count("herb") >= 1 and not herb.ready_to_take, "picked a herb")
+	Tuning.values["herb_regrow"] = 1.0
+	await _go(_ground(herb.position.x + 6.0, herb.position.z))
+	await _wait(1.0)
+	_check(herb.ready_to_take, "herbs grow back")
+	Tuning.values["herb_regrow"] = 480.0
+	_empty(inv)
+	inv.add("herb", 3)
+	inv.add("berries", 2)
+	inv.add("linen", 1)
+	await _press(KEY_C)
+	await _click(hud._tabs["Medicine"])
+	await _wait(0.2)
+	await _shot("h2_medicine.png")
+	await _click_recipe("potion")
+	await _click_recipe("bandage")
+	await _press(KEY_C)
+	_check(inv.count("potion") == 1 and inv.count("bandage") == 2 and inv.count("herb") == 0 and inv.count("linen") == 0, "herbs and berries make a potion, linen makes 2 bandages")
+
+	# A bite that bleeds.
+	await _go(_ground(3.0, 6.0))
+	player.body.rotation.y = player.camera_yaw
+	_game.health = 90.0
+	_game.hunger = 30.0  # too hungry to heal by itself, so the sums below come out right
+	Tuning.values["bleed_chance"] = 100.0
+	_game._bitten(_game.hunting.packs[0].wolves[0], "wolf_bite", "wolves")
+	await _wait(0.2)
+	await _shot("h3_bitten.png")
+	_check(_game.bleeding > 28.0, "a bite can start a bleed")
+	var had: float = _game.health
+	await _wait(3.0)
+	_check(_game.health < had - 1.2 and _game.health > had - 3.5, "which drains health slowly (%.1f in 3 s)" % (had - _game.health))
+	await _shot("h4_bleeding.png")
+	Tuning.values["bleed_chance"] = 0.0
+	_game.bleeding = 0.0
+	_game._bitten(_game.hunting.packs[0].wolves[0], "wolf_bite", "wolves")
+	await _wait(0.7)
+	_check(_game.bleeding <= 0.0, "and not every bite does")
+	_game.start_bleeding()
+	_game._zoom = 0.24
+	await _hold("bandage")
+	await _wait(0.4)
+	player.body.rotation.y = player.camera_yaw + 0.3
+	await _shot("h5_bandage_held.png")
+	_game.use_held()
+	for i in 4:
+		await _wait(0.4)
+		await _shot("h6_wrapping%d.png" % i)
+	await _wait(0.5)
+	_check(_game.bleeding <= 0.0 and inv.count("bandage") == 1, "a bandage stops it")
+	_check(player._wrap != null and player._roll == null, "and stays on her arm")
+	await _shot("h7_wrapped.png")
+	_game.use_held()
+	await _wait(0.3)
+	_check(inv.count("bandage") == 1, "a bandage isn't wasted when there's no bleeding")
+
+	# Very low health, then a potion.
+	var beats := [0]
+	hud.heart_beat.connect(func(): beats[0] += 1)
+	_game.health = 12.0
+	await _wait(2.4)
+	await _shot("h8_low.png")
+	var seen: Image = Image.load_from_file(_folder.path_join("h8_low.png"))
+	var edge := seen.get_pixel(20, seen.get_height() / 2)
+	_check(hud.vitals._rect.size.x > 1000.0 and edge.r > edge.g * 1.25 and beats[0] >= 2, "the edges go red and the heart beats when health is very low (%d beats)" % beats[0])
+	await _press(KEY_TAB)
+	await _right_click_on(hud._slots.filter(func(s): return s.item == "potion")[0])
+	for i in 4:
+		await _wait(0.3)
+		await _shot("h9_drinking%d.png" % i)
+	await _wait(1.6)
+	_check(_game.health > 68.0 and _game.health < 76.0 and inv.count("potion") == 0, "a potion gives back a lot of health (%d)" % _game.health)
+	await _wait(0.6)
+	_check(hud.vitals.strength < 0.1, "and the red goes away")
+	await _shot("h10_better.png")
+	_game.start_bleeding()
+	_game.health = 3.0
+	_game.bleeding = 20.0
+	_game.save_game()
+	_check(SaveGame._read(SaveGame.path)["bleeding"] > 19.0, "bleeding is saved")
+	Tuning.values["bleed_drain"] = 100.0
+	await _wait(1.6)
+	_check(_game.dead, "bleeding can knock you out")
+	Tuning.values["bleed_drain"] = 20.0
+	await _wait(5.0)
+	_check(not _game.dead and _game.bleeding <= 0.0, "and it's over when you wake up")
+	_game._zoom = 1.0
+	_game.hunger = 100.0
+
+
+func _right_click_on(control: Control) -> void:
+	await _click(control, MOUSE_BUTTON_RIGHT)
+
+
+## Growing cotton and weaving it into linen.
+func _cotton(inv) -> void:
+	inv = _game.inventory
+	var player = _game.player
+	var farm = _game.farm
+	_empty(inv)
+	inv.add("hoe", 1)
+	inv.add("can", 1)
+	inv.add("cotton_seed", 1)
+	var cell := _garden(2)
+	await _go(_beside(cell))
+	player.body.rotation.y = PI
+	await _hold("hoe")
+	_game._aim_override = farm._middle(cell)
+	await _press(KEY_F)
+	await _wait(0.8)
+	_game._aim_override = Vector3.INF
+	_game.hud.select(6)
+	await _wait(0.3)
+	await _press(KEY_F)
+	await _wait(0.7)
+	var plot = farm.plots.values()[0]
+	_check(plot.plant == "cotton" and inv.count("cotton_seed") == 0, "cotton seeds can be planted")
+	_game._zoom = 0.6
+	plot.water()
+	for stage in [0.35, 0.7, 1.0]:
+		plot.growth = stage
+		plot._show()
+		await _wait(0.5)
+		await _shot("c1_growing_%d.png" % int(stage * 100))
+	_check(plot._fruit.visible, "ripe cotton bursts open")
+	await _press(KEY_F)
+	await _wait(0.7)
+	_check(inv.count("cotton") == 4 and plot.plant == "", "it gives 4 cotton")
+	inv.add("wood", 6)
+	inv.add("stick", 6)
+	await _press(KEY_C)
+	await _click(_game.hud._tabs["Workshop"])
+	await _click_recipe("loom")
+	await _press(KEY_C)
+	_check(inv.count("loom") == 1, "a loom can be made")
+	await _go(_ground(3.0, 6.0))
+	_check(await _build("loom", _ground(3.0, 8.0)), "and put down")
+	var loom = _game.builder.structures[-1]
+	_game.hud.select(7)
+	await _go(loom.position + loom.basis.z * 1.1 + Vector3(0, 0.2, 0))
+	player.face(loom.position)
+	await _wait(0.6)
+	_check(_game._action == "loom", "it can be used")
+	await _shot("c2_loom.png")
+	await _press(KEY_F)
+	await _wait(0.3)
+	await _shot("c3_loom_menu.png")
+	for entry in _game.hud._recipe_buttons:
+		if entry["recipe"]["makes"] == "linen":
+			await _click(entry["all"])
+	await _wait(0.8)
+	await _shot("c4_weaving.png")
+	_check(inv.count("cotton") == 0 and loom.pot.waiting.size() >= 1 and loom._work > 0.3, "weaving uses the cotton")
+	await _wait(3.8)
+	_check(inv.count("linen") == 2, "4 cotton makes 2 linen")
+	await _press(KEY_F)
+	_game._zoom = 1.0
+
+
 func _iron_touch(inv) -> void:
 	_empty(inv)
 	await _workshop()

@@ -20,6 +20,33 @@ func _ready() -> void:
 	set_process(discarded)
 	if item == "bag":
 		_bag()
+	elif item == "herb" and not (once or discarded):
+		var plant := HeldTool.build("herb_plant")
+		plant.rotation.y = fmod(absf(position.x) * 7.0, TAU)
+		plant.scale = Vector3.ONE * (1.1 + fmod(absf(position.z) * 3.0, 0.3))
+		add_child(plant)
+	elif item in ["herb", "cotton", "linen", "potion", "bandage"]:
+		var thing := HeldTool.build(item)
+		thing.position.y = {"herb": 0.06, "cotton": 0.13, "linen": 0.1, "potion": 0.11, "bandage": 0.08}[item]
+		thing.scale = Vector3.ONE * 1.4
+		if item == "herb":  # lying on its side
+			thing.rotation.x = -1.35
+		add_child(thing)
+	elif Items.clothes_part(item) != "":
+		# Laid out flat on its back.
+		var garment := Woman.garment(item)
+		var box := garment.get_aabb()
+		var flat := Node3D.new()
+		if item == "linen_shoes":
+			garment.position = -box.get_center() * Vector3(1, 0, 1)
+			flat.scale = Vector3.ONE * 1.4
+		else:
+			garment.position = -box.get_center()
+			flat.rotation.x = -PI / 2
+			flat.scale = Vector3(1.05, 1.05, 0.35)
+			flat.position.y = box.size.z * 0.18 + 0.02
+		flat.add_child(garment)
+		add_child(flat)
 	elif item == "pelt":
 		var skin := Make.pelt(false)
 		_heap([[Make.slab(Make.scaled(skin, 0.52), 0.05, 0.015), Make.mat(Color(0.30, 0.31, 0.37)), Vector3.ZERO],
@@ -197,7 +224,7 @@ func _process(delta: float) -> void:
 			expired.emit()
 			queue_free()
 		return
-	if _waited >= Tuning.num("loose_regrow"):
+	if _waited >= Tuning.num("herb_regrow" if item == "herb" else "loose_regrow"):
 		regrow()
 
 

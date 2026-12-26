@@ -57,6 +57,7 @@ func _ready() -> void:
 	_iron()
 	for h in harvestables:
 		_grid.get_or_add(_cell(h.position.x, h.position.z), []).append(h)
+	_herbs()
 
 
 ## Trees between the camera and the camper fade, so you can see where you are and still feel the forest.
@@ -568,6 +569,33 @@ func _pond_details() -> void:
 	flies.position = Vector3(Terrain.POND.x + 1.0, 1.1, Terrain.POND.y)
 	flies.visible = false
 	add_child(flies)
+
+
+## Healing herbs, in little patches here and there: the first is a short walk from camp.
+## They have dice of their own, so nothing that was here before them moves.
+func _herbs() -> void:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 77
+	var patches: Array[Vector2] = []
+	var tries := 0
+	while patches.size() < 14 and tries < 900:
+		tries += 1
+		var near := 13.0 if patches.size() < 2 else 20.0
+		var far := 18.0 if patches.size() < 2 else 70.0
+		var at := Vector2.from_angle(dice.randf() * TAU) * sqrt(dice.randf_range(near * near, far * far))
+		if patches.any(func(p: Vector2) -> bool: return p.distance_to(at) < 17.0) or at.distance_to(Trader.SPOT) < 9.0:
+			continue
+		var made := 0
+		for i in 14:
+			var spot := at + Vector2.from_angle(dice.randf() * TAU) * dice.randf_range(0.3, 2.6)
+			var bush_near := OUTER_BUSHES.any(func(b: Vector2) -> bool: return b.distance_to(spot) < 1.6)
+			if made < 3 and not bush_near and _free_spot(spot.x, spot.y, 0.45) and not terrain.in_river(spot.x, spot.y, 0.9):
+				made += 1
+				reserve(spot.x, spot.y, 0.45)
+				_pickup("herb", spot.x, spot.y)
+				pickups[-1].amount = 1
+		if made > 0:
+			patches.append(at)
 
 
 func _loose_things() -> void:

@@ -12,6 +12,7 @@ const PLANTS := {
 	"carrot": {"gives": 3, "seed": "carrot_seed"},
 	"potato": {"gives": 3, "seed": "potato_seed"},
 	"pumpkin": {"gives": 2, "seed": "pumpkin_seed"},
+	"cotton": {"gives": 4, "seed": "cotton_seed"},
 }
 
 static var _shapes := {}
@@ -36,6 +37,10 @@ func _ready() -> void:
 		_wet = _earth(Color(0.62, 0.58, 0.56), 0.75)
 		_shapes["drop"] = _drop_shape()
 		for kind: String in PLANTS:
+			if kind == "cotton":  # from Blender
+				_shapes[kind] = HeldTool.mesh("cotton_plant")
+				_shapes[kind + "_fruit"] = HeldTool.mesh("cotton_bolls")
+				continue
 			_shapes[kind] = Make.merged(_leaf_pieces(kind))
 			_shapes[kind + "_fruit"] = Make.merged(_fruit_pieces(kind))
 	join(maxi(mask, 0))
@@ -98,7 +103,11 @@ func _show() -> void:
 	_leaves.mesh = _shapes[plant]
 	_fruit.mesh = _shapes[plant + "_fruit"]
 	_leaves.scale = Vector3.ONE * lerpf(0.25, 1.0, growth)
-	_fruit.scale = Vector3.ONE * lerpf(0.35, 1.0, clampf((growth - 0.6) / 0.4, 0.0, 1.0))
+	# Cotton bursts open where it hangs; the others swell up from the ground.
+	var ripeness := clampf((growth - 0.6) / 0.4, 0.0, 1.0)
+	_fruit.scale = _leaves.scale if plant == "cotton" else Vector3.ONE * lerpf(0.35, 1.0, ripeness)
+	if plant == "cotton":
+		_fruit.visible = growth > 0.8
 
 
 static func _earth(tint: Color, roughness: float) -> StandardMaterial3D:

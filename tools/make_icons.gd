@@ -243,6 +243,18 @@ func _model(id: String) -> Node3D:
 		_flames(m, Vector3(0.29, 0.50, 0.12), 0.62)
 		m.set_meta("tilt", 0.1)
 		return m
+	if Items.clothes_part(id) != "":
+		var garment := Woman.garment(id)
+		garment.rotation.y = 0.75 if id == "linen_shoes" else 0.25
+		m.add_child(garment)
+		m.set_meta("tilt", 0.5 if id == "linen_shoes" else 0.1)
+		return m
+	if id in ["herb", "potion", "bandage", "cotton", "linen"]:
+		var thing := HeldTool.build(id)
+		thing.rotation = {"herb": Vector3(0, 0.3, -0.25), "potion": Vector3(0, 0.0, -0.2), "bandage": Vector3(0, 0.75, 0), "cotton": Vector3(0, 0.3, 0), "linen": Vector3(0, 0.6, 0)}[id]
+		m.add_child(thing)
+		m.set_meta("tilt", 0.55 if id == "linen" else 0.25)
+		return m
 	if Items.kind_of(id) != "" or id in ["arrow", "iron_arrow"]:
 		return _tool(id)
 	var bone := Color(0.97, 0.93, 0.83)
@@ -451,14 +463,14 @@ func _model(id: String) -> Node3D:
 				_cutout(g, [Vector2(-0.29 + tier * 0.05, -0.16 + tier * 0.17), Vector2(0.29 - tier * 0.05, -0.16 + tier * 0.17), Vector2(0, 0.12 + tier * 0.15)], 0.05, gold, Vector3(0, 0, 0.09), false)
 			_add(g, Make.box(Vector3(0.09, 0.15, 0.05)), gold, Vector3(0, -0.22, 0.09))
 			m.set_meta("tilt", 0.1)
-		"carrot_seed", "potato_seed", "pumpkin_seed":
-			var paper := {"carrot_seed": Color(0.45, 0.62, 0.28), "potato_seed": Color(0.42, 0.52, 0.72), "pumpkin_seed": Color(0.62, 0.36, 0.58)}
+		"carrot_seed", "potato_seed", "pumpkin_seed", "cotton_seed":
+			var paper := {"carrot_seed": Color(0.45, 0.62, 0.28), "potato_seed": Color(0.42, 0.52, 0.72), "pumpkin_seed": Color(0.62, 0.36, 0.58), "cotton_seed": Color(0.30, 0.50, 0.58)}
 			var g := _group(m, Vector3.ZERO, Vector3(0, 0, 0.12))
 			_cutout(g, [Vector2(-0.48, -0.66), Vector2(0.48, -0.66), Vector2(0.48, 0.6), Vector2(-0.48, 0.6)], 0.14, Color(0.94, 0.84, 0.62), Vector3.ZERO, false)
 			_cutout(g, [Vector2(-0.48, 0.38), Vector2(0.48, 0.38), Vector2(0.48, 0.66), Vector2(0.32, 0.58), Vector2(0.16, 0.66), Vector2(0, 0.58), Vector2(-0.16, 0.66), Vector2(-0.32, 0.58), Vector2(-0.48, 0.66)], 0.17, paper[id], Vector3.ZERO, false)
 			_cutout(g, [Vector2(-0.38, -0.54), Vector2(0.38, -0.54), Vector2(0.38, 0.27), Vector2(-0.38, 0.27)], 0.03, (paper[id] as Color).lightened(0.55), Vector3(0, 0, 0.075), false)
 			var crop := _model(id.trim_suffix("_seed"))
-			crop.scale = Vector3.ONE * (0.55 if id == "carrot_seed" else 0.5)
+			crop.scale = Vector3.ONE * {"carrot_seed": 0.55, "cotton_seed": 2.3}.get(id, 0.5)
 			crop.position = Vector3(0, -0.14, 0.3)
 			g.add_child(crop)
 			m.set_meta("tilt", 0.15)

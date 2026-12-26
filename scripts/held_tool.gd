@@ -11,11 +11,25 @@ static func build(id: String) -> Node3D:
 	return (_models[id] as PackedScene).instantiate()
 
 
+## Just the shape of a Blender model, for things that swap or share it.
+static func mesh(id: String) -> Mesh:
+	var made := build(id)
+	var shape: Mesh = (made.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh
+	made.free()
+	return shape
+
+
 ## Food as it looks in the palm of the hand.
 static func build_food(id: String) -> Node3D:
 	var root := Node3D.new()
 	root.position = Vector3(0, -0.1, 0.04)
-	if id in ["fish", "cooked_fish"]:
+	if Items.use_of(id) != "":  # stands up in the palm, whichever way the arm points
+		var thing := build(id)
+		thing.rotation.x = PI / 2
+		thing.position = Vector3(0, 0, 0.05)
+		thing.scale = Vector3.ONE * 1.25
+		root.add_child(thing)
+	elif id in ["fish", "cooked_fish"]:
 		var skin := Make.mat(Color(0.42, 0.72, 0.86) if id == "fish" else Color(0.86, 0.54, 0.20), 0.5)
 		Make.part(root, Make.sphere(0.11), skin, Vector3.ZERO, Vector3.ZERO, Vector3(1.7, 0.85, 0.5))
 		Make.part(root, Make.cylinder(0.0, 0.09, 0.12, 4), skin, Vector3(0.2, 0, 0), Vector3(0, 0, PI / 2), Vector3(1, 1, 0.35))

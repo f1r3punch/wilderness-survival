@@ -24,7 +24,7 @@ static func erase() -> void:
 
 static func write(game: Node3D) -> void:
 	var data := {"version": VERSION, "at": game.player.position, "facing": game.player.body.rotation.y,
-			"health": game.health, "hunger": game.hunger, "thirst": game.thirst, "fuel": game.campfire.fuel,
+			"health": game.health, "hunger": game.hunger, "thirst": game.thirst, "fuel": game.campfire.fuel, "bleeding": game.bleeding,
 			"slots": game.inventory.slots.duplicate(true), "selected": game.hud.selected, "spear_slot": game._spear_slot}
 	var built: Array = []
 	for s: Structure in game.builder.structures:
@@ -113,12 +113,13 @@ static func restore(game: Node3D) -> bool:
 	game.health = data["health"]
 	game.hunger = data["hunger"]
 	game.thirst = data["thirst"]
+	game.bleeding = data.get("bleeding", 0.0)
 	game.campfire.fuel = data["fuel"]
 	game.campfire.pot.restore(data.get("pot", {}))
 	game._spear_slot = data["spear_slot"]
 	game.day.set_time(data.get("time", DayNight.START))
 	var slots: Array = data["slots"]
-	for i in mini(slots.size(), Inventory.SIZE):
+	for i in mini(slots.size(), Inventory.ALL):
 		if Items.INFO.has(slots[i].get("id", "")):
 			game.inventory.slots[i] = _spare(slots[i])
 	game.hud.select(data["selected"])
@@ -155,6 +156,11 @@ static func restore(game: Node3D) -> bool:
 	game.farm.restore(data.get("farm", []))
 	for t: Array in data.get("torches", []):
 		game.add_torch(t[0], t[1])
+	# Herbs may have been added to the forest since: none come up through a floor or a vegetable patch.
+	for p: Pickup in game.scenery.pickups:
+		if p.item == "herb" and p.ready_to_take and not p.once and (game.builder.structures.any(func(s: Structure) -> bool: return s.over(p.position))
+				or game.farm.plots.values().any(func(s: Soil) -> bool: return s.position.distance_to(p.position) < 0.9)):
+			p.take()
 	game.map.remember(data.get("explored", PackedByteArray()))
 	if data.has("bear_gone"):
 		game.hunting.bear.restore_gone(data["bear_gone"])

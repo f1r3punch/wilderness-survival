@@ -21,6 +21,7 @@ const KINDS := {
 	"worktable": {"slot": "furniture", "footprint": 1.0, "half": Vector2(0.8, 0.42)},
 	"furnace": {"slot": "furniture", "footprint": 0.95, "half": Vector2(0.6, 0.55)},
 	"bench": {"slot": "furniture", "footprint": 1.0, "half": Vector2(0.75, 0.42)},
+	"loom": {"slot": "furniture", "footprint": 1.05, "half": Vector2(0.8, 0.45)},
 	"scarecrow": {"slot": "free", "footprint": 0.5},
 	"floor": {"slot": "floor", "footprint": 1.75},
 	"wall": {"slot": "edge", "footprint": 1.3},
@@ -43,7 +44,7 @@ var footprint := 1.45
 var ghost := false  # see-through preview while choosing a spot
 var open := false  # doors
 var items: Array[Dictionary] = []  # chests: like Inventory.slots
-var pot: Cooker  # furnaces: what's melting
+var pot: Cooker  # furnaces and looms: what's being made
 var faded := false
 var hidden := false  # taken out of view so you can see inside
 var _stub: MeshInstance3D
@@ -52,6 +53,8 @@ var _body: MeshInstance3D
 var _hinge: Node3D
 var _door: MeshInstance3D
 var _door_block: CollisionShape3D
+var _work := 0.0
+var _work_time := 0.0
 
 
 static func slot_of(what: String) -> String:
@@ -66,7 +69,7 @@ static func create(new_kind: String, as_ghost := false) -> Structure:
 	if new_kind == "chest":
 		for i in CHEST_SLOTS:
 			s.items.append({})
-	elif new_kind == "furnace":
+	elif new_kind in ["furnace", "loom"]:
 		s.pot = Cooker.new()
 	return s
 
@@ -127,6 +130,7 @@ func stops(p: Vector3) -> bool:
 
 
 func _ready() -> void:
+	set_process(kind == "loom" and not ghost)
 	if kind == "tent":
 		_tent()
 	else:
@@ -199,9 +203,18 @@ func swing_door(now := false) -> void:
 		create_tween().tween_property(_hinge, "rotation:y", angle, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
+## A loom at work: the comb swings and packs the threads tight.
+func _process(delta: float) -> void:
+	if kind != "loom" or _hinge == null or pot == null:
+		return
+	_work = lerpf(_work, 0.0 if pot.waiting.is_empty() else 1.0, 1.0 - exp(-6.0 * delta))
+	_work_time += delta
+	_hinge.rotation.x = _work * (0.10 - 0.42 * pow(0.5 + 0.5 * sin(_work_time * 5.0), 1.6))
+
+
 func _build() -> void:
 	if not _shapes.has(kind):
-		_shapes[kind] = Make.merged(_pieces())
+		_shapes[kind] = HeldTool.mesh("loom") if kind == "loom" else Make.merged(_pieces())
 	_body = MeshInstance3D.new()
 	_body.mesh = _shapes[kind]
 	add_child(_body)
@@ -213,6 +226,13 @@ func _build() -> void:
 		add_child(_hinge)
 		_door = MeshInstance3D.new()
 		_door.mesh = _leaf
+		_hinge.add_child(_door)
+	if kind == "loom":  # the comb, which swings while it works
+		_hinge = Node3D.new()
+		_hinge.position = Vector3(0, 1.38, 0.10)
+		add_child(_hinge)
+		_door = MeshInstance3D.new()
+		_door.mesh = HeldTool.mesh("loom_beater")
 		_hinge.add_child(_door)
 	if ghost:
 		var paint := _mat(Color.WHITE)
@@ -234,6 +254,8 @@ func _build() -> void:
 			_block(Vector3(1.55, 0.86, 0.75), Vector3(0, 0.43, 0))
 		"bench":
 			_block(Vector3(1.45, 0.86, 0.75), Vector3(0, 0.43, 0))
+		"loom":
+			_block(Vector3(1.55, 1.4, 0.8), Vector3(0, 0.7, 0))
 		"furnace":
 			_block(Vector3(1.15, 1.5, 1.0), Vector3(0, 0.75, 0))
 		"scarecrow":

@@ -1,5 +1,7 @@
-"""The camper: a woman in a rust-red jacket with a ponytail and a backpack, as models/camper.glb.
+"""The camper: a woman with a ponytail and a backpack, as models/camper.glb, with every set of clothes she can
+wear as a mesh of its own on the same bones; scripts/woman.gd shows the ones she has on.
 She stands with her arms straight down; scripts/camper.gd moves her bones.
+Her rust-red jacket, jeans and boots (PIECES) are kept for level 2 clothes: add RED to what's made at the bottom.
 Run:  blender -b --factory-startup -P tools/blender/make_camper.py
 then: godot --path . --headless --import"""
 import sys, os
@@ -389,6 +391,183 @@ PIECES = [
 ]
 
 
+# ---- her clothes, from the skin out
+
+SHIRTING = (0.86, 0.84, 0.79); SHORTS = (0.50, 0.56, 0.62)
+FLAX = (0.84, 0.74, 0.56); OAT = (0.55, 0.47, 0.34); INDIGO = (0.30, 0.42, 0.55); ROPE = (0.78, 0.62, 0.40)
+no_neck = blend(0.02, ball((0, 1.452, 0.012), (0.066, 0.050, 0.078)), limb((0, 1.45, -0.02), (0, 1.52, -0.02), 0.060, 0.060))
+
+# Bare arms, legs and feet
+bare_arm = blend(0.018, limb((ARM - 0.016, 1.360, -0.012), (ARM, 1.24, -0.012), 0.0430, 0.0360), limb((ARM, 1.25, -0.012), (ARM, 1.112, -0.012), 0.0365, 0.0300),
+                 limb((ARM, 1.112, -0.012), (ARM + 0.001, 1.04, -0.010), 0.0300, 0.0305), limb((ARM + 0.001, 1.04, -0.010), (ARM, 0.895, -0.004), 0.0305, 0.0215))
+XB = HIP + 0.006
+bare_leg = blend(0.026, limb((HIP - 0.004, 0.900, -0.010), (HIP + 0.002, 0.70, 0.002), 0.0760, 0.0590), limb((HIP + 0.002, 0.70, 0.002), (HIP + 0.004, 0.505, 0.008), 0.0590, 0.0430),
+                 ball((HIP + 0.004, 0.505, 0.022), (0.036, 0.042, 0.034)), limb((HIP + 0.004, 0.49, 0.002), (HIP + 0.006, 0.36, -0.018), 0.0420, 0.0475), limb((HIP + 0.006, 0.36, -0.018), (XB, 0.115, -0.014), 0.0465, 0.0285))
+foot = blend(0.020, ball((XB, 0.034, -0.026), (0.028, 0.036, 0.029)), limb((XB, 0.125, -0.014), (XB, 0.055, -0.006), 0.0275, 0.0315),
+             limb((XB, 0.058, 0.005), (XB + 0.003, 0.024, 0.078), 0.0270, 0.0195, (1.25, 1, 1)), limb((XB - 0.014, 0.022, 0.082), (XB + 0.024, 0.019, 0.066), 0.0190, 0.0160))
+toes = union(*[ball((XB + x, 0.0145, z), (r, r * 0.95, r * 1.35)) for x, z, r in ((-0.0185, 0.103, 0.0135), (-0.0010, 0.106, 0.0100), (0.0130, 0.101, 0.0092), (0.0250, 0.093, 0.0086), (0.0350, 0.082, 0.0080))])
+bare_foot = lambda P, g=blend(0.006, foot, toes): np.maximum(g(P), 0.001 - P[:, 1])
+
+
+def limb_paint(P, N):
+    c = mix(np.array(SKIN) * 0.97, np.array(SKIN) * V(1.03, 1.05, 1.06), 0.5 + 0.5 * noise(P, 0.06, 4))
+    y = P[:, 1]
+    rosy = np.exp(-((y - 0.505) / 0.030) ** 2) * (P[:, 2] > 0.02) + np.exp(-((y - 1.112) / 0.022) ** 2) * (P[:, 2] < -0.02) + (y < 0.05) * step(0.06, 0.11, P[:, 2])
+    return mix(c, (0.93, 0.56, 0.44), rosy * 0.32)
+
+
+def skirt(y0, wide0, deep0, y1, wide1, deep1):
+    """The part of a shirt that hangs straight down from her hips."""
+    def f(P):
+        t = np.clip((y0 - P[:, 1]) / (y0 - y1), 0, 1.2)
+        a = wide0 + (wide1 - wide0) * t; b = deep0 + (deep1 - deep0) * t
+        r = (np.abs(P[:, 0] / a) ** 2.7 + np.abs((P[:, 2] + 0.008) / b) ** 2.7) ** (1 / 2.7)
+        return np.maximum((r - 1) * b, P[:, 1] - y0)
+    return f
+
+
+def hem_w(P):
+    """Below the hips a long shirt goes some of the way with her legs."""
+    k = step(0.94, 0.83, P[:, 1]) * 0.75
+    out = {b: w * (1 - k) for b, w in torso_w(P).items()}
+    for b, w in leg_w(P).items():
+        out[b] = out.get(b, 0) + w * k
+    return out
+
+
+# A plain undershirt with short sleeves, and shorts to the middle of the thigh
+tee_base = blend(0.03, grow(trunk, 0.0085), skirt(0.985, 0.150, 0.110, 0.900, 0.181, 0.120))
+tee = lambda P: tee_base(P) + 0.0026 * noise(P * V(1, 1.4, 1), 0.07, 21)
+tee = both(tee, lambda P: np.maximum(0.905 - P[:, 1], P[:, 1] - 1.432), 0.006)
+tee = carve(tee, no_neck, 0.006)
+tee_sleeve = lambda P: np.maximum(limb((ARM - 0.018, 1.366, -0.012), (ARM + 0.004, 1.245, -0.012), 0.0480, 0.0450)(P) + 0.0018 * noise(P, 0.05, 22), 1.262 - P[:, 1])
+tee_sleeves = mirror(tee_sleeve)
+
+
+def tee_paint(P, N):
+    c = cloth(SHIRTING, 23, 0.06, 1.05, 0.93)(P, N)
+    hem = (np.abs(P[:, 1] - 0.922) < 0.0022) | ((np.abs(P[:, 1] - 1.276) < 0.0022) & (np.abs(P[:, 0]) > 0.12))
+    return mix(c, np.array(SHIRTING) * 0.74, hem * 0.7 + (no_neck(P) < 0.0085) * 0.45)
+
+
+short_leg = lambda P: np.maximum(limb((HIP - 0.004, 0.905, -0.010), (HIP + 0.006, 0.66, 0.002), 0.0860, 0.0745)(P) + 0.0030 * noise(P * V(1, 1.4, 1), 0.06, 24), 0.690 - P[:, 1])
+shorts = blend(0.024, both(grow(trunk, 0.006), lambda P: np.maximum(P[:, 1] - 1.030, 0.88 - P[:, 1]), 0.010), mirror(short_leg))
+
+
+def shorts_paint(P, N):
+    c = cloth(SHORTS, 25, 0.06, 1.12, 0.88)(P, N)
+    c = mix(c, np.array(SHORTS) * 0.72, (np.abs(P[:, 1] - 0.706) < 0.0024) * 0.7)
+    return mix(c, np.array(SHORTS) * 1.3, ((np.abs(P[:, 0]) > HIP + 0.062) & (P[:, 1] < 0.97)) * step(0.013, 0.009, np.abs(P[:, 2])) * 0.75)
+
+
+# Level 1: a loose linen shirt laced at the neck, linen trousers with a drawstring, and cloth shoes with rope soles
+tunic_folds = lambda P: 0.0036 * noise(P * V(1, 1.3, 1), 0.085, 26) + 0.0035 * step(1.16, 0.98, P[:, 1]) * np.sin(np.arctan2(P[:, 0], P[:, 2]) * 13 + noise(P, 0.1, 27) * 2)
+tunic_base = blend(0.03, grow(trunk, 0.0135), skirt(0.985, 0.156, 0.118, 0.830, 0.205, 0.142))
+tunic = lambda P: tunic_base(P) + tunic_folds(P)
+tunic = both(tunic, lambda P: np.maximum(0.838 + 0.010 * np.cos(np.arctan2(P[:, 0], P[:, 2]) * 2) - P[:, 1], P[:, 1] - 1.436), 0.006)
+slit = blade([(-0.030, 1.47), (0.030, 1.47), (0.018, 1.36), (0.0, 1.275), (-0.018, 1.36)], 0.3, 50, 2, at=0.15)
+tunic = carve(tunic, lambda P: np.minimum(no_neck(P), np.maximum(slit(P), 0.02 - P[:, 2])), 0.006)
+tunic_neck = lambda P: np.minimum(np.abs(no_neck(P)), np.maximum(np.abs(slit(P)), 0.02 - P[:, 2]))
+
+
+def tunic_paint(P, N):
+    c = cloth(FLAX, 28, 0.05, 1.10, 0.88)(P, N)
+    return mix(c, np.array(FLAX) * 0.74, step(0.860, 0.848, P[:, 1]) * 0.35)
+
+
+# The blue trim is sewn on, so its edges stay crisp
+trim_low = both(grow(tunic, 0.0016), lambda P: np.abs(P[:, 1] - 0.881) - 0.0085, 0.0015)
+trim_neck = both(grow(tunic, 0.0016), lambda P: np.maximum(tunic_neck(P) - 0.0095, 1.262 - P[:, 1]), 0.0015)
+
+
+def loose_sleeve(P):
+    f = blend(0.02, limb((ARM - 0.016, 1.366, -0.012), (ARM + 0.003, 1.24, -0.012), 0.0500, 0.0455), limb((ARM + 0.003, 1.25, -0.012), (ARM, 1.112, -0.012), 0.0455, 0.0425), limb((ARM, 1.112, -0.012), (ARM, 0.945, -0.006), 0.0425, 0.0385))(P)
+    near = np.exp(-((P[:, 1] - 1.112) / 0.055) ** 2)
+    return np.maximum(f + 0.0036 * noise(P * V(1, 1.6, 1), 0.055, 29) + near * 0.0035 * np.sin(P[:, 1] * 170 + P[:, 2] * 30), 0.952 - P[:, 1])
+
+
+wristband = lambda P: np.maximum(limb((ARM, 0.965, -0.006), (ARM, 0.915, -0.004), 0.0345, 0.0315)(P) + 0.0012 * np.sin(P[:, 1] * 500), np.abs(P[:, 1] - 0.940) - 0.0185)
+loose_sleeves = mirror(blend(0.010, loose_sleeve, wristband))
+
+
+def loose_sleeve_paint(P, N):
+    c = cloth(FLAX, 30, 0.05, 1.10, 0.88)(P, N)
+    return mix(c, INDIGO, step(0.950, 0.944, P[:, 1]) * 0.85)
+
+
+lacing = union(*[path(snug([(-0.018 * w, y0, 0.12), (0.0, (y0 + y1) / 2, 0.13), (0.018 * w, y1, 0.12)], tunic, 0.001), 0.0026) for y0, y1, w in ((1.385, 1.365, 1.0), (1.365, 1.385, 1.0), (1.350, 1.332, 0.8), (1.332, 1.350, 0.8), (1.318, 1.302, 0.6), (1.302, 1.318, 0.6))],
+              path(snug(curve([(-0.016, 1.383, 0.12), (-0.030, 1.360, 0.13), (-0.024, 1.325, 0.13), (-0.031, 1.300, 0.13)], 4), tunic, 0.003), 0.0028), path(snug(curve([(0.016, 1.383, 0.12), (0.028, 1.352, 0.13), (0.034, 1.318, 0.13)], 4), tunic, 0.003), 0.0028))
+sash = lambda P: np.abs(np.abs(P[:, 1] - 1.066 + P[:, 2] * 0.03) - 0.0065) - 0.0062
+sash_f = lambda P: np.sqrt(np.maximum(sash(P), 0) ** 2 + np.maximum(np.abs(tunic(P) - 0.002) - 0.0040, 0) ** 2) - 0.0022 + 0.0010 * np.sin(np.arctan2(P[:, 0], P[:, 2]) * 60 + P[:, 1] * 400)
+knot = blend(0.004, ball((0.052, 1.064, 0.098), (0.013, 0.014, 0.011)), path([(0.052, 1.060, 0.103), (0.060, 1.010, 0.115), (0.057, 0.965, 0.122)], [0.0055, 0.0050, 0.0068]), path([(0.050, 1.060, 0.103), (0.042, 1.020, 0.113), (0.044, 0.985, 0.119)], [0.0055, 0.0050, 0.0068]))
+
+
+def loose_leg(P):
+    f = blend(0.03, limb((HIP - 0.005, 0.912, -0.012), (HIP + 0.004, 0.70, 0.0), 0.0880, 0.0760), limb((HIP + 0.004, 0.71, 0.0), (HIP + 0.006, 0.50, 0.006), 0.0760, 0.0650),
+              limb((HIP + 0.006, 0.50, 0.004), (XB + 0.001, 0.36, -0.012), 0.0655, 0.0665), limb((XB + 0.001, 0.36, -0.012), (XB + 0.001, 0.17, -0.012), 0.0665, 0.0560))(P)
+    near = np.exp(-((P[:, 1] - 0.50) / 0.07) ** 2) + np.exp(-((P[:, 1] - 0.19) / 0.05) ** 2)
+    return np.maximum(f + 0.0042 * noise(P * V(1, 1.3, 1), 0.070, 32) + near * 0.0030 * np.sin(P[:, 1] * 130 + P[:, 0] * 40), 0.130 - P[:, 1])
+
+
+ankle_cuff = lambda P: np.maximum(limb((XB, 0.17, -0.012), (XB, 0.13, -0.013), 0.0540, 0.0500)(P), np.abs(P[:, 1] - 0.143) - 0.017)
+linen_knees = both(grow(loose_leg, 0.0035), box((HIP + 0.006, 0.510, 0.07), (0.034, 0.042, 0.05), 0.010), 0.004)
+linen_legs = blend(0.024, both(grow(trunk, 0.0075), lambda P: np.maximum(P[:, 1] - 1.045, 0.88 - P[:, 1]), 0.012), mirror(blend(0.004, loose_leg, ankle_cuff, linen_knees)))
+
+
+def linen_legs_paint(P, N):
+    c = cloth(OAT, 34, 0.06, 1.16, 0.86)(P, N)
+    q = np.column_stack([np.abs(P[:, 0]), P[:, 1:]])
+    c = mix(c, np.array(OAT) * 1.32, step(0.004, 0.0, box((HIP + 0.006, 0.510, 0.07), (0.034, 0.042, 0.05), 0.010)(q)) * 0.7)
+    return mix(c, np.array(OAT) * 0.68, (np.abs(P[:, 1] - 0.160) < 0.0028) * 0.75)
+
+
+shoe = blend(0.018, ball((XB, 0.052, -0.030), (0.036, 0.050, 0.041)), limb((XB, 0.100, -0.014), (XB, 0.060, 0.000), 0.0360, 0.0370), limb((XB, 0.060, 0.010), (XB + 0.003, 0.040, 0.088), 0.0370, 0.0310, (1.1, 0.95, 1)))
+shoe = lambda P, g=shoe: np.maximum(np.maximum(g(P) + 0.0014 * noise(P, 0.03, 35), P[:, 1] - 0.112), 0.012 - P[:, 1])
+
+
+def rope_sole(P):
+    t = np.clip((P[:, 2] + 0.033) / 0.126, 0, 1)
+    d = np.sqrt((P[:, 0] - X - 0.003 * t) ** 2 + (P[:, 2] - (-0.033 + 0.126 * t)) ** 2) - (0.0370 + 0.0035 * np.sin(t * 3.0))
+    braid = 0.0016 * np.sin(P[:, 2] * 420 + P[:, 0] * 300 + (P[:, 1] > 0.013) * 1.6)
+    return np.maximum(d + braid - 0.002 * np.cos((P[:, 1] - 0.013) * 480), np.maximum(P[:, 1] - 0.026, -P[:, 1]))
+
+
+ties = union(ring((XB, 0.108, -0.013), 1, 0.0385, 0.0052), path([(XB - 0.026, 0.100, 0.018), (XB, 0.082, 0.040), (XB + 0.028, 0.066, 0.046)], 0.0046), path([(XB + 0.026, 0.100, 0.018), (XB, 0.084, 0.040), (XB - 0.026, 0.066, 0.046)], 0.0046),
+             path([(XB, 0.108, 0.026), (XB - 0.017, 0.098, 0.040), (XB - 0.006, 0.112, 0.034)], 0.0036), path([(XB, 0.108, 0.026), (XB + 0.017, 0.098, 0.040), (XB + 0.006, 0.112, 0.034)], 0.0036))
+
+# Backpack straps that lie on thin clothes instead of the jacket
+near_skin = lambda P: np.minimum(trunk(P) - 0.0135, shoulders(P) - 0.0135)
+thin_line = snug(curve([(0.086, 1.375, -0.125), (0.090, 1.440, -0.030), (0.094, 1.400, 0.060), (0.100, 1.300, 0.110), (0.112, 1.200, 0.095), (0.140, 1.120, 0.030), (0.128, 1.095, -0.090)], 7), near_skin, 0.003)
+thin_f = path(thin_line, 0.0)
+thin_straps = mirror(lambda P: np.maximum(thin_f(P) - 0.0190, np.abs(near_skin(P) - 0.003) - 0.0060))
+
+BY_NAME = {p[9]: p for p in PIECES}
+OUTFITS = {  # mesh -> its pieces
+    "her": [BY_NAME[n] for n in ("skin", "eyes", "lids", "hair", "brows", "tail", "tie", "hands", "pack", "bands", "clips", "roll", "ties")]
+            + [(thin_straps, (-0.20, 1.05, -0.15), (0.20, 1.48, 0.17), 0.0040, 700, plain(STRAP, 90, 0.18), 0.65, 0, one("chest"), "straps")],
+    "arms": [(mirror(bare_arm), (-0.24, 0.86, -0.08), (0.24, 1.43, 0.06), 0.0042, 900, limb_paint, 0.62, 0, arm_w, "sleeves")],
+    "legs": [(mirror(bare_leg), (-0.19, 0.08, -0.10), (0.19, 1.0, 0.10), 0.0050, 1300, limb_paint, 0.62, 0, leg_w, "legs")],
+    "feet": [(mirror(bare_foot), (-0.16, -0.01, -0.09), (0.16, 0.15, 0.14), 0.0028, 1500, limb_paint, 0.62, 0, boot_w, "feet")],
+    "undershirt": [(tee, (-0.19, 0.88, -0.14), (0.19, 1.46, 0.14), 0.0046, 1500, tee_paint, 0.9, 0, hem_w, "tee"),
+                   (tee_sleeves, (-0.25, 1.24, -0.08), (0.25, 1.44, 0.06), 0.0042, 460, tee_paint, 0.9, 0, arm_w, "sleeves")],
+    "shorts": [(shorts, (-0.21, 0.67, -0.14), (0.21, 1.05, 0.13), 0.0050, 1100, shorts_paint, 0.9, 0, leg_w, "shorts")],
+    "linen_shirt": [(tunic, (-0.23, 0.80, -0.17), (0.23, 1.46, 0.17), 0.0046, 2600, tunic_paint, 0.9, 0, hem_w, "tunic"),
+                    (loose_sleeves, (-0.26, 0.91, -0.09), (0.26, 1.45, 0.07), 0.0045, 1700, loose_sleeve_paint, 0.9, 0, arm_w, "sleeves"),
+                    (trim_low, (-0.23, 0.86, -0.17), (0.23, 0.90, 0.17), 0.0036, 1100, cloth(INDIGO, 41, 0.04, 1.12, 0.86), 0.9, 0, hem_w, "trim"),
+                    (trim_neck, (-0.10, 1.25, -0.12), (0.10, 1.45, 0.14), 0.0030, 900, cloth(INDIGO, 42, 0.04, 1.12, 0.86), 0.9, 0, torso_w, "neck"),
+                    (lacing, (-0.05, 1.28, 0.04), (0.05, 1.41, 0.16), 0.0024, 500, plain(ROPE, 36), 0.9, 0, one("chest"), "lacing"),
+                    (union(sash_f, knot), (-0.18, 0.95, -0.16), (0.18, 1.09, 0.17), 0.0036, 900, plain(ROPE, 37, 0.2, 0.012), 0.9, 0, torso_w, "sash")],
+    "linen_trousers": [(linen_legs, (-0.23, 0.10, -0.15), (0.23, 1.06, 0.13), 0.0052, 2300, linen_legs_paint, 0.9, 0, leg_w, "trousers")],
+    "linen_shoes": [(mirror(shoe), (-0.16, 0.0, -0.10), (0.16, 0.13, 0.15), 0.0036, 900, cloth(FLAX, 38, 0.04, 1.08, 0.84), 0.9, 0, boot_w, "shoes"),
+                    (mirror(rope_sole), (-0.16, -0.01, -0.10), (0.16, 0.035, 0.15), 0.0032, 700, plain(ROPE, 39, 0.22, 0.010), 0.95, 0, boot_w, "soles"),
+                    (mirror(ties), (-0.16, 0.05, -0.07), (0.16, 0.13, 0.07), 0.0028, 620, plain(INDIGO, 40), 0.9, 0, boot_w, "ties")],
+}
+RED = {  # level 2, one day
+    "red_jacket": [BY_NAME[n] for n in ("shirt", "coat", "belt", "buckle", "pouch", "scarf", "sleeves", "straps")],
+    "jeans": [BY_NAME["pants"]], "boots": [BY_NAME[n] for n in ("boots", "soles", "socks", "laces")],
+}
+
+
 def armature():
     data = bpy.data.armatures.new("bones"); rig = bpy.data.objects.new("rig", data)
     bpy.context.scene.collection.objects.link(rig)
@@ -403,13 +582,14 @@ def armature():
     return rig
 
 
-def build(pieces, out, name_):
-    """Makes the whole model. Also used by make_trader.py."""
-    clear()
+def dress(pieces, name_, rig, near=()):
+    """Makes one mesh on the bones. `near` is what else shades it."""
     # What casts soft shadows on what. Her arms swing about, so they mustn't stain her clothes.
-    still = union(*[p[0] for p in pieces if p[9] not in ("lids", "eyes", "brows", "hands", "sleeves")])
-    arms = union(*[p[0] for p in pieces if p[9] in ("sleeves", "hands")])
-    rig = armature(); made = []
+    swings = ("hands", "sleeves")
+    everything = list(pieces) + list(near)
+    still = union(*[p[0] for p in everything if p[9] not in ("lids", "eyes", "brows") + swings])
+    arms = union(*[p[0] for p in everything if p[9] in swings]) if any(p[9] in swings for p in everything) else still
+    made = []
     for f, lo, hi, vx, tris, paint, rough, metal, bones, name in pieces:
         part = Part(f, lo, hi, vx, tris, paint, rough, metal, name, None, 0.022 if name in ("skin", "hands") else 0.035, dark=0.50)
         if name not in ("lids", "eyes", "brows"):
@@ -424,9 +604,20 @@ def build(pieces, out, name_):
     ob = join(made, name_)
     ob.parent = rig
     m = ob.modifiers.new("bones", "ARMATURE"); m.object = rig
-    export(out, export_skins=True)
     print("MADE", name_, len(ob.data.polygons), "triangles")
 
 
+def build(pieces, out, name_):
+    """Makes a whole model as one mesh. Used by make_trader.py."""
+    clear()
+    dress(pieces, name_, armature())
+    export(out, export_skins=True)
+
+
 if __name__ == "__main__":
-    build(PIECES, OUT, "camper")
+    clear()
+    rig = armature()
+    skin = [OUTFITS["her"][0]]
+    for name, pieces in OUTFITS.items():  # add **RED for the level 2 clothes
+        dress(pieces, name, rig, skin if name != "her" else ())
+    export(OUT, export_skins=True)

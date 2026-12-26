@@ -33,6 +33,9 @@ var health := 100.0
 var dead := false
 var hunger := 100.0
 var thirst := 100.0
+var bleeding := 0.0  # seconds of it left
+var _mending := 0.0  # health still on its way from a potion
+var _drip_wait := 0.0
 var hud := Hud.new()
 var debug := DebugMenu.new()
 var settings := SettingsMenu.new()
@@ -177,6 +180,7 @@ func _ready() -> void:
 	hud.can_water = func() -> int: return farm.water
 	hunting.spear_broke.connect(_broke)
 	inventory.nearby = _chests_nearby
+	inventory.changed.connect(func() -> void: player.body.wear(inventory.outfit()))
 	add_child(hud)
 	add_child(debug)
 	debug.setup(self, hud)
@@ -188,7 +192,12 @@ func _ready() -> void:
 	hud.cook_pressed.connect(start_cooking)
 	hud.smelt_pressed.connect(start_smelting)
 	hud.repair_pressed.connect(repair)
-	hud.eat_pressed.connect(eat)
+	hud.eat_pressed.connect(consume)
+	hud.wear_pressed.connect(change_clothes)
+	hud.dressed.connect(func() -> void: sounds.either("clothes", "pick_berries", Vector3.INF, -9.0))
+	hud.heart_beat.connect(func() -> void:
+		if not dead:
+			sounds.maybe("heartbeat", Vector3.INF, -9.0))
 	hud.sell_pressed.connect(sell)
 	hud.buy_pressed.connect(buy)
 	hud.discard_pressed.connect(discard)
@@ -387,19 +396,47 @@ func _update_health(delta: float) -> void:
 		health = maxf(health - HEALTH_PER_SECOND * empty * Tuning.num("health_drain") * delta, 0.0)
 		if not _was_starving:
 			hud.message("You're %s! Your health is dropping." % ("starving" if hunger <= 0.0 else "dying of thirst"))
-	elif hunger > HEAL_ABOVE and thirst > HEAL_ABOVE:
+	elif hunger > HEAL_ABOVE and thirst > HEAL_ABOVE and bleeding <= 0.0:
 		health = minf(health + HEAL_PER_SECOND * Tuning.num("health_heal") * delta, 100.0)
 	_was_starving = empty > 0
+	if _mending > 0.0:
+		var some := minf(_mending, 45.0 * delta)
+		_mending -= some
+		health = minf(health + some, 100.0)
+	_bleed(delta)
 	hud.set_health(health)
 	if health <= 0.0:
-		_pass_out()
+		_pass_out("bleeding" if bleeding > 0.0 and empty == 0 else "")
+
+
+## A bad bite keeps hurting for a while, then stops by itself. A bandage stops it at once.
+func _bleed(delta: float) -> void:
+	hud.set_bleeding(bleeding)
+	if bleeding <= 0.0:
+		return
+	bleeding = maxf(bleeding - delta, 0.0)
+	health = maxf(health - Tuning.num("bleed_drain") / Tuning.num("bleed_time") * delta, 0.0)
+	_drip_wait -= delta
+	if _drip_wait <= 0.0:
+		_drip_wait = randf_range(0.35, 0.8)
+		player.drip()
+	if bleeding <= 0.0:
+		hud.message("The bleeding has stopped.")
+
+
+func start_bleeding() -> void:
+	bleeding = Tuning.num("bleed_time")
+	sounds.maybe("bleed", player.position, -5.0)
+	player.drip(9)
 
 
 ## The bear or a wolf got you: it hurts, and knocks you away from it.
 func _bitten(by: Animal = hunting.bear, how_hard := "bear_bite", who := "bear") -> void:
 	if dead:
 		return
-	health = maxf(health - Tuning.num(how_hard), 0.0)
+	var covered := inventory.covered()
+	health = maxf(health - Tuning.num(how_hard) * (1.0 - covered * Tuning.num("linen_guard") / 100.0), 0.0)
+	var torn := _wear_clothes_down()
 	hud.set_health(health)
 	hud.flash()
 	hud.close_menus()
@@ -409,8 +446,45 @@ func _bitten(by: Animal = hunting.bear, how_hard := "bear_bite", who := "bear") 
 	player.play("hurt")
 	if health <= 0.0:
 		_pass_out(who)
+	elif randf() * 100.0 < Tuning.num("bleed_chance") * (1.0 - covered * Tuning.num("linen_bleed") / 100.0):
+		start_bleeding()
+		hud.message("You're bleeding! %s" % ("Use a bandage!" if inventory.count("bandage") > 0 else "It will stop soon. A bandage stops it at once."))
+	elif torn != "":
+		hud.message("Your %s got torn to rags!" % Items.title(torn).to_lower())
 	else:
 		hud.message("Ouch! Run away from the %s!" % who)
+
+
+## A bite wears down everything she has on. Gives the last piece that fell apart, or "".
+func _wear_clothes_down() -> String:
+	var torn := ""
+	for part: String in inventory.outfit():
+		var i: int = Inventory.WORN[part]
+		var id := inventory.id_at(i)
+		if inventory.wear_out(i):
+			torn = id
+	if torn != "":
+		sounds.maybe("cloth_tear", player.position, -4.0)
+	return torn
+
+
+## Puts clothes on from a slot, swapping them with whatever was there, or takes them off.
+func change_clothes(index: int) -> void:
+	var id: String = hud.stack(index).get("id", "")
+	var part := Items.clothes_part(id)
+	if dead or part == "":
+		return
+	var to: int = Inventory.WORN[part]
+	if index == to:
+		to = -1
+		for i: int in range(Inventory.HOTBAR, Inventory.SIZE) + range(Inventory.HOTBAR):
+			if to < 0 and inventory.id_at(i) == "":
+				to = i
+		if to < 0:
+			hud.message("Your backpack is full.")
+			return
+	inventory.swap(index, to)
+	sounds.either("clothes", "pick_berries", Vector3.INF, -9.0)
 
 
 ## Saves now, so nothing is lost if the game is closed.
@@ -473,7 +547,7 @@ func _pass_out(knocked_by := "") -> void:
 		why = "hunger and thirst"
 	hunting.forget()
 	await get_tree().create_timer(1.0).timeout
-	hud.fade(true, "The %s knocked you out." % knocked_by if knocked_by != "" else "You collapsed from %s." % why)
+	hud.fade(true, "You collapsed from bleeding. Bandages stop it!" if knocked_by == "bleeding" else "The %s knocked you out." % knocked_by if knocked_by != "" else "You collapsed from %s." % why)
 	await get_tree().create_timer(2.4).timeout
 
 	# Whatever was being carried stays where the camper fell.
@@ -493,6 +567,10 @@ func _pass_out(knocked_by := "") -> void:
 	player.body.position.y = 0.0
 	_place_camera(1.0)
 	health = 100.0
+	bleeding = 0.0
+	_mending = 0.0
+	hud.set_bleeding(0.0)
+	player.unwrap()
 	hunger = 60.0
 	thirst = 60.0
 	hud.set_health(health)
@@ -524,6 +602,7 @@ func _sleep(where: Structure) -> void:
 	hud.fade(true, "Good night...")
 	await get_tree().create_timer(2.6).timeout
 	day.set_time(DayNight.START * 0.4)
+	bleeding = 0.0
 	hunger = maxf(hunger - SLEEP_HUNGER, minf(hunger, 15.0))
 	thirst = maxf(thirst - SLEEP_THIRST, minf(thirst, 15.0))
 	hud.set_hunger(hunger)
@@ -900,13 +979,13 @@ func _remove_soil(soil: Soil) -> void:
 
 
 func _crop_name(kind: String) -> String:
-	return {"carrot": "your carrots", "potato": "your potatoes", "pumpkin": "your pumpkins"}[kind]
+	return {"carrot": "your carrots", "potato": "your potatoes", "pumpkin": "your pumpkins", "cotton": "your cotton"}[kind]
 
 
 func _crow_came(at: Vector3) -> void:
 	sounds.play("crow", at, -2.0)
 	if _flat_distance(at, player.position) < 35.0:
-		hud.message("A crow is after your vegetables! Chase it away!")
+		hud.message("A crow is after your garden! Chase it away!")
 
 
 func _job(plot: Soil) -> String:
@@ -1250,14 +1329,14 @@ func _find_action() -> void:
 			hud.show_prompt("F  Open the chest")
 		"worktable":
 			hud.show_prompt("F  Use the crafting table")
-		"furnace":
-			hud.show_prompt(_pot_prompt((_target as Structure).pot, "Use the furnace"))
+		"furnace", "loom":
+			hud.show_prompt(_pot_prompt((_target as Structure).pot, "Use the " + _action))
 		"bench":
 			hud.show_prompt("F  Use the repair bench")
 		"drink":
 			hud.show_prompt("F  Drink water")
 		"pickup":
-			hud.show_prompt("F  Pick up your things" if (_target as Pickup).item == "bag" else "F  Pick up %s" % {"stick": "sticks", "stone": "stones", "wood": "log", "spear": "spear"}.get((_target as Pickup).item, Items.title((_target as Pickup).item).to_lower()))
+			hud.show_prompt("F  Pick up your things" if (_target as Pickup).item == "bag" else "F  Pick up %s" % {"stick": "sticks", "stone": "stones", "wood": "log", "spear": "spear", "herb": "healing herb"}.get((_target as Pickup).item, Items.title((_target as Pickup).item).to_lower()))
 		"bush":
 			hud.show_prompt("F  Pick berries     (X to remove the bush)")
 		"fire":
@@ -1309,7 +1388,10 @@ func interact() -> void:
 					_return_spear()
 				player.face(p.position)
 				player.play("pickup")
-				sounds.play_later(0.12, "pick_stone" if p.item in ["stone", "iron_ore", "iron"] else "pick_wood", p.position, -9.0)
+				if p.item == "herb" and sounds.has("pick_herb"):
+					sounds.play_later(0.12, "pick_herb", p.position, -7.0)
+				else:
+					sounds.play_later(0.12, "pick_berries" if p.item in ["herb", "cotton", "linen", "bandage"] else "pick_stone" if p.item in ["stone", "iron_ore", "iron"] else "pick_wood", p.position, -9.0)
 				if p.once:
 					scenery.pickups.erase(p)
 				p.take()
@@ -1332,8 +1414,8 @@ func interact() -> void:
 		"chest":
 			hud.open_chest((_target as Structure).items)
 			sounds.play("open", _target.position, -5.0)
-		"worktable", "furnace", "bench":
-			if _action == "furnace" and _collect((_target as Structure).pot, _target.position):
+		"worktable", "furnace", "bench", "loom":
+			if _action in ["furnace", "loom"] and _collect((_target as Structure).pot, _target.position):
 				return
 			hud.open_station(_action)
 			sounds.play("open", _target.position, -7.0)
@@ -1436,7 +1518,7 @@ func _fish() -> void:
 func _gain(loot: Dictionary, at: Vector3, bonus := true, wear := 0) -> bool:
 	var lines: PackedStringArray = []
 	for id: String in loot:
-		var amount := int(loot[id] * (1.0 if Items.is_tool_item(id) or not bonus else Tuning.num("loot")))
+		var amount := int(loot[id] * (1.0 if Items.wears(id) or not bonus else Tuning.num("loot")))
 		if not inventory.add(id, amount, wear):
 			hud.message("Your backpack is full.")
 			return false
@@ -1499,6 +1581,12 @@ func craft(recipe: Dictionary) -> void:
 	var id: String = recipe["makes"]
 	hud.message("You made %s!" % Items.made_title(recipe))
 	sounds.play("craft", Vector3.INF, -7.0, 0.03)
+	var part := Items.clothes_part(id)
+	if part != "" and not inventory.outfit().has(part):  # straight on, if there's nothing there yet
+		for i in Inventory.SIZE:
+			if inventory.id_at(i) == id and not inventory.outfit().has(part):
+				inventory.swap(i, Inventory.WORN[part])
+		hud.message("You made %s and put %s on!" % [Items.a_title(id), "them" if Items.INFO[id].has("pair") else "it"])
 	if not Items.is_tool_item(id) and not Items.is_structure(id):
 		return
 	# Put a new tool straight into the hotbar if it landed in the backpack.
@@ -1519,7 +1607,7 @@ func _station_here() -> String:
 func repair(index: int) -> void:
 	var id := inventory.id_at(index)
 	if inventory.repair(index):
-		hud.message("Your %s is as good as new!" % Items.title(id).to_lower())
+		hud.message("Your %s %s as good as new!" % [Items.title(id).to_lower(), "are" if Items.INFO[id].has("pair") else "is"])
 		sounds.play("craft", Vector3.INF, -7.0, 0.03)
 
 
@@ -1556,7 +1644,7 @@ func _collect(pot: Cooker, at: Vector3) -> bool:
 func _open_pot() -> Cooker:
 	if hud.cooking_open():
 		return campfire.pot
-	if hud.station_open() == "furnace":
+	if hud.station_open() in ["furnace", "loom"]:
 		var s := builder.usable(player.position)
 		return s.pot if s else null
 	return null
@@ -1591,11 +1679,11 @@ func _update_cooking(delta: float) -> void:
 	if hud.cooking_open() and _flat_distance(player.position, campfire.position) > FIRE_RANGE + 0.4:
 		hud.set_cooking(false)
 	var open := _open_pot()
-	var busy_at := {"sizzle": Vector3.INF, "furnace": Vector3.INF}  # the nearest of each at work, for its sound
+	var busy_at := {"sizzle": Vector3.INF, "furnace": Vector3.INF, "loom": Vector3.INF}  # the nearest of each at work, for its sound
 	var pots: Array = [[campfire.pot, campfire.position, "sizzle"]] if campfire.lit() else []
 	for s: Structure in builder.structures:
 		if s.pot:
-			pots.append([s.pot, s.position, "furnace"])
+			pots.append([s.pot, s.position, s.kind])
 	for each: Array in pots:
 		var pot: Cooker = each[0]
 		var id := pot.cook(delta)
@@ -1608,13 +1696,59 @@ func _update_cooking(delta: float) -> void:
 				hud.message("%s is ready!" % Items.title(id))
 				sounds.play("pick_stone" if id == "iron" else "pick_berries", Vector3.INF, -6.0)
 			elif pot.waiting.is_empty() and not dead:
-				hud.message("Your iron is ready in the furnace!" if id == "iron" else "Your food is ready at the campfire!")
+				hud.message("Your iron is ready in the furnace!" if id == "iron" else "Your linen is ready on the loom!" if id == "linen" else "Your food is ready at the campfire!")
 		var nearest: Vector3 = busy_at[each[2]]
 		if not pot.waiting.is_empty() and (nearest == Vector3.INF or player.position.distance_to(each[1]) < player.position.distance_to(nearest)):
 			busy_at[each[2]] = each[1]
 	for what: String in busy_at:
 		sounds.working(what, busy_at[what])
 	hud.show_pot(open)
+
+
+## Eats, drinks or wraps on whatever this is.
+func consume(id: String) -> void:
+	match Items.use_of(id):
+		"potion":
+			_drink_potion(id)
+		"bandage":
+			_put_on_bandage(id)
+		_:
+			eat(id)
+
+
+func _drink_potion(id: String) -> void:
+	if _busy > 0.0:
+		return
+	if health > 99.0:
+		hud.message("You're already healthy. Save it for later.")
+	elif inventory.remove(id, 1):
+		_busy = 1.5
+		hud.close_menus()
+		player.sip(id)
+		sounds.either("potion", "drink", Vector3.INF, -6.0)
+		await get_tree().create_timer(0.95).timeout
+		if dead:
+			return
+		_mending += Tuning.num("potion_heal")
+		player.glow()
+		hud.message("You feel much better!")
+
+
+func _put_on_bandage(id: String) -> void:
+	if _busy > 0.0:
+		return
+	if bleeding <= 0.0:
+		hud.message("You're not bleeding. Save it for later.")
+	elif inventory.remove(id, 1):
+		_busy = 1.9
+		hud.close_menus()
+		player.bandage()
+		sounds.either("bandage", "pick_berries", Vector3.INF, -6.0)
+		await get_tree().create_timer(1.55).timeout
+		if dead:
+			return
+		bleeding = 0.0
+		hud.message("All wrapped up. The bleeding has stopped!")
 
 
 func eat(id: String) -> void:
@@ -1634,8 +1768,10 @@ func eat(id: String) -> void:
 func use_held() -> void:
 	var id := held_item()
 	var kind := held_kind()
-	if Items.food(id) > 0:
-		eat(id)
+	if Items.food(id) > 0 or Items.use_of(id) != "":
+		consume(id)
+	elif Items.clothes_part(id) != "":
+		change_clothes(hud.selected)
 	elif kind == "rod":
 		if _action == "fish":
 			_fish()

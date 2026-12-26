@@ -73,6 +73,17 @@ const ACTIONS := {
 		[0.50, {"al": -1.10, "el": -1.88, "yl": -0.9, "nod": 0.12}],
 		[0.64, {"al": -1.10, "el": -1.80, "yl": -0.9, "nod": -0.06}],
 		[0.80, {"al": -1.05, "el": -1.85, "yl": -0.9, "nod": 0.10}]]},
+	"potion": {"time": 1.45, "keys": [
+		[0.16, {"al": -0.85, "el": -1.25, "yl": -0.6, "nod": 0.10}],
+		[0.32, {"al": -1.35, "el": -1.75, "yl": -0.95, "nod": -0.05, "lean": -0.04}],
+		[0.46, {"al": -1.62, "el": -1.70, "yl": -0.95, "nod": -0.42, "lean": -0.16}],
+		[0.62, {"al": -1.68, "el": -1.70, "yl": -0.95, "nod": -0.50, "lean": -0.19}],
+		[0.80, {"al": -1.66, "el": -1.70, "yl": -0.95, "nod": -0.46, "lean": -0.17}],
+		[0.92, {"al": -0.70, "el": -1.30, "yl": -0.5, "nod": 0.10, "lean": 0.05}]]},
+	"bandage": {"time": 1.8, "keys": [
+		[0.14, {"ar": -0.75, "er": -1.05, "yr": 0.75, "or": 0.05, "nod": 0.38, "lean": 0.12, "look": -0.12}],
+		[0.50, {"ar": -0.80, "er": -1.10, "yr": 0.75, "or": 0.05, "nod": 0.42, "lean": 0.14, "look": -0.16}],
+		[0.86, {"ar": -0.75, "er": -1.05, "yr": 0.75, "or": 0.05, "nod": 0.38, "lean": 0.12, "look": -0.12}]]},
 }
 
 ## One whole stride of one leg, as real legs do it: [how far through, hip, knee] in degrees, from the
@@ -86,9 +97,13 @@ const RUN_STRIDE: Array[Vector3] = [Vector3(0.00, -40, 24), Vector3(0.12, -30, 4
 const LEG_JOINTS: Array[String] = ["hr", "hl", "kr", "kl", "y"]
 
 var model: PackedScene  # another body with the same bones, instead of the woman
+var outfit := {}  # what she's wearing: part of the body -> item
 var colors := {}  # clothes for the simple body; "hat" adds a straw hat and a moustache
 var hand := Node3D.new()  # right hand, holds tools
 var off_hand := Node3D.new()  # left hand, holds food
+var forearm := Node3D.new()  # the right one, for a bandage to go round
+var palm := Vector3.ZERO  # where the left hand is, seen from whatever `hand` hangs on
+var winding := 0.0  # how far round the arm a bandage has gone
 var tool_kind := ""  # "", "axe", "pickaxe", "spear", "bow" or "rod"
 var holding_food := false
 var fishing := false
@@ -119,6 +134,14 @@ var _give_speed := 0.0
 var _was_going := 0.0
 
 
+func wear(clothes: Dictionary) -> void:
+	if clothes == outfit:
+		return
+	outfit = clothes
+	if _woman and _woman.is_node_ready():
+		_woman.wear(outfit)
+
+
 func _ready() -> void:
 	if colors.is_empty():
 		_woman = Woman.new()
@@ -127,6 +150,8 @@ func _ready() -> void:
 		add_child(_woman)
 		_woman.add_child(hand)
 		_woman.add_child(off_hand)
+		_woman.add_child(forearm)
+		_woman.wear(outfit)
 		return
 	var shirt := Make.mat(colors.get("shirt", Color(0.85, 0.36, 0.20)))
 	var pants := Make.mat(colors.get("pants", Color(0.20, 0.28, 0.45)))

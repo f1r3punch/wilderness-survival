@@ -11,6 +11,8 @@ var left := -1.0  # how much is left in a tool, 0 to 1; below 0 for anything els
 var number := 0  # hotbar key shown in the corner (0 = none)
 var selected := false
 var held := false  # being dragged right now
+var takes: Callable  # says whether a dragged slot's item may go here; anything may if it isn't set
+var part := ""  # for clothes: "body", "legs" or "feet", shown faintly while it's empty
 
 
 func _init() -> void:
@@ -31,7 +33,7 @@ func show_item(id: String, how_many: int, tool_left := -1.0) -> void:
 	amount = how_many
 	tooltip_text = "" if id == "" else Items.title(id)
 	if left >= 0.0:
-		tooltip_text += "\n%d of %d uses left" % [roundi(left * Items.uses(id)), Items.uses(id)]
+		tooltip_text += "\n%d of %d %s left" % [roundi(left * Items.uses(id)), Items.uses(id), "bites" if Items.clothes_part(id) != "" else "uses"]
 	queue_redraw()
 
 
@@ -48,7 +50,7 @@ func _get_drag_data(_at: Vector2) -> Variant:
 
 
 func _can_drop_data(_at: Vector2, data: Variant) -> bool:
-	return data is Dictionary and data.has("slot")
+	return data is Dictionary and data.has("slot") and (not takes.is_valid() or takes.call(int(data["slot"])))
 
 
 func _drop_data(_at: Vector2, data: Variant) -> void:
@@ -72,6 +74,10 @@ func _draw() -> void:
 		ring.set_corner_radius_all(18)
 		draw_style_box(ring, Rect2(Vector2.ZERO, size))
 	var font := get_theme_default_font()
+	if item == "" and part != "":
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		var ghost: String = {"body": "linen_shirt", "legs": "linen_trousers", "feet": "linen_shoes"}[part]
+		draw_texture_rect(Items.icon(ghost), Rect2(size * 0.18, size * 0.64), false, Color(0.25, 0.16, 0.10, 0.55))
 	if item != "":
 		Items.draw_icon(self, item, size / 2.0, size.x * 0.62)
 		if amount > 1 or Items.kind_of(item) in ["bow", "can"]:

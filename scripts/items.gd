@@ -66,6 +66,16 @@ const INFO := {
 	"turkey": {"name": "Raw turkey", "food": 9, "water": -3},
 	"cooked_turkey": {"name": "Roast turkey", "food": 60},
 	"feather": {"name": "Feather"},
+	"herb": {"name": "Healing herb"},
+	"potion": {"name": "Health potion", "use": "potion"},
+	"bandage": {"name": "Bandage", "use": "bandage"},
+	"cotton_seed": {"name": "Cotton seeds", "keep": true},
+	"cotton": {"name": "Cotton"},
+	"linen": {"name": "Linen"},
+	"loom": {"name": "Loom", "structure": true},
+	"linen_shirt": {"name": "Linen shirt", "clothes": "body"},
+	"linen_trousers": {"name": "Linen trousers", "clothes": "legs", "pair": true},
+	"linen_shoes": {"name": "Linen shoes", "clothes": "feet", "pair": true},
 	"coin": {"name": "Coin", "keep": true},
 	"bag": {"name": "Your things"},
 }
@@ -76,27 +86,31 @@ const SELL: Array[Dictionary] = [
 	{"id": "venison", "count": 1, "coins": 3}, {"id": "fur", "count": 1, "coins": 1}, {"id": "pelt", "count": 1, "coins": 3},
 	{"id": "hide", "count": 1, "coins": 4}, {"id": "fish", "count": 1, "coins": 1}, {"id": "carrot", "count": 1, "coins": 2},
 	{"id": "potato", "count": 1, "coins": 2}, {"id": "pumpkin", "count": 1, "coins": 3},
+	{"id": "cotton", "count": 1, "coins": 2},
 ]
 
 ## What the trader sells, and for how many coins.
 const BUY: Array[Dictionary] = [
 	{"id": "carrot_seed", "count": 1, "coins": 5}, {"id": "potato_seed", "count": 1, "coins": 5}, {"id": "pumpkin_seed", "count": 1, "coins": 5},
+	{"id": "cotton_seed", "count": 1, "coins": 5},
 	{"id": "stick", "count": 1, "coins": 5}, {"id": "wood", "count": 1, "coins": 7}, {"id": "stone", "count": 1, "coins": 7},
 	{"id": "iron_ore", "count": 1, "coins": 15},
 ]
 
-const CATEGORIES: Array[String] = ["Tools", "Weapons", "Workshop", "Structures", "House", "Food"]
+const CATEGORIES: Array[String] = ["Tools", "Weapons", "Workshop", "Structures", "House", "Food", "Medicine"]
 
 ## Made anywhere, from the Make menu: stone and wood, quick to make and quick to wear out.
 const CRAFT: Array[Dictionary] = [
 	{"makes": "worktable", "category": "Workshop", "needs": {"wood": 6, "stone": 4}},
 	{"makes": "furnace", "category": "Workshop", "needs": {"stone": 14, "wood": 2}},
 	{"makes": "bench", "category": "Workshop", "needs": {"wood": 5, "stone": 3}},
+	{"makes": "loom", "category": "Workshop", "needs": {"wood": 6, "stick": 6}},
 	{"makes": "axe", "category": "Tools", "needs": {"stick": 3, "stone": 2}},
 	{"makes": "pickaxe", "category": "Tools", "needs": {"stick": 3, "stone": 3}},
 	{"makes": "spear", "category": "Weapons", "needs": {"stick": 4, "stone": 1}},
 	{"makes": "rod", "category": "Tools", "needs": {"stick": 4, "wood": 1}},
 	{"makes": "torch", "category": "Tools", "needs": {"stick": 2, "fur": 1}},
+	{"makes": "torch", "category": "Tools", "needs": {"stick": 2, "cotton": 1}},
 	{"makes": "tent", "category": "Structures", "needs": {"stick": 6, "wood": 8}},
 	{"makes": "bow", "category": "Weapons", "needs": {"stick": 5, "wood": 1}},
 	{"makes": "arrow", "category": "Weapons", "needs": {"stick": 2, "stone": 1, "feather": 1}, "count": 4},
@@ -115,6 +129,8 @@ const CRAFT: Array[Dictionary] = [
 	{"makes": "hoe", "category": "Tools", "needs": {"stick": 4, "stone": 2}},
 	{"makes": "can", "category": "Tools", "needs": {"wood": 3, "stone": 1}},
 	{"makes": "scarecrow", "category": "Structures", "needs": {"stick": 5, "wood": 2, "fur": 2}},
+	{"makes": "potion", "category": "Medicine", "needs": {"herb": 3, "berries": 2}},
+	{"makes": "bandage", "category": "Medicine", "needs": {"linen": 1}, "count": 2},
 ]
 
 ## Made at a crafting table: twice as strong, and they last about three times as long.
@@ -133,6 +149,21 @@ const TABLE: Array[Dictionary] = [
 const SMELT: Array[Dictionary] = [
 	{"makes": "iron", "needs": {"iron_ore": 2, "wood": 1}},
 ]
+
+## Woven on a loom, a piece at a time.
+const WEAVE: Array[Dictionary] = [
+	{"makes": "linen", "needs": {"cotton": 2}},
+]
+
+## Sewn at a loom, right away.
+const SEW: Array[Dictionary] = [
+	{"makes": "linen_shirt", "needs": {"linen": 3}},
+	{"makes": "linen_trousers", "needs": {"linen": 3}},
+	{"makes": "linen_shoes", "needs": {"linen": 2}},
+]
+
+## How much of an outfit's good each piece does.
+const SHARE := {"body": 0.5, "legs": 0.35, "feet": 0.15}
 
 const COOK: Array[Dictionary] = [
 	{"makes": "cooked_fish", "category": "Food", "needs": {"fish": 1}},
@@ -154,6 +185,8 @@ static func title(id: String) -> String:
 ## "an axe", "a spear"
 static func a_title(id: String) -> String:
 	var word := title(id).to_lower()
+	if INFO[id].has("pair"):
+		return word
 	return ("an " if word[0] in "aeiou" else "a ") + word
 
 
@@ -165,6 +198,16 @@ static func made_title(recipe: Dictionary) -> String:
 
 static func is_tool_item(id: String) -> bool:
 	return INFO.has(id) and INFO[id].has("tool")
+
+
+## Where it's worn: "body", "legs" or "feet", or "" for anything that isn't clothes.
+static func clothes_part(id: String) -> String:
+	return INFO[id].get("clothes", "") if INFO.has(id) else ""
+
+
+## Things that wear out, one to a slot: tools and clothes.
+static func wears(id: String) -> bool:
+	return is_tool_item(id) or clothes_part(id) != ""
 
 
 ## What sort of tool it is, whatever it's made of: an iron axe is an "axe".
@@ -185,6 +228,8 @@ static func power(id: String) -> int:
 static func uses(id: String) -> int:
 	if kind_of(id) == "torch":
 		return int(Tuning.num("torch_life"))
+	if clothes_part(id) != "":
+		return int(Tuning.num("linen_uses"))
 	return int(Tuning.num("iron_uses" if is_iron(id) else "stone_uses"))
 
 
@@ -194,7 +239,7 @@ static func repair_cost(id: String) -> Dictionary:
 	var cost := {}
 	if kind_of(id) == "torch":
 		return cost
-	for recipe: Dictionary in CRAFT + TABLE:
+	for recipe: Dictionary in CRAFT + TABLE + SEW:
 		if recipe["makes"] == id:
 			for what: String in recipe["needs"]:
 				if int(recipe["needs"][what]) >= 2:
@@ -208,7 +253,12 @@ static func is_structure(id: String) -> bool:
 
 ## Kept when you collapse, like tools: coins, and the seeds they paid for.
 static func is_kept(id: String) -> bool:
-	return is_tool_item(id) or is_structure(id) or (INFO.has(id) and INFO[id].has("keep"))
+	return wears(id) or is_structure(id) or (INFO.has(id) and INFO[id].has("keep"))
+
+
+## How something is used on yourself: "potion" is drunk, "bandage" is wrapped round, "" is neither.
+static func use_of(id: String) -> String:
+	return INFO[id].get("use", "") if INFO.has(id) else ""
 
 
 static func food(id: String) -> int:
