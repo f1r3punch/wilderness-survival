@@ -88,6 +88,83 @@ static func merged(pieces: Array) -> ArrayMesh:
 	return out
 
 
+## A smooth closed outline through a few points.
+static func smooth(points: Array, steps := 5) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var n := points.size()
+	for i in n:
+		for k in steps:
+			out.append((points[i] as Vector2).cubic_interpolate(points[(i + 1) % n], points[(i + n - 1) % n], points[(i + 2) % n], k / float(steps)))
+	return out
+
+
+## A flat shape with some thickness, lying on the ground, with a softly rounded top edge.
+## The outline is in metres: x across, y toward the viewer.
+static func slab(outline: PackedVector2Array, height: float, bevel := 0.02) -> ArrayMesh:
+	if Geometry2D.is_polygon_clockwise(outline):
+		outline = outline.duplicate()
+		outline.reverse()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := outline.size()
+	var inner := PackedVector2Array()
+	for i in n:
+		var along := (outline[(i + 1) % n] - outline[(i + n - 1) % n]).normalized()
+		inner.append(outline[i] - along.orthogonal() * bevel * (1.0 if Geometry2D.is_point_in_polygon(outline[i] - along.orthogonal() * 0.002, outline) else -1.0))
+	var rings: Array = [[outline, 0.0], [outline, height - bevel], [inner, height]]
+	for r in 2:
+		for i in n:
+			var j := (i + 1) % n
+			var a := Vector3(rings[r][0][i].x, rings[r][1], rings[r][0][i].y)
+			var b := Vector3(rings[r][0][j].x, rings[r][1], rings[r][0][j].y)
+			var c := Vector3(rings[r + 1][0][i].x, rings[r + 1][1], rings[r + 1][0][i].y)
+			var d := Vector3(rings[r + 1][0][j].x, rings[r + 1][1], rings[r + 1][0][j].y)
+			var away := Vector3(b.z - a.z, 0.0, a.x - b.x).normalized()
+			var probe := (outline[i] + outline[j]) / 2.0 + Vector2(away.x, away.z) * 0.002
+			if Geometry2D.is_point_in_polygon(probe, outline):
+				away = -away
+			st.set_normal((away + Vector3.UP * r).normalized())
+			# Godot shows the side whose corners run clockwise.
+			var facing := (c - a).cross(b - a).dot(away) > 0.0
+			for v: Vector3 in ([a, b, c, b, d, c] if facing else [a, c, b, b, c, d]):
+				st.add_vertex(v)
+	st.set_normal(Vector3.UP)
+	for i in Geometry2D.triangulate_polygon(inner):
+		st.add_vertex(Vector3(inner[i].x, height, inner[i].y))
+	return st.commit()
+
+
+## The outline of an animal skin laid out flat, one unit from the middle to each end.
+static func pelt(fluffy: bool) -> PackedVector2Array:
+	var half: Array[Vector2] = [Vector2(0.0, -1.0), Vector2(0.20, -0.95), Vector2(0.27, -0.74), Vector2(0.46, -0.64), Vector2(0.80, -0.74), Vector2(0.90, -0.56),
+			Vector2(0.68, -0.36), Vector2(0.60, 0.0), Vector2(0.66, 0.34), Vector2(0.92, 0.60), Vector2(0.80, 0.78), Vector2(0.48, 0.70), Vector2(0.14, 0.76), Vector2(0.07, 1.0)]
+	if fluffy:  # a rabbit's: rounder, with stubby legs
+		half = [Vector2(0.0, -0.86), Vector2(0.26, -0.80), Vector2(0.40, -0.58), Vector2(0.72, -0.56), Vector2(0.78, -0.32),
+				Vector2(0.62, -0.10), Vector2(0.68, 0.18), Vector2(0.86, 0.46), Vector2(0.72, 0.70), Vector2(0.40, 0.68), Vector2(0.16, 0.80)]
+	var all: Array = half.duplicate()
+	for i in range(half.size() - 1, 0, -1):
+		all.append(Vector2(-half[i].x, half[i].y))
+	return smooth(all, 4)
+
+
+## A T-bone steak seen from above, about one unit across: "fat", "meat", "loin" and "bone" outlines.
+static func steak_shape(what: String) -> PackedVector2Array:
+	match what:
+		"fat":
+			return smooth([Vector2(-0.98, -0.10), Vector2(-0.84, -0.56), Vector2(-0.40, -0.76), Vector2(0.10, -0.70), Vector2(0.62, -0.66), Vector2(0.96, -0.30),
+					Vector2(0.92, 0.12), Vector2(0.56, 0.36), Vector2(0.30, 0.62), Vector2(0.02, 0.82), Vector2(-0.24, 0.66), Vector2(-0.62, 0.52), Vector2(-0.90, 0.26)])
+		"meat":  # the big piece on the left of the bone
+			return smooth([Vector2(-0.84, -0.08), Vector2(-0.72, -0.44), Vector2(-0.40, -0.52), Vector2(-0.10, -0.46), Vector2(-0.07, -0.05), Vector2(-0.06, 0.52), Vector2(-0.26, 0.50), Vector2(-0.58, 0.38), Vector2(-0.78, 0.20)])
+		"loin":  # the small piece on the right
+			return smooth([Vector2(0.12, -0.44), Vector2(0.54, -0.46), Vector2(0.80, -0.24), Vector2(0.76, 0.04), Vector2(0.44, 0.22), Vector2(0.18, 0.44), Vector2(0.12, 0.10)])
+	return smooth([Vector2(-0.52, -0.72), Vector2(-0.10, -0.68), Vector2(0.40, -0.70), Vector2(0.58, -0.60), Vector2(0.40, -0.50), Vector2(0.12, -0.46), Vector2(0.08, -0.10), Vector2(0.10, 0.46), Vector2(0.02, 0.60),
+			Vector2(-0.05, 0.46), Vector2(-0.04, -0.10), Vector2(-0.10, -0.50), Vector2(-0.44, -0.56)], 3)
+
+
+static func scaled(shape: PackedVector2Array, by: float, stretch := 1.0) -> PackedVector2Array:
+	return Transform2D(0.0, Vector2(by, by * stretch), 0.0, Vector2.ZERO) * shape
+
+
 static func part(parent: Node3D, mesh: Mesh, material: Material, pos := Vector3.ZERO,
 		rot := Vector3.ZERO, scl := Vector3.ONE) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()

@@ -164,34 +164,53 @@ static func draw_icon(ci: CanvasItem, id: String, c: Vector2, s: float) -> void:
 			ci.draw_line(p.call(-11, -7), p.call(0, -3), col.lightened(0.35), 2.4 * u, true)
 			ci.draw_line(p.call(-7, -12), p.call(3, -7), col.lightened(0.35), 2.0 * u, true)
 		"steak", "cooked_steak":
-			# A thick T-bone with a rim of fat.
-			var col := Color(0.88, 0.22, 0.22) if id == "steak" else Color(0.52, 0.27, 0.13)
-			var fat := Color(1.0, 0.90, 0.80) if id == "steak" else Color(0.86, 0.66, 0.38)
-			var outline: Array[Vector2] = [Vector2(-15, -4), Vector2(-9, -14), Vector2(4, -15), Vector2(15, -8), Vector2(16, 3),
-					Vector2(8, 9), Vector2(3, 16), Vector2(-6, 13), Vector2(-9, 5)]
-			for layer: Array in [[1.0, fat], [0.78, col]]:
-				var shape := PackedVector2Array()
-				for v in outline:
-					shape.append(p.call(v.x * layer[0], v.y * layer[0]))
-				ci.draw_colored_polygon(shape, layer[1])
-			ci.draw_line(p.call(-7, -7), p.call(8, -6), Color(0.99, 0.96, 0.9), 3.4 * u, true)
-			ci.draw_line(p.call(0, -6), p.call(-1, 9), Color(0.99, 0.96, 0.9), 3.4 * u, true)
-			if id == "cooked_steak":
-				for x in [-8, 6]:
-					ci.draw_line(p.call(x, -1), p.call(x + 4, 4), dark, 2.0 * u, true)
+			# A thick T-bone: fat round the edge, red meat with fine marbling, or browned with grill marks.
+			var raw := id == "steak"
+			var fat := Color(1.0, 0.89, 0.78) if raw else Color(0.83, 0.58, 0.30)
+			var red := Color(0.84, 0.17, 0.19) if raw else Color(0.47, 0.23, 0.11)
+			var bone := Color(1.0, 0.97, 0.90) if raw else Color(0.95, 0.87, 0.72)
+			var put := func(what: String, down: float) -> PackedVector2Array:
+				return Transform2D(-0.16, Vector2.ONE * 19.5 * u, 0.0, p.call(0, down)) * Make.steak_shape(what)
+			ci.draw_colored_polygon(put.call("fat", 3.6), red.darkened(0.45))  # its thick side
+			ci.draw_colored_polygon(put.call("fat", 2.0), fat.darkened(0.22))
+			ci.draw_colored_polygon(put.call("fat", -1.0), fat)
+			for piece in ["meat", "loin"]:
+				ci.draw_colored_polygon(put.call(piece, -1.0), red)
+			var at := Transform2D(-0.16, Vector2.ONE * 19.5 * u, 0.0, p.call(0, -1.0))
+			var lines: Array = [[-0.66, -0.20, -0.44, -0.34], [-0.62, 0.10, -0.30, -0.04], [-0.42, 0.26, -0.22, 0.20], [-0.32, -0.36, -0.20, -0.22], [0.32, -0.30, 0.54, -0.28], [0.30, 0.04, 0.52, -0.08]] if raw \
+					else [[-0.70, 0.06, -0.42, -0.44], [-0.46, 0.30, -0.14, -0.30], [0.20, 0.24, 0.52, -0.38], [0.52, 0.10, 0.70, -0.24]]
+			for l: Array in lines:
+				ci.draw_line(at * Vector2(l[0], l[1]), at * Vector2(l[2], l[3]), Color(1.0, 0.72, 0.66) if raw else Color(0.22, 0.09, 0.04), (1.3 if raw else 2.6) * u, true)
+			ci.draw_colored_polygon(put.call("bone", -1.0), bone)
 		"fur":
-			var grey := Color(0.80, 0.70, 0.58)
-			for i in 11:
-				var a := i * TAU / 11.0
-				ci.draw_circle(p.call(cos(a) * 10, sin(a) * 9), 5.5 * u, grey, true, -1.0, true)
-			ci.draw_circle(c, 11 * u, grey.lightened(0.3), true, -1.0, true)
-			for x in [-5, 0, 5]:
-				ci.draw_line(p.call(x, -4), p.call(x - 1, 4), grey, 1.8 * u, true)
+			# A soft rabbit skin with its ears and white tail.
+			var brown := Color(0.60, 0.46, 0.35)
+			var cream := Color(0.86, 0.76, 0.63)
+			var skin := Make.pelt(true)
+			for side in [-1.0, 1.0]:
+				for ear: Array in [[4.0, 8.5, brown], [2.0, 6.0, Color(0.96, 0.72, 0.68)]]:
+					var oval := PackedVector2Array()
+					for i in 16:
+						oval.append(Vector2(cos(i * TAU / 16.0) * ear[0], sin(i * TAU / 16.0) * ear[1]).rotated(side * 0.25))
+					ci.draw_colored_polygon(Transform2D(0.0, Vector2.ONE * u, 0.0, p.call(side * 5.0, -12)) * oval, ear[2])
+			var big := Transform2D(0.0, Vector2(18.0, 14.5) * u, 0.0, p.call(0, 3)) * skin
+			ci.draw_colored_polygon(big, brown)
+			for i in range(0, big.size(), 2):
+				ci.draw_circle(big[i], 2.7 * u, brown, true, -1.0, true)
+			var small := Transform2D(0.0, Vector2(13.2, 10.2) * u, 0.0, p.call(0, 3)) * skin
+			ci.draw_colored_polygon(small, cream)
+			for i in range(0, small.size(), 3):
+				ci.draw_circle(small[i], 2.4 * u, cream, true, -1.0, true)
+			for tuft: Array in [[-4, -1], [4, -1], [0, 3], [-7, 5], [7, 5], [-4, 9], [4, 9]]:
+				ci.draw_arc(p.call(tuft[0], tuft[1] - 2.2), 2.6 * u, 0.5, PI - 0.5, 8, Color(0.70, 0.56, 0.43), 1.3 * u, true)
+			ci.draw_circle(p.call(0, 15.5), 3.9 * u, Color(1.0, 0.98, 0.94), true, -1.0, true)
 		"hide":
-			var skin := Color(0.67, 0.42, 0.24)
-			ci.draw_colored_polygon(PackedVector2Array([p.call(-16, -14), p.call(-8, -11), p.call(0, -16), p.call(8, -11), p.call(16, -14),
-					p.call(12, -3), p.call(12, 5), p.call(17, 14), p.call(7, 11), p.call(0, 16), p.call(-7, 11), p.call(-17, 14), p.call(-12, 5), p.call(-12, -3)]), skin)
-			ci.draw_line(p.call(0, -10), p.call(0, 10), skin.darkened(0.25), 2.4 * u, true)
+			# A big smooth leather skin.
+			var outer := Color(0.42, 0.24, 0.13)
+			var skin := Make.pelt(false)
+			ci.draw_colored_polygon(Transform2D(0.0, Vector2(20.0, 19.0) * u, 0.0, c) * skin, outer)
+			ci.draw_colored_polygon(Transform2D(0.0, Vector2(16.6, 16.2) * u, 0.0, c) * skin, Color(0.70, 0.45, 0.26))
+			ci.draw_colored_polygon(Transform2D(0.0, Vector2(9.5, 10.5) * u, 0.0, c) * skin, Color(0.77, 0.53, 0.33))
 		"floor":
 			for i in 4:
 				ci.draw_colored_polygon(PackedVector2Array([p.call(-17 + i * 6.5, 6), p.call(-6 + i * 6.5, -10), p.call(0 + i * 6.5, -10), p.call(-11 + i * 6.5, 6)]),
