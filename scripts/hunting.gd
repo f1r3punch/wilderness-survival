@@ -246,6 +246,8 @@ func _place_shot(shot: Dictionary, t: float) -> void:
 
 
 func _process(delta: float) -> void:
+	for animal in animals():
+		animal.tend(delta)
 	for pack in packs:
 		pack.update(delta)
 	for shot in _shots.duplicate():

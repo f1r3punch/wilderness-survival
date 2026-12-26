@@ -7,7 +7,7 @@ signal changed
 const HOTBAR := 8
 const SIZE := 32
 const STACK := 99
-const MATERIALS: Array[String] = ["stick", "stone", "wood", "arrow", "fur", "hide", "feather", "coin", "carrot_seed", "potato_seed", "pumpkin_seed"]
+const MATERIALS: Array[String] = ["stick", "stone", "wood", "arrow", "fur", "hide", "pelt", "feather", "coin", "carrot_seed", "potato_seed", "pumpkin_seed"]
 
 var nearby: Callable  # gives the contents of chests close enough to craft from; set by the game
 var slots: Array[Dictionary] = []  # {} when empty, else {"id": ..., "count": ...}
@@ -78,16 +78,16 @@ func remove(id: String, amount: int) -> bool:
 	return true
 
 
-## Takes everything except tools, packed-up structures, coins and seeds. True if there was anything to lose.
-func lose_loot() -> bool:
-	var lost := false
+## Takes out everything except tools, packed-up structures, coins and seeds, and returns it.
+func take_loot() -> Array:
+	var taken: Array = []
 	for i in SIZE:
 		var id := id_at(i)
 		if id != "" and not Items.is_kept(id):
+			taken.append(slots[i])
 			slots[i] = {}
-			lost = true
 	changed.emit()
-	return lost
+	return taken
 
 
 ## Empties one slot and returns what was in it.

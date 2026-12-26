@@ -1,10 +1,12 @@
 class_name Soil
 extends Node3D
-## One square of dug ground, and whatever is growing in it.
+## One square of plowed ground, and whatever is growing in it. Squares click together into a field
+## on ground that has been levelled, the way floors do.
 ## A plant only grows while its soil is wet. One watering lasts for half of its growing time, and a dry
 ## plant simply waits: it never dies.
 
-const SIZE := 1.2
+const SIZE := 1.25  # squares touch, so a field has no gaps
+const FURROWS := 4
 const WATERINGS := 2.0  # how many times a plant needs watering before it's ripe
 const PLANTS := {
 	"carrot": {"gives": 3, "seed": "carrot_seed"},
@@ -19,6 +21,7 @@ static var _wet: Material
 var plant := ""  # "" when nothing is planted
 var growth := 0.0  # 1 = ripe
 var wet := 0.0  # 1 = just watered, 0 = dry
+var mask := -1  # which sides have more soil next to them: +x, -x, +z, -z
 var _ground := MeshInstance3D.new()
 var _leaves := MeshInstance3D.new()
 var _fruit := MeshInstance3D.new()
@@ -29,14 +32,13 @@ var _time := randf() * 5.0
 func _ready() -> void:
 	add_to_group("soil")
 	if _dry == null:
-		_dry = Make.mat(Color(0.55, 0.38, 0.24), 1.0)
-		_wet = Make.mat(Color(0.30, 0.19, 0.12), 0.85)
-		_shapes["ground"] = _ground_shape()
+		_dry = _earth(Color.WHITE, 1.0)
+		_wet = _earth(Color(0.62, 0.58, 0.56), 0.75)
 		_shapes["drop"] = _drop_shape()
 		for kind: String in PLANTS:
 			_shapes[kind] = Make.merged(_leaf_pieces(kind))
 			_shapes[kind + "_fruit"] = Make.merged(_fruit_pieces(kind))
-	_ground.mesh = _shapes["ground"]
+	join(maxi(mask, 0))
 	_drop.mesh = _shapes["drop"]
 	_drop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for part: MeshInstance3D in [_ground, _leaves, _fruit, _drop]:
@@ -99,13 +101,83 @@ func _show() -> void:
 	_fruit.scale = Vector3.ONE * lerpf(0.35, 1.0, clampf((growth - 0.6) / 0.4, 0.0, 1.0))
 
 
-## Three rounded ridges with a skirt below, so no gap shows on a slope.
-func _ground_shape() -> ArrayMesh:
-	var earth := Make.mat(Color.WHITE)
-	var out: Array = [[Make.box(Vector3(SIZE, 0.36, SIZE)), earth, Vector3(0, -0.14, 0)]]
-	for i in 3:
-		out.append([Make.capsule(0.17, SIZE - 0.04), earth, Vector3((i - 1) * 0.39, 0.03, 0), Vector3(PI / 2, 0, 0), Vector3(1, 1, 0.6)])
-	return Make.merged(out)
+static func _earth(tint: Color, roughness: float) -> StandardMaterial3D:
+	var m := Make.mat(tint, roughness)
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	return m
+
+
+## Where this spot is, seen from the square: x across the furrows, y along them.
+func inside(p: Vector3) -> Vector2:
+	var d := (p - position).rotated(Vector3.UP, -rotation.y)
+	return Vector2(d.x, d.z)
+
+
+## Picks the ground for the neighbours it has: open edges crumble into the grass, joined ones don't.
+func join(sides: int) -> void:
+	mask = sides
+	if not _shapes.has(sides):
+		_shapes[sides] = _plowed(sides)
+	_ground.mesh = _shapes[sides]
+
+
+## Plowed earth: ridges and furrows with lumps in them.
+static func _plowed(sides: int) -> ArrayMesh:
+	const ACROSS := 32
+	const ALONG := 16
+	var half := SIZE / 2.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var points: Array[Vector3] = []
+	var colors: PackedColorArray = []
+	for j in ALONG + 1:
+		for i in ACROSS + 1:
+			var x := -half + SIZE * i / ACROSS
+			var z := -half + SIZE * j / ALONG
+			var ridge := pow(0.5 - 0.5 * cos(TAU * FURROWS * i / float(ACROSS)), 0.75)
+			var y := 0.015 + 0.085 * ridge
+			var shade := rng.randf_range(-0.04, 0.04)
+			# Lumps, but never on the edges, which have to meet the square next door.
+			var rim := i == 0 or i == ACROSS or j == 0 or j == ALONG
+			if not rim:
+				y += rng.randf_range(-0.012, 0.016)
+			# How near to an edge with grass beyond it (1 = not at all).
+			var fade := 1.0
+			for side: Array in [[1, half - x], [2, x + half], [4, half - z], [8, z + half]]:
+				if sides & int(side[0]) == 0:
+					fade = minf(fade, smoothstep(0.0, 0.17, side[1]))
+			y = lerpf(-0.03, y, fade)
+			if fade < 0.5:
+				x += rng.randf_range(-0.05, 0.05)
+				z += rng.randf_range(-0.05, 0.05)
+			var c := Color(0.27, 0.16, 0.09).lerp(Color(0.52, 0.35, 0.21), ridge)
+			c = c.lerp(Color(0.45, 0.36, 0.18), 1.0 - fade)
+			points.append(Vector3(x, y, z))
+			colors.append(Color(c.r + shade, c.g + shade * 0.8, c.b + shade * 0.6))
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)  # faceted, like clods
+	var row := ACROSS + 1
+	for j in ALONG:
+		for i in ACROSS:
+			var a := j * row + i
+			for k: int in [a, a + 1, a + row, a + 1, a + row + 1, a + row]:
+				st.set_color(colors[k])
+				st.add_vertex(points[k])
+	# A scatter of clods turned up by the hoe.
+	var clod := Make.rock(5, 1.0).surface_get_arrays(0)
+	var shape: PackedVector3Array = clod[Mesh.ARRAY_VERTEX]
+	for n in 16:
+		var at := Vector3(rng.randf_range(-half + 0.14, half - 0.14), 0.05, rng.randf_range(-half + 0.14, half - 0.14))
+		var size := rng.randf_range(0.022, 0.048)
+		var turn := Basis(Vector3.UP, rng.randf() * TAU)
+		var tone := Color(0.46, 0.30, 0.17).darkened(rng.randf_range(0.0, 0.35))
+		for v in shape:
+			st.set_color(tone)
+			st.add_vertex(at + turn * (v * size))
+	st.generate_normals()
+	return st.commit()
 
 
 func _drop_shape() -> ArrayMesh:

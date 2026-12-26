@@ -2,19 +2,18 @@ class_name Wolf
 extends Animal
 ## A wolf. Wolves live in small packs far out in the wilderness (see WolfPack) and never come near the
 ## camp, the trader or anything that has been built. Meet one and the pack growls first: that's the moment
-## to run. They're faster than walking and slower than running. Two hits bring one down, and the rest
+## to run. They're faster than walking and slower than running. Eight hits bring one down, and the rest
 ## of the pack loses its nerve for a while.
 
 enum State { ROAM, WARN, CHASE, BITE, REST, HOME, SCARED }
 
-const TOUGH := 2
+const TOUGH := 8
 const SPEED := 5.3
 
 static var _shapes := {}
 
 var pack: WolfPack
 var state := State.ROAM
-var health := TOUGH
 var _clock := 0.0
 var _heading := randf() * TAU
 var _wait := randf_range(0.5, 4.0)
@@ -34,7 +33,10 @@ var _legs: Array[Node3D] = []  # front left, back left, front right, back right
 func _ready() -> void:
 	girth = 0.4
 	tall = 1.4
-	loot = {"fur": 2, "hide": 1}
+	loot = {"steak": 2, "pelt": 1, "hide": 1}
+	set_tough(TOUGH)
+	bar_high = 1.75
+	bar_wide = 1.3
 	if _shapes.is_empty():
 		_make_shapes()
 	add_child(_body)
@@ -192,14 +194,14 @@ func _pose(delta: float, pace: float) -> void:
 	_tail.rotation.x = lerpf(_tail.rotation.x, 0.7 if growling or run > 0.3 else -0.5 if state == State.SCARED else 0.0, ease_)
 
 
-## An arrow landing close by wakes up the whole pack.
+## An arrow landing close by wakes up the whole pack (unless they've already lost their nerve).
 func startle() -> void:
-	pack.anger()
+	if state != State.SCARED:
+		pack.anger()
 
 
 func struck() -> void:
-	health -= 1
-	if health > 0:
+	if hurt():
 		hunting.noise.emit("growl", position, 1.0, 9.0)
 		pack.anger()
 		return
@@ -215,7 +217,7 @@ func struck() -> void:
 
 
 func come_back(spot: Vector3) -> void:
-	health = TOUGH
+	health = tough
 	alive = true
 	_body.rotation = Vector3.ZERO
 	scale = Vector3.ONE * 1.1

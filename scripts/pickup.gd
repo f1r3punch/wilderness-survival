@@ -10,13 +10,21 @@ var item := "stick"
 var amount := 2
 var once := false  # dropped by a tree or boulder: gone for good once taken
 var discarded := false  # thrown out of the backpack: vanishes after a while
+var contents: Array = []  # a "bag": the stacks dropped when the camper was knocked out
 var ready_to_take := true
 var _waited := 0.0
 
 
 func _ready() -> void:
 	set_process(discarded)
-	if item == "stick":
+	if item == "bag":
+		_bag()
+	elif item == "pelt":
+		var skin := Make.pelt(false)
+		_heap([[Make.slab(Make.scaled(skin, 0.52), 0.05, 0.015), Make.mat(Color(0.30, 0.31, 0.37)), Vector3.ZERO],
+			[Make.slab(Make.scaled(skin, 0.42), 0.075, 0.015), Make.mat(Color(0.52, 0.54, 0.60)), Vector3.ZERO],
+			[Make.slab(Make.scaled(skin, 0.2), 0.09, 0.01), Make.mat(Color(0.76, 0.77, 0.80)), Vector3.ZERO]])
+	elif item == "stick":
 		var bark := Make.mat(Color(0.62, 0.42, 0.22))
 		Make.part(self, Make.cylinder(0.035, 0.05, 0.75, 6), bark, Vector3(0, 0.07, 0), Vector3(0, 0, PI / 2))
 		Make.part(self, Make.cylinder(0.02, 0.03, 0.3, 5), bark, Vector3(0.12, 0.08, 0.1), Vector3(PI / 2, 0.6, 0))
@@ -108,6 +116,30 @@ func _ready() -> void:
 		Make.part(self, Make.rock(11, 0.09), grey, Vector3(-0.1, 0.05, 0.22))
 
 
+## A tied sack with its name over it, easy to spot.
+func _bag() -> void:
+	var cloth := Make.mat(Color(0.72, 0.52, 0.30))
+	var tie := Make.mat(Color(0.80, 0.22, 0.16))
+	_heap([[Make.sphere(0.34, 14), cloth, Vector3(0, 0.27, 0), Vector3.ZERO, Vector3(1.0, 0.85, 1.0)],
+		[Make.cylinder(0.17, 0.09, 0.2, 10), cloth, Vector3(0, 0.62, 0)],
+		[Make.cylinder(0.11, 0.11, 0.06, 10), tie, Vector3(0, 0.54, 0)]])
+	var words := Label3D.new()
+	words.text = "Your things"
+	words.font_size = 56
+	words.outline_size = 18
+	words.outline_modulate = Look.INK
+	words.modulate = Look.GOLD
+	words.pixel_size = 0.007
+	words.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	words.position = Vector3(0, 1.15, 0)
+	add_child(words)
+
+
+## Seconds left before a thrown-out or lost thing vanishes.
+func time_left() -> float:
+	return Tuning.num("bag_life" if item == "bag" else "drop_life") - _waited
+
+
 ## Many small shapes as one, so it is quick to draw.
 func _heap(pieces: Array) -> void:
 	var node := MeshInstance3D.new()
@@ -128,7 +160,7 @@ func take() -> void:
 func _process(delta: float) -> void:
 	_waited += delta
 	if discarded:
-		var left := Tuning.num("drop_life") - _waited
+		var left := time_left()
 		visible = left > BLINK_TIME or fmod(left, 0.5) > 0.2
 		if left <= 0.0:
 			ready_to_take = false

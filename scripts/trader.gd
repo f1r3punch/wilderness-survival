@@ -1,20 +1,17 @@
 class_name Trader
 extends Node3D
-## The trader's stall, deep in the woods to the north, and the signposts that show the way there.
+## The trader's stall, deep in the woods to the north, at the end of a faint dirt road (see Terrain.ROAD).
 
 const SPOT := Vector2(4.0, -47.0)
 const FACING := 0.2  # the counter looks toward camp
 const ROOM := 6.0  # nothing can be built or dug this close
 const REACH := 3.4
-const SIGNS: Array[float] = [7.5, 17.0, 27.0, 37.0]  # metres from camp
 
 var terrain: Terrain
 var scenery: Scenery
 var builder: Builder
 var player: Player
 var _keeper := Camper.new()
-var _signs: Array[Node3D] = []
-var _check := 0.0
 
 
 func _ready() -> void:
@@ -45,8 +42,6 @@ func _ready() -> void:
 	words.pixel_size = 0.0045
 	words.position = Vector3(0, 0.5, 0.75)
 	add_child(words)
-	for far in SIGNS:
-		_sign(far)
 
 
 ## Is someone standing at the counter?
@@ -55,13 +50,6 @@ func at_counter(who: Vector3) -> bool:
 
 
 func _process(delta: float) -> void:
-	_check -= delta
-	if _check <= 0.0:
-		_check = 1.0
-		# A signpost makes way for anything built in its place.
-		for s in _signs:
-			s.visible = not builder.structures.any(func(b: Structure) -> bool:
-				return Vector2(b.position.x - s.position.x, b.position.z - s.position.z).length() < b.footprint + 0.5)
 	var gap := player.position - position
 	if gap.length() > 40.0:
 		return
@@ -128,39 +116,3 @@ func _stall() -> Array:
 	for i in 3:
 		out.append([Make.cylinder(0.07, 0.07, 0.03 + i * 0.02, 12), gold, Vector3(-1.1 + i * 0.17, 1.0 + i * 0.01, 0.42)])
 	return out
-
-
-func _sign(far: float) -> void:
-	var way := SPOT.normalized()
-	var at := way * far
-	# The nearest clear spot beside the straight line to the stall.
-	for i in 24:
-		var tried := way * (far + (i / 8) * 0.8) + way.orthogonal() * ceilf((i % 8) / 2.0) * 0.8 * (1.0 if i % 2 == 0 else -1.0)
-		var clear := not scenery.near(tried.x, tried.y).any(func(h: Harvestable) -> bool:
-			return Vector2(h.position.x, h.position.z).distance_to(tried) < (1.2 if h.kind == "tree" else h.reach))
-		if clear and not terrain.in_river(tried.x, tried.y, 0.5):
-			at = tried
-			break
-	var post := Node3D.new()
-	post.position = Vector3(at.x, terrain.height(at.x, at.y), at.y)
-	post.rotation.y = FACING
-	add_child(post)
-	post.top_level = true
-	post.global_transform = Transform3D(Basis(Vector3.UP, FACING), Vector3(at.x, terrain.height(at.x, at.y), at.y))
-	var wood := Make.wood(Color(0.74, 0.50, 0.29))
-	var dark := Make.wood(Color(0.42, 0.27, 0.16))
-	var mi := MeshInstance3D.new()
-	mi.mesh = Make.merged([[Make.cylinder(0.06, 0.08, 1.5, 8), dark, Vector3(0, 0.72, 0)],
-		[Make.box(Vector3(1.1, 0.42, 0.08)), wood, Vector3(0, 1.2, 0.07)],
-		# Straight on this way.
-		[Make.cylinder(0.0, 0.42, 0.36, 3), wood, Vector3(0, 1.62, 0.07), Vector3.ZERO, Vector3(1.0, 1.0, 0.12)]])
-	post.add_child(mi)
-	var words := Label3D.new()
-	words.text = "Trader"
-	words.font_size = 72
-	words.outline_size = 0
-	words.modulate = Look.INK
-	words.pixel_size = 0.0042
-	words.position = Vector3(0, 1.2, 0.13)
-	post.add_child(words)
-	_signs.append(post)

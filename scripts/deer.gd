@@ -30,6 +30,8 @@ func _ready() -> void:
 	girth = 0.45
 	tall = 1.9
 	loot = {"venison": 3, "hide": 1}
+	set_tough(4)
+	bar_high = 2.5 if stag else 2.2
 	var fur := Make.mat(Color(0.66, 0.42, 0.24) if not stag else Color(0.55, 0.34, 0.20))
 	var cream := Make.mat(Color(0.96, 0.90, 0.78))
 	var dark := Make.mat(Color(0.24, 0.16, 0.12))
@@ -84,7 +86,7 @@ func _process(delta: float) -> void:
 	if fleeing:
 		var away := position - hunting.player.position
 		_heading = atan2(away.x, away.z) + sin(_time * 1.7) * 0.35
-		pace = GALLOP
+		pace = GALLOP * lerpf(0.55, 1.0, health / tough)  # hurt ones tire
 	elif not wary:
 		_wait -= delta
 		if _wait < -4.0:
@@ -147,6 +149,9 @@ func startle() -> void:
 
 
 func struck() -> void:
+	if hurt():
+		startle()
+		return
 	alive = false
 	_gone = 0.0
 	var t := create_tween()
@@ -166,6 +171,7 @@ func _come_back() -> void:
 	fleeing = false
 	_wait = 3.0
 	alive = true
+	health = tough
 	_body.rotation = Vector3.ZERO
 	scale = Vector3.ONE * (1.12 if stag else 1.0)
 	visible = true

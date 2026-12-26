@@ -21,7 +21,6 @@ const TOUGH := 8.0  # hits it takes
 const CHASE_SPEED := 4.9
 
 var state := State.ROAM
-var health := TOUGH
 var angry := false
 var mouth := Vector2.ZERO  # the ground in front of the cave
 var _clock := 0.0  # time spent in this state
@@ -38,14 +37,16 @@ var _head: Node3D
 var _jaw: Node3D
 var _legs: Array[Node3D] = []  # front left, back left, front right, back right
 var _gone := 0.0
-var _bar := Node3D.new()  # how much fight it has left, shown once it's hurt
-var _bar_fill: MeshInstance3D
 
 
 func _ready() -> void:
 	girth = 0.7
 	tall = 2.2
 	loot = {"steak": 4, "hide": 2}
+	set_tough(int(TOUGH))
+	mends = 0.0  # it has its own way of getting over things
+	bar_high = 3.0
+	bar_wide = 1.7
 	mouth = Scenery.DEN - Scenery.DEN.normalized() * 4.6
 	position = hunting.ground(mouth.x, mouth.y)
 	var fur := Make.mat(Color(0.36, 0.22, 0.13))
@@ -79,19 +80,6 @@ func _ready() -> void:
 			for claw in [-0.09, 0.0, 0.09]:
 				Make.part(hip, Make.cylinder(0.0, 0.025, 0.1, 5), white, Vector3(claw, -0.65, 0.34), Vector3(PI / 2 + 0.3, 0, 0))
 			_legs.append(hip)
-	for part: Array in [[Vector2(1.72, 0.24), Color(0.12, 0.06, 0.03), 0.0], [Vector2(1.6, 0.13), Color(0.90, 0.22, 0.20), 0.02]]:
-		var quad := QuadMesh.new()
-		quad.size = part[0]
-		var paint := Make.mat(part[1])
-		paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		paint.no_depth_test = true
-		paint.render_priority = 5 if part[2] == 0.0 else 6
-		paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_bar_fill = Make.part(_bar, quad, paint, Vector3(0, 0, part[2]))
-	_bar.top_level = true
-	_bar.visible = false
-	add_child(_bar)
-
 
 func _set_state(new: State) -> void:
 	state = new
@@ -120,12 +108,10 @@ func _give_up(calm: float) -> void:
 
 func _process(delta: float) -> void:
 	if not alive:
-		_bar.visible = false
 		_gone += delta
 		if _gone >= Tuning.num("bear_return"):
 			come_back()
 		return
-	_show_bar()
 	_time += delta
 	_clock += delta
 	_calm = maxf(_calm - delta, 0.0)
@@ -232,15 +218,8 @@ func _pose(delta: float, pace: float) -> void:
 		_legs[i].rotation.x = lerpf(_legs[i].rotation.x, target, ease_ * (1.0 if not swipe else 1.6))
 
 
-func _show_bar() -> void:
-	_bar.visible = angry or health < TOUGH - 0.05
-	var camera := get_viewport().get_camera_3d()
-	if not _bar.visible or camera == null:
-		return
-	_bar.global_transform = Transform3D(camera.global_basis, global_position + Vector3(0, 3.0, 0))
-	var left := clampf(health / TOUGH, 0.0, 1.0)
-	_bar_fill.scale.x = maxf(left, 0.001)
-	_bar_fill.position.x = -0.8 * (1.0 - left)
+func wants_bar() -> bool:
+	return angry or health < TOUGH - 0.05
 
 
 ## Now it's personal.
@@ -266,8 +245,7 @@ func startle() -> void:
 
 
 func struck() -> void:
-	health -= 1.0
-	if health > 0.01:
+	if hurt():
 		hunting.noise.emit("roar", position, 3.0, 14.0)
 		_enrage()
 		return

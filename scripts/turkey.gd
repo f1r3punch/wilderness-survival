@@ -33,6 +33,9 @@ func _ready() -> void:
 	girth = 0.2
 	tall = 1.3
 	loot = {"turkey": 1, "feather": 3}
+	set_tough(2)
+	bar_high = 1.6
+	bar_wide = 0.85
 	var brown := Make.mat(Color(0.36, 0.24, 0.17))
 	var bronze := Make.mat(Color(0.55, 0.36, 0.20))
 	var cream := Make.mat(Color(0.93, 0.84, 0.68))
@@ -161,6 +164,9 @@ func startle() -> void:
 
 
 func struck() -> void:
+	if hurt():
+		startle()
+		return
 	alive = false
 	flying = false
 	_gone = 0.0
@@ -181,6 +187,7 @@ func _come_back() -> void:
 	alarm = 0.0
 	flying = false
 	alive = true
+	health = tough
 	_body.rotation = Vector3.ZERO
 	scale = Vector3.ONE * (1.25 if tom else 1.0)
 	visible = true

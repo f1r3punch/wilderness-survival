@@ -452,6 +452,7 @@ func _discarding(inv) -> void:
 		await _press(KEY_F)
 		await _wait(0.5)
 	Tuning.values["loot"] = 1.0
+	print("      left: ", dropped.call().map(func(p): return [p.item, p.amount, p.position.distance_to(_game.player.position)]), " action ", _game._action, " berries ", inv.count("berries"))
 	_check(dropped.call().size() == 1 and inv.count("berries") in [0, 7], "dropped things can be picked up, same amount")
 	Tuning.values["drop_life"] = 5.0
 	await _wait(6.0)
@@ -513,13 +514,20 @@ func _survive(inv) -> void:
 	await _shot("s4_bunny.png")
 	await _press(KEY_F)
 	await _wait(0.5)
-	_check(not b.alive, "a jab gets a rabbit up close")
+	_check(b.alive and b.health == 1.0, "one jab only hurts a rabbit")
+	await _shot("s4_hurt.png")
+	_put(b, spot + Vector3(1.6, 0, 0))
+	await _wait(0.3)
+	await _press(KEY_F)
+	await _wait(0.5)
+	_check(not b.alive, "a second jab gets it")
 	await _collect_drops()
 	_check(inv.count("meat") == 1 and inv.count("fur") == 1, "it leaves meat and fur")
 	await _go(spot)
 	b = hunt.bunnies[1]
 	_put(b, spot + Vector3(6.0, 0, 0))
 	_game._aim_override = b.position + Vector3(0.4, 0, 0.3)
+	b.health = 1.0
 	var slot: int = _game.hud.selected
 	await _right_click()
 	await _wait(0.12)
@@ -595,7 +603,25 @@ func _survive(inv) -> void:
 	_check(not _game.dead and _game.health > 90.0, "and wake up healthy")
 	_check(player.position.distance_to(build.structures[0].front()) < 0.8, "next to the tent")
 	_check(inv.count("axe") == 1 and inv.count("spear") == 1, "tools are kept")
-	_check(inv.count("wood") + inv.count("stick") + inv.count("meat") + inv.count("cooked_meat") == 0, "food and materials are lost")
+	_check(inv.count("wood") + inv.count("stick") + inv.count("meat") + inv.count("cooked_meat") == 0, "food and materials are dropped")
+	var bags: Array = _game.scenery.pickups.filter(func(p): return is_instance_valid(p) and p.item == "bag")
+	_check(bags.size() == 1 and bags[0].position.distance_to(Vector3(-2.0, bags[0].position.y, 8.0)) < 0.5, "into a bag where you fell")
+	await _go(bags[0].position + Vector3(0, 0.3, 0.9))
+	await _press(KEY_M)
+	await _wait(0.2)
+	await _shot("s12_map_bag.png")
+	_check(_game.hud.map_open() and _game.map.markers().any(func(m): return m[1] == "bag"), "the bag is on the map")
+	await _press(KEY_M)
+	await _wait(0.2)
+	await _shot("s13_bag.png")
+	await _press(KEY_F)
+	await _wait(0.6)
+	_check(inv.count("meat") + inv.count("cooked_meat") > 0 and not _game.scenery.pickups.any(func(p): return is_instance_valid(p) and p.item == "bag"), "picking it up gives everything back")
+	Tuning.values["bag_life"] = 1.0
+	_game.scenery.drop_bag([{"id": "wood", "count": 2}], 3.0, 9.0)
+	await _wait(1.6)
+	_check(not _game.scenery.pickups.any(func(p): return is_instance_valid(p) and p.item == "bag"), "a bag nobody finds vanishes")
+	Tuning.values["bag_life"] = 120.0
 	build.pack_up(build.structures[0])
 	_game.thirst = 0.0
 	_game.health = 0.2
@@ -979,6 +1005,7 @@ func _wild(inv) -> void:
 	inv.add("stick", 10)
 	inv.add("stone", 3)
 	inv.add("wood", 2)
+	inv.add("feather", 1)
 	await _go(Vector3(3.0, 0.2, 7.0))
 	await _press(KEY_C)
 	await _click(_game.hud._tabs["Weapons"])
@@ -1015,7 +1042,11 @@ func _wild(inv) -> void:
 	await _wait(0.12)
 	await _shot("x_arrow_flying.png")
 	await _wait(0.8)
-	_check(not deer.alive and inv.count("arrow") == 3, "an arrow gets a deer and is used up")
+	_check(deer.alive and deer.health == 3.0 and inv.count("arrow") == 3, "an arrow hurts a deer and is used up")
+	await _shot("x_deer_hurt.png")
+	for i in 3:
+		hunt._catch(deer)
+	_check(not deer.alive, "four hits bring a deer down")
 	await _wait(0.8)
 	await _collect_drops()
 	_check(inv.count("venison") == 3 and inv.count("hide") == 1, "a deer leaves venison and a hide")
@@ -1100,7 +1131,13 @@ func _bear(inv) -> void:
 	_game._bitten()
 	_check(_game.dead, "a bite at low health knocks you out")
 	await _wait(4.6)
-	_check(not _game.dead and inv.count("stone") + inv.count("wood") + inv.count("arrow") == wood, "you wake up with all your things")
+	_check(not _game.dead and inv.count("stone") + inv.count("wood") + inv.count("arrow") == 0, "your materials stay where you fell")
+	var bag: Array = _game.scenery.pickups.filter(func(p): return p.item == "bag")
+	var held := 0
+	for stack: Dictionary in (bag[0].contents if bag.size() == 1 else []):
+		if stack["id"] in ["stone", "wood", "arrow"]:
+			held += int(stack["count"])
+	_check(held == wood, "in a bag to go back for")
 	_check(player.position.distance_to(_game.CAMP_SPAWN) < 0.8, "back at camp")
 	_game._aim_override = Vector3.INF
 
@@ -1300,6 +1337,7 @@ func _house(inv) -> void:
 	inv.remove("stone", inv.count("stone"))
 	inv.remove("stick", inv.count("stick"))
 	inv.add("stick", 1)
+	inv.add("feather", 1)
 	_game.hud.close_menus()
 	await _press(KEY_C)
 	await _click(_game.hud._tabs["Weapons"])
@@ -1514,6 +1552,7 @@ func _saving(inv) -> void:
 	_game.thirst = 47.0
 	_game.health = 72.0
 	_game.campfire.fuel = 33.0
+	_game.scenery.drop_bag([{"id": "pelt", "count": 2}], 5.0, 12.0)
 	await _go(_ground(12.0, 9.0))
 	var gone_tree = _game.scenery.harvestables[_game.scenery.harvestables.size() - 1]
 	var gone_at: String = SaveGame._spot(gone_tree)
@@ -1533,6 +1572,9 @@ func _saving(inv) -> void:
 	await _shot("y_loaded.png")
 	_check(player_at().distance_to(lost_at) < 0.6, "you come back where you were")
 	_check(inv.count("axe") == 1 and inv.count("wood") == 9 and inv.count("arrow") == 7, "with the same backpack")
+	var saved_bags: Array = _game.scenery.pickups.filter(func(p): return p.item == "bag")
+	_check(saved_bags.size() == 1 and saved_bags[0].contents[0]["id"] == "pelt", "a lost bag is saved too")
+	_check(_game.map.seen(12.0, 9.0) and not _game.map.seen(Trader.SPOT.x, Trader.SPOT.y), "the map remembers where you've been")
 	_check(absf(_game.hunger - 61.0) < 3.0 and absf(_game.thirst - 47.0) < 3.0 and absf(_game.health - 72.0) < 5.0, "the same bars")
 	_check(absf(_game.campfire.fuel - 33.0) < 3.0, "the same fire")
 	_check(_game.builder.structures.size() == 3 and _game.builder.structures[2].position.distance_to(tent_at) < 0.1, "and the tent still up")
@@ -1607,7 +1649,7 @@ func _garden(squares: int) -> Vector2i:
 			var fine := true
 			for x in range(-1, squares):
 				for z in [-1, 0, 1]:
-					if farm._why_not(cell + Vector2i(x, z)) != "":
+					if farm._why_not(farm._middle(cell + Vector2i(x, z))) != "":
 						fine = false
 			if fine:
 				for p in _game.scenery.pickups:  # nothing to pick up instead of digging
@@ -1615,6 +1657,11 @@ func _garden(squares: int) -> Vector2i:
 						p.take()
 				return cell
 	return Vector2i.ZERO
+
+
+## The soil on that square of the map.
+func _plot(cell: Vector2i) -> Soil:
+	return _game.farm.plot_at(_game.farm._middle(cell))
 
 
 func _beside(cell: Vector2i) -> Vector3:
@@ -1641,6 +1688,7 @@ func _farming(inv) -> void:
 	var cell := _garden(3)
 	_check(cell != Vector2i.ZERO, "there's room for a garden near the camp")
 	await _hold("hoe")
+	farm._turns = -2  # square with the map, so the test can find each square again
 	for i in 3:
 		await _go(_beside(cell + Vector2i(i, 0)))
 		_game._aim_override = farm._middle(cell + Vector2i(i, 0))
@@ -1650,6 +1698,10 @@ func _farming(inv) -> void:
 		await _press(KEY_F)
 		await _wait(0.8)
 	_check(farm.plots.size() == 3, "three squares of soil dug (%d)" % farm.plots.size())
+	var row: Array = farm.plots.values()
+	_check(absf(row[1].position.distance_to(row[0].position) - Soil.SIZE) < 0.01 and row[1].position.y == row[0].position.y and row[2].rotation.y == row[0].rotation.y,
+			"new squares click onto the last one, level and with no gap")
+	_check(absf(_game._terrain.height(row[1].position.x + 0.4, row[1].position.z + 0.4) - row[1].position.y) < 0.03, "the ground under the field is levelled")
 	await _go(Vector3(0.0, 0.2, 1.6))
 	_game._aim_override = _game.campfire.position
 	await _wait(0.2)
@@ -1671,10 +1723,10 @@ func _farming(inv) -> void:
 		await _wait(0.2)
 		await _press(KEY_F)
 		await _wait(0.6)
-		_check(farm.plots[cell + Vector2i(i, 0)].plant == kind, kind + " planted")
+		_check(_plot(cell + Vector2i(i, 0)).plant == kind, kind + " planted")
 	_check(inv.count("carrot_seed") == 1, "planting uses one seed")
 	await _shot("f3_planted.png")
-	var plot = farm.plots[cell]
+	var plot = _plot(cell)
 	Tuning.values["crop_grow"] = 10.0
 	await _wait(1.0)
 	_check(plot.growth == 0.0 and plot.thirsty(), "a dry plant waits")
@@ -1754,7 +1806,7 @@ func _farming(inv) -> void:
 	_game._aim_override = Vector3.INF
 
 	# Saved and loaded.
-	var other = farm.plots[cell + Vector2i(1, 0)]
+	var other = _plot(cell + Vector2i(1, 0))
 	other.sow("pumpkin")
 	other.growth = 0.7
 	other.wet = 0.0
@@ -1762,7 +1814,7 @@ func _farming(inv) -> void:
 	SaveGame.write(_game)
 	await _reopen()
 	farm = _game.farm
-	_check(farm.plots.size() == 2 and farm.plots[cell + Vector2i(1, 0)].plant == "pumpkin" and is_equal_approx(farm.plots[cell + Vector2i(1, 0)].growth, 0.7) and farm.water == 4, "the garden is saved")
+	_check(farm.plots.size() == 2 and _plot(cell + Vector2i(1, 0)).plant == "pumpkin" and is_equal_approx(_plot(cell + Vector2i(1, 0)).growth, 0.7) and farm.water == 4, "the garden is saved")
 	Tuning.values.erase("crop_grow")
 	Tuning.values.erase("cook_time")
 
@@ -1776,16 +1828,22 @@ func _trading(inv) -> void:
 	inv.add("berries", 12)
 	inv.add("wood", 3)
 	inv.add("steak", 1)
-	for i in 4:
-		await _go(_ground(trader._signs[i].position.x + 0.6, trader._signs[i].position.z + 1.6))
-		if i in [0, 2]:
-			await _wait(0.4)
-			await _shot("d1_sign%d.png" % i)
+	_check(not _game.map.seen(Trader.SPOT.x, Trader.SPOT.y), "the trader isn't on the map yet")
+	for i in [1, 3, 6]:
+		var on_road: Vector2 = Terrain.ROAD[i]
+		await _go(_ground(on_road.x, on_road.y))
+		await _wait(0.4)
+		await _shot("d1_road%d.png" % i)
 	var front: Vector3 = trader.position + Vector3(sin(Trader.FACING), 0, cos(Trader.FACING)) * 2.2
 	await _go(_ground(front.x, front.z))
 	player.body.rotation.y = Trader.FACING + PI
 	await _wait(0.6)
 	await _shot("d2_stall.png")
+	_check(_game.map.seen(Trader.SPOT.x, Trader.SPOT.y), "walking there puts the trader on the map")
+	await _press(KEY_M)
+	await _wait(0.3)
+	await _shot("d2_map.png")
+	await _press(KEY_M)
 	_check(_game._action == "trade", "the trader offers to trade")
 	_check(_game._terrain.height(front.x, front.z) - trader.position.y < 0.4, "the stall stands level")
 	await _press(KEY_F)
@@ -1809,7 +1867,7 @@ func _trading(inv) -> void:
 	_check(not _game.hud.trade_open(), "walking away closes it too")
 	await _go(_ground(front.x, front.z + 1.5))
 	_check(not await _build("tent", _ground(front.x, front.z)) and _game.builder.problem == "The trader needs this spot.", "nothing can be built on the stall")
-	inv.lose_loot()
+	inv.take_loot()
 	_check(inv.count("coin") == 3 and inv.count("pumpkin_seed") == 1 and inv.count("wood") == 0, "coins and seeds are kept after collapsing")
 
 
@@ -1842,8 +1900,10 @@ func _birds(inv) -> void:
 	_game._aim_override = prey.position + Vector3(0, 0.4, 0)
 	await _wait(0.2)
 	_game.use_held()
-	await _wait(1.0)
-	_check(not prey.alive, "an arrow gets a turkey")
+	await _wait(0.6)
+	_check(prey.alive and prey.health == 1.0, "one arrow only hurts a turkey")
+	hunt._catch(prey)
+	_check(not prey.alive, "a second brings it down")
 	_check(hunt.turkeys[1].flying or hunt.turkeys[2].flying or hunt.turkeys[1].alarm > 0.0, "the others take fright")
 	await _shot("b2_flying.png")
 	_game._aim_override = Vector3.INF
@@ -1979,12 +2039,19 @@ func _wolves() -> void:
 	var wolf = pack.wolves[0]
 	wolf.struck()
 	_check(wolf.alive and pack.hunting_you, "one hit makes them angry")
-	wolf.struck()
-	_check(not wolf.alive and pack.wolves[1].state == Wolf.State.SCARED, "the second brings it down and the rest run")
+	for i in 6:
+		wolf.struck()
+	await _wait(0.1)
+	await _shot("w4_bars.png")
+	_check(wolf.alive, "seven hits aren't enough")
+	hunt._catch(wolf)
+	_check(not wolf.alive and pack.wolves[1].state == Wolf.State.SCARED, "the eighth brings it down and the rest run")
+	await _collect_drops()
+	_check(_game.inventory.count("steak") == 2 and _game.inventory.count("pelt") == 1, "a wolf leaves steaks and a wolf pelt")
 	await _wait(0.4)
 	await _shot("w4_scared.png")
 
-	# Knocked out by wolves: nothing is lost.
+	# Knocked out by wolves: things are left in a bag.
 	pack.calm = 0.0
 	pack.wolves[1].position = player.position + Vector3(1.0, 0, 0)
 	_game.inventory.add("berries", 5)
@@ -1994,7 +2061,7 @@ func _wolves() -> void:
 	if not _game.dead:
 		_game._bitten(pack.wolves[1], "wolf_bite", "wolves")
 	await _wait(5.0)
-	_check(_game.inventory.count("berries") == had, "being knocked out by wolves costs nothing")
+	_check(_game.inventory.count("berries") == 0 and _game.scenery.pickups.any(func(p): return p.item == "bag"), "being knocked out by wolves drops your %d berries in a bag" % had)
 
 
 ## The new things with the big iPad button.
@@ -2013,6 +2080,10 @@ func _farm_touch(inv) -> void:
 	await _wait(0.3)
 	print("      ", touch._plan())
 	_check(touch._plan()[0] == "Dig", "big button digs")
+	var faced: float = farm.spot_turn
+	await _tap("turn")
+	await _wait(0.3)
+	_check(absf(angle_difference(farm.spot_turn, faced + Farm.TURN)) < 0.01, "the Turn button turns the new square")
 	await _shot("ft1_dig.png")
 	await _tap("action")
 	await _wait(0.9)

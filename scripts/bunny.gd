@@ -25,6 +25,9 @@ var _legs: Array[Node3D] = []
 
 func _ready() -> void:
 	loot = {"meat": 1, "fur": 1}
+	set_tough(2)
+	bar_high = 1.0
+	bar_wide = 0.8
 	var tones: Array[Color] = [Color(0.72, 0.56, 0.40), Color(0.88, 0.84, 0.78), Color(0.55, 0.45, 0.38)]
 	var fur := Make.mat(tones.pick_random())
 	var white := Make.mat(Color(0.97, 0.95, 0.92))
@@ -146,8 +149,11 @@ func _next_hop() -> void:
 	_wait = 0.3
 
 
-## Falls over and vanishes; Hunting leaves the meat.
+## Bolts when hit; the second hit, it falls over and vanishes, and Hunting leaves the meat.
 func struck() -> void:
+	if hurt():
+		startle()
+		return
 	alive = false
 	_gone = 0.0
 	position = hunting.ground(position.x, position.z)
@@ -170,6 +176,7 @@ func _come_back() -> void:
 	alarm = 0.0
 	fleeing = false
 	alive = true
+	health = tough
 	_body.rotation = Vector3.ZERO
 	scale = Vector3.ONE * 1.25
 	visible = true

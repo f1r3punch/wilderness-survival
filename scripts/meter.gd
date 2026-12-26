@@ -54,37 +54,4 @@ func _draw() -> void:
 	draw_circle(c + Vector2(0, 3), 27, Color(0, 0, 0, 0.3), true, -1.0, true)
 	draw_circle(c, 27, Look.FRAME, true, -1.0, true)
 	draw_circle(c, 22, Look.INSET.lerp(Color(0.6, 0.12, 0.08), pulse * 0.6), true, -1.0, true)
-	if kind == "health":
-		_heart(c)
-	elif kind == "food":
-		_drumstick(c)
-	else:
-		_drop(c)
-
-
-func _drumstick(c: Vector2) -> void:
-	var bone := Color(1.0, 0.95, 0.85)
-	draw_line(c + Vector2(-2, 2), c + Vector2(-11, 11), bone, 5.0, true)
-	draw_circle(c + Vector2(-12, 9), 3.6, bone, true, -1.0, true)
-	draw_circle(c + Vector2(-9, 12), 3.6, bone, true, -1.0, true)
-	draw_circle(c + Vector2(4, -4), 10.5, Color(0.80, 0.42, 0.17), true, -1.0, true)
-	draw_circle(c + Vector2(-1, 1), 7.0, Color(0.80, 0.42, 0.17), true, -1.0, true)
-	draw_circle(c + Vector2(6, -7), 4.0, Color(0.95, 0.62, 0.32), true, -1.0, true)
-
-
-func _heart(c: Vector2) -> void:
-	var red := Color(0.93, 0.30, 0.30)
-	draw_circle(c + Vector2(-5.5, -4), 6.8, red, true, -1.0, true)
-	draw_circle(c + Vector2(5.5, -4), 6.8, red, true, -1.0, true)
-	draw_colored_polygon(PackedVector2Array([c + Vector2(-11.6, -1), c + Vector2(0, -5), c + Vector2(11.6, -1), c + Vector2(0, 13)]), red)
-	draw_circle(c + Vector2(-6.5, -5.5), 2.4, Color(1.0, 0.78, 0.75), true, -1.0, true)
-
-
-func _drop(c: Vector2) -> void:
-	# A pointed top joined to a round bottom.
-	var points := PackedVector2Array([c + Vector2(0, -15)])
-	for i in 21:
-		var a := deg_to_rad(-28.0 + i * 236.0 / 20.0)
-		points.append(c + Vector2(cos(a), sin(a)) * 10.0 + Vector2(0, 4))
-	draw_colored_polygon(points, Color(0.42, 0.80, 0.96))
-	draw_circle(c + Vector2(-3.5, 6), 2.8, Color(0.88, 0.98, 1.0), true, -1.0, true)
+	Items.draw_icon(self, {"health": "heart", "food": "cooked_meat", "water": "water"}[kind], c, 34.0)

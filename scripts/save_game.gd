@@ -42,8 +42,11 @@ static func write(game: Node3D) -> void:
 	data["picked"] = picked
 	var taken := {}
 	var dropped: Array = []
+	var bags: Array = []
 	for p: Pickup in game.scenery.pickups:
-		if p.once:
+		if p.item == "bag":
+			bags.append([p.contents.duplicate(true), p.position, p._waited])
+		elif p.once:
 			dropped.append([p.item, p.amount, p.position, p.discarded, p._waited])
 		elif not p.ready_to_take:
 			taken[_spot(p)] = p._waited
@@ -58,6 +61,8 @@ static func write(game: Node3D) -> void:
 	if not game.hunting.bear.alive:
 		data["bear_gone"] = game.hunting.bear._gone
 	data["dropped"] = dropped
+	data["bags"] = bags
+	data["explored"] = game.map.explored
 
 	# Written beside the old one first, so a crash half-way never ruins a good save.
 	var file := FileAccess.open(path + ".new", FileAccess.WRITE)
@@ -130,7 +135,11 @@ static func restore(game: Node3D) -> bool:
 			continue
 		var p: Pickup = game.scenery.discard(d[0], d[1], d[2].x, d[2].z) if d[3] else game.scenery.leave(d[0], d[1], d[2].x, d[2].z)
 		p._waited = d[4]
+	for b: Array in data.get("bags", []):
+		var bag: Pickup = game.scenery.drop_bag(b[0], b[1].x, b[1].z)
+		bag._waited = b[2]
 	game.farm.restore(data.get("farm", []))
+	game.map.remember(data.get("explored", PackedByteArray()))
 	if data.has("bear_gone"):
 		game.hunting.bear.restore_gone(data["bear_gone"])
 	game.inventory.changed.emit()

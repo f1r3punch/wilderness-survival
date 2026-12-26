@@ -52,6 +52,7 @@ func _ready() -> void:
 	_level_trading_post()
 	_far_woods()
 	_clear_trading_post()
+	_clear_road()
 	for h in harvestables:
 		_grid.get_or_add(_cell(h.position.x, h.position.z), []).append(h)
 
@@ -267,6 +268,20 @@ func _clear_trading_post() -> void:
 		if Vector2(p.position.x, p.position.z).distance_to(Trader.SPOT) < 4.0:
 			pickups.erase(p)
 			p.free()
+
+
+## Keeps the road to the trader walkable. Also done last, so nothing else moves.
+func _clear_road() -> void:
+	for h in harvestables.duplicate():
+		if terrain.road_distance(h.position.x, h.position.z) < (1.6 if h.kind == "tree" else h.reach - 0.2):
+			harvestables.erase(h)
+			h.free()
+	for mm in _meadows:
+		for i in mm.instance_count:
+			var t := mm.get_instance_transform(i)
+			if terrain.road_distance(t.origin.x, t.origin.z) < 0.75:
+				t.basis = t.basis.scaled(Vector3.ONE * 0.001)
+				mm.set_instance_transform(i, t)
 
 
 func _stone_circle() -> void:
@@ -545,6 +560,13 @@ func leave(item: String, amount: int, x: float, z: float) -> Pickup:
 	p.rotation.y = randf() * TAU
 	add_child(p)
 	pickups.append(p)
+	return p
+
+
+## Everything a knocked-out camper was carrying, in one sack.
+func drop_bag(stacks: Array, x: float, z: float) -> Pickup:
+	var p := discard("bag", 1, x, z)
+	p.contents = stacks
 	return p
 
 

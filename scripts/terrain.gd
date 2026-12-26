@@ -16,6 +16,11 @@ const FALLS := Vector2(-13.0, -9.0)  # foot of the waterfall, on the far side of
 const CLIFF_HEIGHT := 4.2
 const TOP_HALF := 0.95  # half the width of the stream on the clifftop
 
+## The faint dirt road from camp to the trader's stall.
+const ROAD: Array[Vector2] = [Vector2(0.0, -2.0), Vector2(0.9, -7.0), Vector2(1.4, -12.0), Vector2(-0.4, -18.0), Vector2(0.2, -23.0),
+		Vector2(1.8, -28.0), Vector2(4.6, -34.0), Vector2(5.6, -39.0), Vector2(4.5, -44.4)]
+var _road := _smooth(ROAD)
+
 # Cliff directions: "back" points away from the pond into the cliff, "side" runs along its face.
 var cliff_back := (FALLS - POND).normalized()
 var cliff_side := cliff_back.orthogonal()
@@ -28,7 +33,7 @@ const PAD_EDGE := 0.75  # flat ground this far out from a floor
 const PAD_REACH := 6.0  # nothing further than this from the middle of a floor is changed
 const PAD_DEEP := 2.5  # the most the ground is dug away or filled in
 
-var _pads := {}  # floor -> [middle, direction it faces, height of the ground under it]
+var _pads := {}  # floor or soil -> [middle, direction it faces, ground height under it, half width, flat edge, reach]
 var _pad_cells := {}  # square of the map -> the pads that shape it
 var _chunks := {}  # corner -> its piece of ground
 var _stale := {}  # corners to build again
@@ -143,16 +148,27 @@ func ground_kind(at: Vector3) -> String:
 	var u := from_falls.dot(cliff_back)
 	if u > -0.4 and u < 1.7 and absf(from_falls.dot(cliff_side)) < 6.0:
 		return "stone"
-	if Vector2(at.x, at.z).length() < 3.2 or pd < POND_RADIUS + 1.0 or r.x < r.z + 0.7:
+	if Vector2(at.x, at.z).length() < 3.2 or pd < POND_RADIUS + 1.0 or r.x < r.z + 0.7 or road_distance(at.x, at.z) < 0.7:
 		return "dirt"
 	return "grass"
 
 
+## How far a spot is from the middle of the road (a big number when nowhere near).
+func road_distance(x: float, z: float) -> float:
+	if x < -4.0 or x > 9.0 or z > 0.0 or z < -48.0:
+		return 100.0
+	var p := Vector2(x, z)
+	var best := 100.0
+	for i in _road.size() - 1:
+		best = minf(best, p.distance_to(Geometry2D.get_closest_point_to_segment(p, _road[i], _road[i + 1])))
+	return best
+
+
 ## Levels the ground under a floor, with gentle banks around it, so a house can stand on a hillside.
-func add_pad(key: Object, at: Vector3, turned: float) -> void:
-	var pad := [Vector2(at.x, at.z), Vector2.from_angle(turned), at.y - 0.12]
+func add_pad(key: Object, at: Vector3, turned: float, half := Structure.CELL / 2.0, edge := PAD_EDGE, under := 0.12, reach := PAD_REACH) -> void:
+	var pad := [Vector2(at.x, at.z), Vector2.from_angle(turned), at.y - under, half, edge, reach]
 	_pads[key] = pad
-	for cell in _pad_squares(pad[0]):
+	for cell in _pad_squares(pad):
 		_pad_cells.get_or_add(cell, []).append(pad)
 	_reshape(pad[0])
 
@@ -162,17 +178,19 @@ func remove_pad(key: Object) -> void:
 		return
 	var pad: Array = _pads[key]
 	_pads.erase(key)
-	for cell in _pad_squares(pad[0]):
+	for cell in _pad_squares(pad):
 		_pad_cells[cell].erase(pad)
 		if _pad_cells[cell].is_empty():
 			_pad_cells.erase(cell)
 	_reshape(pad[0])
 
 
-func _pad_squares(at: Vector2) -> Array[Vector2i]:
+func _pad_squares(pad: Array) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
-	for cx in range(floori((at.x - PAD_REACH) / RIVER_CELL), floori((at.x + PAD_REACH) / RIVER_CELL) + 1):
-		for cz in range(floori((at.y - PAD_REACH) / RIVER_CELL), floori((at.y + PAD_REACH) / RIVER_CELL) + 1):
+	var at: Vector2 = pad[0]
+	var reach: float = pad[5]
+	for cx in range(floori((at.x - reach) / RIVER_CELL), floori((at.x + reach) / RIVER_CELL) + 1):
+		for cz in range(floori((at.y - reach) / RIVER_CELL), floori((at.y + reach) / RIVER_CELL) + 1):
 			out.append(Vector2i(cx, cz))
 	return out
 
@@ -209,9 +227,9 @@ func height(x: float, z: float) -> float:
 		var from: Vector2 = p - pad[0]
 		var way: Vector2 = pad[1]
 		# Turning by rotation.y goes the other way round from Vector2's angles.
-		var local := Vector2(from.x * way.x - from.y * way.y, from.x * way.y + from.y * way.x).abs() - Vector2.ONE * Structure.CELL / 2.0
-		var d := local.max(Vector2.ZERO).length()
-		var spread := maxf(d - PAD_EDGE, 0.0) * PAD_SLOPE
+		var local: Vector2 = Vector2(from.x * way.x - from.y * way.y, from.x * way.y + from.y * way.x).abs() - Vector2.ONE * pad[3]
+		var d: float = local.max(Vector2.ZERO).length()
+		var spread := maxf(d - float(pad[4]), 0.0) * PAD_SLOPE
 		shaped = clampf(shaped, pad[2] - spread, pad[2] + spread)
 		if d < closest:
 			closest = d
@@ -260,6 +278,11 @@ func _color(x: float, z: float) -> Color:
 	var u := from_falls.dot(cliff_back)
 	var v := absf(from_falls.dot(cliff_side))
 	c = c.lerp(Color(0.44, 0.42, 0.43), smoothstep(-0.5, 0.1, u) * (1.0 - smoothstep(1.2, 1.9, u)) * (1.0 - smoothstep(5.0, 8.0, v)))
+	# Worn earth along the road: patchy at the edges, with grass still poking through.
+	var road := road_distance(x, z)
+	if road < 3.0:
+		var worn := 1.0 - smoothstep(0.35, 1.15, road + _patches.get_noise_2d(x * 4.0, z * 4.0) * 0.45)
+		c = c.lerp(Color(0.55, 0.42, 0.25), worn * (0.66 + n * 0.25))
 	var r := river_at(x, z)
 	c = c.lerp(Color(0.66, 0.57, 0.40), 1.0 - smoothstep(r.z + 0.1, r.z + 0.9, r.x))
 	c = c.lerp(Color(0.36, 0.38, 0.33), 1.0 - smoothstep(r.z * 0.4, r.z, r.x))

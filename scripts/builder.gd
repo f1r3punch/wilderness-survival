@@ -315,26 +315,32 @@ func _add(kind: String, at: Vector3, turned: float) -> Structure:
 	return s
 
 
-## Levels the ground for a floor, or lets it go back to how it was. Whatever stands nearby moves with it.
+## Levels the ground for a floor, or lets it go back to how it was.
 func _level(s: Structure, on: bool) -> void:
+	level_ground(s.position, func() -> void:
+		if on:
+			terrain.add_pad(s, s.position, s.rotation.y)
+		else:
+			terrain.remove_pad(s))
+
+
+## Runs something that reshapes the ground around a spot. Whatever stands nearby moves with it.
+func level_ground(at: Vector3, change: Callable) -> void:
 	var moving: Array[Node3D] = []
-	moving.append_array(scenery.near(s.position.x, s.position.z, 2))
-	moving.append_array(obstacles)
+	moving.append_array(scenery.near(at.x, at.z, 2))
+	moving.append_array(obstacles.filter(func(o: Node3D) -> bool: return not o is Soil))  # soil keeps its level
 	moving.append_array(scenery.pickups)
 	for other in structures:
 		if other.slot() in ["free", "furniture"] and floor_under(other.position) == null:
 			moving.append(other)
 	var before := {}
 	for n in moving:
-		if _flat(n.position, s.position) < Terrain.PAD_REACH:
+		if _flat(n.position, at) < Terrain.PAD_REACH:
 			before[n] = terrain.height(n.position.x, n.position.z)
-	if on:
-		terrain.add_pad(s, s.position, s.rotation.y)
-	else:
-		terrain.remove_pad(s)
+	change.call()
 	for n: Node3D in before:
 		n.position.y += terrain.height(n.position.x, n.position.z) - before[n]
-	if _flat(player.position, s.position) < Terrain.PAD_REACH:
+	if _flat(player.position, at) < Terrain.PAD_REACH:
 		player.position.y = maxf(player.position.y, terrain.height(player.position.x, player.position.z) + 0.05)
 
 

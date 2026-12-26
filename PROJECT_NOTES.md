@@ -16,14 +16,15 @@ A cosy forest survival game made in Godot 4.8.
 | 1 to 8 | Hold a hotbar item |
 | Left click | Eat the food in your hand, swing your tool, stab with the spear, shoot the bow, or place a tent |
 | Right click (spear in hand) | Throw the spear where the mouse points; pick it up again with F |
-| R | Turn the tent before placing it |
+| R | Turn what you're placing, or a new patch of soil; at empty soil, pick the next kind of seed |
+| M, or click the small map | Open or close the big map |
 | X | Pack up what you built, or remove a stump, bush or square of soil |
 | Tab (or I) | Open the backpack; drag items to move them |
 | C | Open the crafting menu |
 | Right click in backpack | Eat food |
 | H, or the ? button | Show or hide the list of controls |
 | Esc, or the Menu button | Close a menu, or open the game menu (sound, keys, debug sliders) |
-| Q and E | Turn the camera left and right |
+| Q and E, or drag with the middle mouse button | Turn the camera left and right |
 | Mouse wheel | Zoom |
 | F1 | Debug menu: sliders for drain rates, regrow times, speeds and more |
 
@@ -35,26 +36,28 @@ A cosy forest survival game made in Godot 4.8.
 4. Make a fishing pole (4 sticks, 1 wood), stand by the pond, press F to cast, and press F again when the "!" appears.
 5. Cook at the campfire: 1 raw fish, or 5 berries.
 6. Eat to keep your food bar up, and drink with F to keep your water bar up. If either is empty you walk slowly and lose health. With both over 40% you slowly heal.
-7. At zero health you collapse and wake at your newest tent (or the campfire). You keep tools and packed tents, but lose food and materials.
+7. At zero health you collapse and wake at your newest tent (or the campfire). You keep tools and packed tents, but your food and materials stay in a sack where you fell. It's marked on the map for 2 minutes, then it's gone.
 8. Make a tent (6 sticks, 8 wood), hold it, point with the mouse and press F. Green means it fits.
-9. Hunt bunnies with the spear. Running scares them; walking straight up leaves just enough time to stab, or throw from further away. Cook the meat.
+9. Hunt bunnies with the spear (2 hits; every animal shows a health bar once struck). Running scares them; walking straight up leaves just enough time to stab, or throw from further away. Cook the meat.
 10. The campfire burns wood: a full fire lasts 8 minutes and each log adds 2. If it goes out you can't cook until you add wood (F at the fire, or F with wood in hand).
-11. Make a bow (5 sticks, 1 wood) and arrows (2 sticks and 1 stone make 4). Each arrow works once. The number on the bow is how many are left.
-12. Deer live in the outer woods, most of them in the flower meadow to the south-east (down and right from camp). They hear you from far away. One arrow gets a deer, which leaves 3 venison and a hide.
-13. A bear lives in a rock cave to the north-east (up and right). Come close and it stands up and roars: run! A bite takes 15 health. If you shoot it, it gets angry and chases you anywhere until you're far away, at camp or under your own roof; shoot again and it comes back. Eight hits kill it (a bar shows how it's doing) and it leaves 4 steaks and 2 hides. Another moves in after 10 minutes. If it knocks you out you keep all your things.
-14. Meats differ: rabbit is a small meal, venison is juicy and helps thirst, bear steak fills you up most but makes you thirsty. Rabbits also leave fur.
+11. Make a bow (5 sticks, 1 wood) and arrows (2 sticks, 1 stone and 1 feather make 4). Each arrow works once. The number on the bow is how many are left.
+12. Deer live in the outer woods, most of them in the flower meadow to the south-east (down and right from camp). They hear you from far away. It takes 4 hits to get a deer, which leaves 3 venison and a hide.
+13. A bear lives in a rock cave to the north-east (up and right). Come close and it stands up and roars: run! A bite takes 15 health. If you shoot it, it gets angry and chases you anywhere until you're far away, at camp or under your own roof; shoot again and it comes back. Eight hits kill it (a bar shows how it's doing) and it leaves 4 steaks and 2 hides. Another moves in after 10 minutes. If it knocks you out, your things wait in a sack where you fell.
+14. Meats differ: rabbit is a small meal, venison is juicy and helps thirst, steak fills you up most but makes you thirsty. Rabbits also leave fur.
 15. Build a house (Make, then House): floors first, then walls, windows and doors on the sides of a floor, then roofs (sloped, corner, peaked, pointed, flat). Pieces snap together and the ground levels itself under a floor. F opens doors and chests. A bed (needs hide and fur) is where you wake up. A chest holds 16 stacks. While you are inside, the roof and the walls nearest the camera disappear (their bottom log stays) so you can see the room; turning the camera swaps which walls are hidden.
 16. X packs up anything you built, digs out a stump, or removes a berry bush for good. Nothing grows back through a building.
 17. Crafting and cooking also use what is in any chest within 15 metres (about six floor pieces). Your backpack is used first, then the nearest chest.
 
-18. The trader's stall is in the woods to the north (straight up from camp); follow the signposts. The trader pays coins for almost anything you gather and sells seeds: carrots 1 coin, potatoes 2, pumpkins 4. "All" sells every full lot at once.
-19. Farming: make a hoe (4 sticks, 2 stones) and a watering can (3 wood, 1 stone). Hold the hoe and press F to dig soil nearly anywhere. Press F at the soil to plant seeds. Fill the can at the pond or river (10 waterings), hold it and press F to water. A plant takes 5 minutes to grow and needs water twice; a blue drop above it means it's thirsty. Dry plants wait, they never die. X removes empty soil; with the hoe in hand it digs up a plant too and gives the seeds back.
+18. The trader's stall is in the woods to the north; a faint dirt road leads there from camp. The trader pays coins for almost anything you gather and sells seeds: carrots 1 coin, potatoes 2, pumpkins 4. "All" sells every full lot at once.
+19. Farming: make a hoe (4 sticks, 2 stones) and a watering can (3 wood, 1 stone). Hold the hoe and press F to plow soil nearly anywhere; the ground levels itself. New squares click onto the sides of a field with no gaps. The first square lines up with a nearby house, and R turns it. At empty soil, a row of seed packets lets you choose what to plant; then press F. Fill the can at the pond or river (10 waterings), hold it and press F to water. A plant takes 5 minutes to grow and needs water twice; a blue drop above it means it's thirsty. Dry plants wait, they never die. X removes empty soil; with the hoe in hand it digs up a plant too and gives the seeds back.
 20. Vegetables can be eaten raw, sold, or cooked (baked potato, roast pumpkin, vegetable stew).
-21. Crows come for vegetables that are well grown. You have about 12 seconds to run at one before it eats the plant. A scarecrow (5 sticks, 2 wood, under Structures) keeps them 9 metres away.
-22. Wild turkeys live in small flocks. They leave meat and feathers, and fly off when frightened.
-23. Three packs of 2 or 3 wolves roam far out in the wilderness and move around, so you meet them by chance. They never come within 40 metres of the campfire or 26 metres of anything you've built. They growl first: run toward home. A bite takes 8 health. Two hits bring a wolf down (fur and a hide) and the others run away. If they knock you out you keep all your things.
+21. Crows come for vegetables that are well grown. You have about 12 seconds to run at one before it eats the plant. A scarecrow (5 sticks, 2 wood, 2 fur, under Structures) keeps them 9 metres away.
+22. Wild turkeys live in small flocks. They take 2 hits, leave meat and feathers, and fly off when frightened.
+23. Three packs of 2 or 3 wolves roam far out in the wilderness and move around, so you meet them by chance. They never come within 40 metres of the campfire or 26 metres of anything you've built. They growl first: run toward home. A bite takes 8 health. Eight hits bring a wolf down (2 steaks, a wolf pelt and a hide) and the others run away. If they knock you out, your things wait in a sack where you fell.
 
-Coins and seeds are kept when you collapse, like tools.
+Coins and seeds are kept when you collapse, like tools. Your coins show in the top corner of the backpack.
+
+24. The map starts hidden and fills in as you walk. The small map (bottom right) turns with the camera; the big one has north at the top. The trader and the bear's cave appear once you've found them.
 
 The game saves by itself every 10 seconds and when it is closed. Menu, then Start over, begins a new game (it asks first).
 
@@ -82,9 +85,13 @@ Waiting for the user:
 
 The user tried the houses and big map version on the iPads: "working flawless".
 
+6. From the feedback round (map, new icons, plowed soil, tougher animals, dropped sack): how do they feel? Are wolves at 8 hits and deer at 4 too hard for the kids?
+
 Saving, bow, deer, bear, bigger map, houses, camera turning and crafting from chests were built on 2026-12-25 and uploaded to GitHub the same day.
 
 Farming, the trader, turkeys, crows, scarecrows and wolves were built on 2026-12-25 too. They are saved on this PC but not uploaded to GitHub, so the iPads do not have them yet.
+
+The first playtest feedback round (map, little 3D icons, plowed soil, seed picker, dirt road instead of signposts, tougher animals, sack of dropped things, smaller bars at the top left, iPad button moved up) was also done on 2026-12-25, saved on this PC only.
 
 ## iPad version (started 2026-12-25)
 
@@ -112,7 +119,7 @@ Farming, the trader, turkeys, crows, scarecrows and wolves were built on 2026-12
 
 ## Look of the menus
 
-Carved wood and cream, set in `scripts/look.gd`. Health, food and water sit bottom left with no panel behind them. There is no berry counter, and no panel behind the hotbar.
+Carved wood and cream, set in `scripts/look.gd`. Health, food and water sit top left with no panel behind them. There is no berry counter, and no panel behind the hotbar.
 
 ## For Claude
 
@@ -122,12 +129,13 @@ Carved wood and cream, set in `scripts/look.gd`. Health, food and water sit bott
 
 - `scripts/structure.gd` holds every kind of building (add to KINDS and give it a shape); `builder.gd` previews, places and packs them up. The campfire is not a Structure yet. `Terrain.add_pad()` levels the ground under each floor, and `Scenery.settle()` moves grass and flowers to match.
 - `scripts/hunting.gd` runs the animals (`bunny.gd`, `deer.gd`, `bear.gd`, `turkey.gd`, `wolf.gd`, `crow.gd`, all built on `animal.gd`) and everything thrown or shot.
-- `scripts/farm.gd` owns the garden (`soil.gd` is one square) and sends the crow. `wolf_pack.gd` decides where a pack lives and when it chases; `Hunting.is_wild()` is the rule that keeps wolves away from home (the user insists on it). `trader.gd` is the stall and signposts; prices are `SELL` and `BUY` in `items.gd`.
+- `scripts/farm.gd` owns the garden (`soil.gd` is one square) and sends the crow. `wolf_pack.gd` decides where a pack lives and when it chases; `Hunting.is_wild()` is the rule that keeps wolves away from home (the user insists on it). `trader.gd` is the stall (the road is `Terrain.ROAD`); prices are `SELL` and `BUY` in `items.gd`.
 - `scripts/save_game.gd` saves to `user://saved_game.dat`. Trees, bushes and loose things are remembered by position, so don't move existing ones in an update; add new ones instead. Anything new that should be remembered has to be added there.
 - The outer woods, meadow and cave are made by `_outer_woods()` in `scenery.gd`, after the first forest, so the first forest stays put. The far woods, three more meadows and the stone circle are made last by `_far_woods()`. The player can walk 80 metres from camp (`Player.LIMIT`).
 - The debug menu's defaults in `scripts/tuning.gd` are the real game balance. Debug changes are not saved, so ask the user for numbers they like and put them there.
 - `terrain.gd` decides where the river runs; `river.gd` draws it.
-- All shapes and icons are built by the scripts in `scripts/`; there are no imported art files (only sounds).
+- All shapes are built by the scripts in `scripts/`. The only imported files are sounds and the item icons in `icons/`, which are photos of little 3D models: change a model in `tools/make_icons.gd`, run `godot --path . -s res://tools/make_icons.gd` (needs a window), then `godot --path . --headless --import`, and commit the PNGs. A new item needs a model there.
+- `scripts/world_map.gd` is both maps and the fog; the uncovered area is saved.
 - Automatic play test (saves screenshots):
   `godot --path . -s res://tests/smoke_test.gd -- <screenshot folder> [gather|camp|world|moves|sound|survive|discard|wild|bear|house|save|farm|trader|birds|wolves|touch --touch|farmtouch --touch]`  (add `--audio-driver Dummy` so tests stay silent; run the parts side by side, about four at a time, to save time)
 

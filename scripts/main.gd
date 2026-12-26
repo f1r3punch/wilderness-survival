@@ -27,6 +27,8 @@ var builder := Builder.new()
 var hunting := Hunting.new()
 var farm := Farm.new()
 var trader := Trader.new()
+var map := WorldMap.new()
+var chosen_seed := ""  # picked in the seed selector
 var health := 100.0
 var dead := false
 var hunger := 100.0
@@ -162,6 +164,11 @@ func _ready() -> void:
 	hud.buy_pressed.connect(buy)
 	hud.discard_pressed.connect(discard)
 	hud.help_pressed.connect(_toggle_help)
+	hud.seed_pressed.connect(func(id: String) -> void:
+		chosen_seed = id
+		sounds.play("click", Vector3.INF, -14.0))
+	map.game = self
+	add_child(map)
 	hud.fuel_pressed.connect(feed_fire)
 	hud.slot_clicked.connect(func() -> void: sounds.play("click", Vector3.INF, -14.0))
 	if SaveGame.restore(self):
@@ -192,7 +199,7 @@ func _setup_input() -> void:
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
 		"move_up": [KEY_W, KEY_UP], "move_down": [KEY_S, KEY_DOWN],
 		"interact": [KEY_F], "bag": [KEY_TAB, KEY_I], "craft": [KEY_C], "help": [KEY_H], "run": [KEY_SHIFT], "debug": [KEY_F1], "close": [KEY_ESCAPE],
-		"turn": [KEY_R], "pack": [KEY_X], "camera_left": [KEY_Q], "camera_right": [KEY_E]}
+		"turn": [KEY_R], "pack": [KEY_X], "map": [KEY_M], "camera_left": [KEY_Q], "camera_right": [KEY_E]}
 	for i in Inventory.HOTBAR:
 		keys["slot_%d" % (i + 1)] = [KEY_1 + i]
 	for action: String in keys:
@@ -344,6 +351,7 @@ func _process(delta: float) -> void:
 	player.body.biting = fishing.state == Fishing.State.BITE
 
 	_find_action()
+	_update_seed_picker()
 	# Holding F keeps gathering whatever is lying around.
 	var keeps_going := _action == "pickup" or (_action == "plot" and _job(_target as Soil) in ["pick", "water"] and _can_do(_target as Soil))
 	if keeps_going and _busy <= 0.0 and Input.is_action_pressed("interact") and not hud.menu_open():
@@ -416,8 +424,8 @@ func start_over() -> void:
 	queue_free()
 
 
-## Fall over, fade out, and wake at the tent (or the campfire) without food or materials.
-## Being knocked out by an animal costs nothing.
+## Fall over, fade out, and wake at the tent (or the campfire). Food and materials stay behind in a bag
+## where the camper fell, shown on the map for a couple of minutes.
 func _pass_out(knocked_by := "") -> void:
 	dead = true
 	player.frozen = true
@@ -446,6 +454,13 @@ func _pass_out(knocked_by := "") -> void:
 	hud.fade(true, "The %s knocked you out." % knocked_by if knocked_by != "" else "You collapsed from %s." % why)
 	await get_tree().create_timer(2.4).timeout
 
+	# Whatever was being carried stays where the camper fell.
+	var fell := player.position
+	if terrain_wet(fell):
+		fell = CAMP_SPAWN if Vector2(fell.x, fell.z).length() < 6.0 else _dry_spot(fell)
+	var stacks := inventory.take_loot()
+	if not stacks.is_empty():
+		scenery.drop_bag(stacks, fell.x, fell.z)
 	var tent := builder.spawn_point()
 	player.velocity = Vector3.ZERO
 	player.position = CAMP_SPAWN
@@ -455,7 +470,6 @@ func _pass_out(knocked_by := "") -> void:
 	player.body.rotation.x = 0.0
 	player.body.position.y = 0.0
 	_place_camera(1.0)
-	var lost := false if knocked_by != "" else inventory.lose_loot()
 	health = 100.0
 	hunger = 60.0
 	thirst = 60.0
@@ -468,7 +482,44 @@ func _pass_out(knocked_by := "") -> void:
 	save_game()
 	hud.fade(false)
 	hud.message("You woke up %s.%s" % ["at your %s" % tent.kind if tent else "by the campfire",
-			" Your food and materials are gone." if lost else ""])
+			"" if stacks.is_empty() else " Your things are on the map!"])
+
+
+func terrain_wet(at: Vector3) -> bool:
+	return _terrain.pond_distance(at.x, at.z) < Terrain.POND_RADIUS + 0.3 or _terrain.in_river(at.x, at.z, 0.3)
+
+
+## The closest dry ground on the way back to camp.
+func _dry_spot(from: Vector3) -> Vector3:
+	var p := from
+	for i in 40:
+		p = p.move_toward(Vector3(0, p.y, 0), 0.4)
+		if not terrain_wet(p):
+			break
+	return p
+
+
+## Picks up as much of a lost bag as fits.
+func _pick_up_bag(bag: Pickup) -> void:
+	var left: Array = []
+	var lines: PackedStringArray = []
+	for stack: Dictionary in bag.contents:
+		if inventory.add(stack["id"], int(stack["count"])):
+			lines.append("+%d %s" % [stack["count"], Items.title(stack["id"])])
+		else:
+			left.append(stack)
+	bag.contents = left
+	if not lines.is_empty():
+		_pop("\n".join(lines), bag.position)
+		player.face(bag.position)
+		player.play("pickup")
+		sounds.play_later(0.12, "pick_wood", bag.position, -9.0)
+	if left.is_empty():
+		scenery.pickups.erase(bag)
+		bag.take()
+		hud.message("You got your things back!")
+	else:
+		hud.message("Your backpack is full.")
 
 
 ## The spot on the ground under the mouse.
@@ -594,9 +645,52 @@ func _pack_up() -> void:
 	hud.message("%s packed up." % Items.title(s.kind))
 
 
+## The seeds that would be planted now: in hand, else picked in the selector, else the first carried.
+func seed_to_plant() -> String:
+	var held := held_item()
+	if not held.ends_with("_seed") and chosen_seed != "" and inventory.count(chosen_seed) > 0:
+		return chosen_seed
+	return farm.seeds(inventory, held)
+
+
+## Every kind of seed being carried.
+func _seeds_carried() -> Array[String]:
+	var out: Array[String] = []
+	for kind: String in Soil.PLANTS:
+		if inventory.count(Soil.PLANTS[kind]["seed"]) > 0:
+			out.append(Soil.PLANTS[kind]["seed"])
+	return out
+
+
+## The row of seeds to choose from, while standing at soil that's ready for planting.
+func _update_seed_picker() -> void:
+	var sowing := _action == "plot" and not hud.menu_open() and not dead and (_target as Soil).plant == ""
+	if not sowing:
+		hud.show_seeds([], "")
+		return
+	var list: Array = []
+	for id in _seeds_carried():
+		list.append([id, inventory.count(id)])
+	hud.show_seeds(list, seed_to_plant())
+
+
+## R at empty soil moves along to the next kind of seed.
+func _next_seed() -> void:
+	var all := _seeds_carried()
+	if all.size() < 2:
+		return
+	chosen_seed = all[(all.find(seed_to_plant()) + 1) % all.size()]
+	# A packet in the hand wins over the selector, so swap it too.
+	if held_item().ends_with("_seed"):
+		for i in Inventory.HOTBAR:
+			if inventory.id_at(i) == chosen_seed:
+				hud.select(i)
+	sounds.play("click", Vector3.INF, -14.0)
+
+
 ## The square of soil beside the camper, or null.
 func _soil_here() -> Soil:
-	return farm.nearest(player.position, player.body.rotation.y, farm.seeds(inventory, held_item()) != "", inventory.count("can") > 0)
+	return farm.nearest(player.position, player.body.rotation.y, seed_to_plant() != "", inventory.count("can") > 0)
 
 
 ## Soil that X would dig up: only when it's empty, or with the hoe in hand, so plants are safe from a slip.
@@ -636,7 +730,7 @@ func _crow_came(at: Vector3) -> void:
 
 
 func _job(plot: Soil) -> String:
-	return farm.job(plot, farm.seeds(inventory, held_item()) != "", inventory.count("can") > 0)
+	return farm.job(plot, seed_to_plant() != "", inventory.count("can") > 0)
 
 
 ## Has the camper got the right thing in hand for it?
@@ -661,15 +755,16 @@ func _dig() -> void:
 		hud.message(farm.problem)
 		return
 	_busy = 0.6
-	var cell := farm.aimed
-	player.face(farm._middle(cell))
+	var at := farm.spot
+	var turned := farm.spot_turn
+	player.face(at)
 	player.swing()
 	sounds.play_later(0.1, "whoosh", Vector3.INF, -14.0)
 	await get_tree().create_timer(0.28).timeout
-	if dead or farm.plots.has(cell):
+	if dead or farm._taken(at):
 		return
-	farm.add_plot(cell)
-	sounds.play("step_dirt", farm._middle(cell), 2.0)
+	farm.add_at(at, turned)
+	sounds.play("step_dirt", at, 2.0)
 
 
 func _tend(plot: Soil) -> void:
@@ -685,7 +780,7 @@ func _tend(plot: Soil) -> void:
 				sounds.play_later(0.12, "pick_berries", plot.position, -6.0)
 				plot.clear()
 		"plant":
-			var seed_ := farm.seeds(inventory, held_item())
+			var seed_ := seed_to_plant()
 			if inventory.remove(seed_, 1):
 				_busy = 0.5
 				player.face(plot.position)
@@ -896,7 +991,7 @@ func _find_action() -> void:
 		_action = "fire"
 	var soil := _soil_here()
 	if _action == "":
-		if held_item() == "hoe" and not farm.plots.has(farm.aimed):
+		if held_item() == "hoe" and farm.aimed == null:
 			_action = "till"
 		elif held_item() == "can" and farm.water < Farm.CAN_FULL and _near_water(here):
 			_action = "fill"
@@ -928,7 +1023,7 @@ func _find_action() -> void:
 		"trade":
 			hud.show_prompt("F  Trade")
 		"till":
-			hud.show_prompt("F  Dig soil here" if farm.problem == "" else farm.problem)
+			hud.show_prompt("F  Dig soil here     (R to turn it)" if farm.problem == "" else farm.problem)
 		"fill":
 			hud.show_prompt("F  Fill your watering can")
 		"plot":
@@ -936,7 +1031,7 @@ func _find_action() -> void:
 				"pick":
 					hud.show_prompt("F  Pick %s" % _crop_name(soil.plant))
 				"plant":
-					hud.show_prompt("F  Plant %s" % Items.title(farm.seeds(inventory, held_item())).to_lower())
+					hud.show_prompt("F  Plant %s" % Items.title(seed_to_plant()).to_lower())
 				"water":
 					hud.show_prompt("F  Water" if held_item() == "can" else "Water it: hold your watering can")
 		"structure":
@@ -950,7 +1045,7 @@ func _find_action() -> void:
 		"drink":
 			hud.show_prompt("F  Drink water")
 		"pickup":
-			hud.show_prompt("F  Pick up %s" % {"stick": "sticks", "stone": "stones", "wood": "log", "spear": "spear"}.get((_target as Pickup).item, Items.title((_target as Pickup).item).to_lower()))
+			hud.show_prompt("F  Pick up your things" if (_target as Pickup).item == "bag" else "F  Pick up %s" % {"stick": "sticks", "stone": "stones", "wood": "log", "spear": "spear"}.get((_target as Pickup).item, Items.title((_target as Pickup).item).to_lower()))
 		"bush":
 			hud.show_prompt("F  Pick berries     (X to remove the bush)")
 		"fire":
@@ -991,7 +1086,9 @@ func interact() -> void:
 		"pickup":
 			var p := _target as Pickup
 			_busy = 0.3
-			if _gain({p.item: p.amount}, p.position, not p.discarded):
+			if p.item == "bag":
+				_pick_up_bag(p)
+			elif _gain({p.item: p.amount}, p.position, not p.discarded):
 				if p.item == "spear" and not p.discarded:
 					_return_spear()
 				player.face(p.position)
@@ -1113,8 +1210,14 @@ func _gain(loot: Dictionary, at: Vector3, bonus := true) -> bool:
 			hud.message("Your backpack is full.")
 			return false
 		lines.append("+%d %s" % [amount, Items.title(id)])
+	_pop("\n".join(lines), at)
+	return true
+
+
+## A note that floats up from a spot and fades.
+func _pop(text: String, at: Vector3) -> void:
 	var pop := Label3D.new()
-	pop.text = "\n".join(lines)
+	pop.text = text
 	pop.font_size = 72
 	pop.outline_size = 20
 	pop.pixel_size = 0.006
@@ -1126,7 +1229,6 @@ func _gain(loot: Dictionary, at: Vector3, bonus := true) -> bool:
 	t.tween_property(pop, "position:y", pop.position.y + 1.0, 1.1)
 	t.tween_property(pop, "modulate:a", 0.0, 1.1).set_delay(0.4)
 	t.chain().tween_callback(pop.queue_free)
-	return true
 
 
 ## Drops a whole slot on the ground just in front of the camper.
@@ -1282,7 +1384,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("help"):
 		_toggle_help()
 	elif event.is_action_pressed("turn"):
-		builder.turn()
+		if Items.is_structure(held_item()):
+			builder.turn()
+		elif held_item() == "hoe":
+			farm.turn()
+		elif _action == "plot":
+			_next_seed()
+	elif event.is_action_pressed("map"):
+		hud.toggle_map()
+		_menu_sound()
 	elif event.is_action_pressed("pack"):
 		if not hud.menu_open():
 			_pack_up()
@@ -1297,6 +1407,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			debug.toggle()
 		else:
 			_toggle_settings()
+	elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_MIDDLE and not hud.menu_open() and not touch:
+		look(Vector2(event.relative.x, 0.0))  # like Q and E, by dragging the wheel button
 	elif event is InputEventMouseButton and event.pressed:
 		# On the iPad a tap on the world does nothing; the buttons do the work.
 		if touch and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:

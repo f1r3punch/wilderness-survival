@@ -52,15 +52,15 @@ func buttons() -> Dictionary:
 		return out
 	out["bag"] = {"at": Vector2(s.x - 66, 164), "r": 44.0, "text": "Bag", "icon": ""}
 	out["make"] = {"at": Vector2(s.x - 66, 266), "r": 44.0, "text": "Make", "icon": ""}
-	var big := Vector2(s.x - 140, s.y - 150)
+	var big := Vector2(s.x - 250, s.y - 330)  # where a thumb rests while looking around
 	if _hud.menu_open():
 		out["close"] = {"at": big, "r": 84.0, "text": "Close", "icon": ""}
 		return out
 	var plan := _plan()
 	out["action"] = {"at": big, "r": 84.0, "text": plan[0], "icon": plan[1]}
-	var side := Vector2(s.x - 130, s.y - 320)
+	var side := big + Vector2(-175, -75)
 	var held: String = _game.held_item()
-	if Items.is_structure(held):
+	if Items.is_structure(held) or (held == "hoe" and _game._action == "till"):
 		out["turn"] = {"at": side, "r": 54.0, "text": "Turn", "icon": ""}
 	elif held == "spear":
 		out["throw"] = {"at": side, "r": 54.0, "text": "Throw", "icon": "spear"}
@@ -127,7 +127,7 @@ func _plan() -> Array:
 				"pick":
 					return ["Pick", plot.plant, "", "interact"]
 				"plant":
-					return ["Plant", _game.farm.seeds(_game.inventory, held), "", "interact"]
+					return ["Plant", _game.seed_to_plant(), "", "interact"]
 				"water":
 					return ["Water", "can", "can", "interact"]
 		"pickup":
@@ -199,7 +199,10 @@ func _press(name_: String) -> void:
 			_hud.close_menus()
 			_game._menu_sound()
 		"turn":
-			_game.builder.turn()
+			if _game.held_item() == "hoe":
+				_game.farm.turn()
+			else:
+				_game.builder.turn()
 		"throw":
 			_game._throw_spear()
 		"shoot":
@@ -210,7 +213,7 @@ func _press(name_: String) -> void:
 
 ## True when the finger is on a panel or the hotbar, which look after themselves.
 func _on_panel(at: Vector2) -> bool:
-	for panel: Control in [_game.settings.panel, _game.debug.panel, _hud._bag, _hud._chest, _hud._craft, _hud._cook, _hud._trade]:
+	for panel: Control in [_game.settings.panel, _game.debug.panel, _hud._bag, _hud._chest, _hud._craft, _hud._cook, _hud._trade, _hud._map, _hud._seeds]:
 		if panel.visible and panel.get_global_rect().has_point(at):
 			return true
 	return false
@@ -241,6 +244,16 @@ func _touch_down(finger: int, at: Vector2) -> void:
 			return
 	if _game.settings.is_open() or _game.debug.panel.visible or _hud.menu_open():
 		return
+	# The mini map and the seed selector click themselves for the first finger only.
+	if _hud.minimap and _hud.minimap.get_global_rect().has_point(at):
+		if finger != 0:
+			_hud.toggle_map()
+		return
+	if finger != 0:
+		for button: Button in _hud.seed_buttons:
+			if button.is_visible_in_tree() and button.get_global_rect().has_point(at):
+				button.pressed.emit()
+				return
 	for i in Inventory.HOTBAR:
 		if _hud._slots[i].get_global_rect().has_point(at):
 			# The first finger clicks the slot by itself; a second finger needs help.
@@ -356,12 +369,8 @@ func _draw_controls() -> void:
 		_canvas.draw_circle(at, r, Color(Look.MOSS if down else Look.PANEL, 0.35 if idle else 0.92), true, -1.0, true)
 		_canvas.draw_circle(at, r, Color(Look.FRAME, 0.45 if idle else 1.0), false, 6.0, true)
 		var icon: String = b["icon"]
-		if icon == "water":
-			_canvas.draw_circle(at + Vector2(0, -2), r * 0.24, Color(0.40, 0.75, 1.0), true, -1.0, true)
-			_canvas.draw_colored_polygon(PackedVector2Array([at + Vector2(-r * 0.22, -r * 0.1),
-					at + Vector2(0, -r * 0.55), at + Vector2(r * 0.22, -r * 0.1)]), Color(0.40, 0.75, 1.0))
-		elif icon != "":
-			Items.draw_icon(_canvas, icon, at - Vector2(0, r * 0.16), r * 0.85)
+		if icon != "":
+			Items.draw_icon(_canvas, icon, at - Vector2(0, r * 0.16), r * 0.95)
 		var size := 27 if r > 70.0 else 20
 		var y := r * 0.64 if icon != "" else size * 0.35
 		var pos := at + Vector2(-r, y)

@@ -13,11 +13,12 @@ signal menu_pressed
 signal fuel_pressed
 signal discard_pressed(index: int)
 signal slot_clicked
+signal seed_pressed(id: String)
 
 const CONTROLS := [
 	["W A S D", "Walk"], ["Shift", "Run"], ["F", "Interact, dig, plant, water"], ["1 - 8", "Hold an item"],
 	["Left click", "Eat, swing, shoot or place"], ["Right click", "Throw the spear"], ["R", "Turn what you're placing"], ["X", "Pack up or remove"], ["Tab", "Backpack"], ["C", "Crafting"],
-	["Q E", "Turn the camera"], ["Mouse wheel", "Zoom"], ["Esc", "Close, or Menu"], ["F1", "Debug sliders"], ["H", "Show or hide this"]]
+	["Q E", "Turn the camera"], ["Mouse wheel", "Zoom"], ["M", "Map"], ["Middle drag", "Turn the camera"], ["Esc", "Close, or Menu"], ["F1", "Debug sliders"], ["H", "Show or hide this"]]
 
 var inventory: Inventory
 var _drop_zone := Control.new()
@@ -38,6 +39,7 @@ var _prompt_label: Label
 var _prompt_key: Label
 var _toast: Label
 var _toast_time := 0.0
+const METER_SIZE := 0.8
 const CHEST := 100  # slots from this number up belong to the open chest
 var _slots: Array[ItemSlot] = []
 var _slot_size := Vector2.ZERO
@@ -57,6 +59,13 @@ var _trade_coins: Label
 var _trade_hint: Label
 var _offers: Array[Dictionary] = []  # {"button", "all" (or null), "offer", "selling"}
 var _fuel_bar: ProgressBar
+var _map := Control.new()  # the big map's panel; WorldMap fills it in
+var minimap: Control  # set by WorldMap
+var _seeds: PanelContainer
+var _seed_row: HBoxContainer
+var seed_buttons: Array[Button] = []
+var _seeds_shown := ""
+var _purse: Label  # coins, shown in the backpack
 var _fuel_label: Label
 var _fuel_button: Button
 var _night: ColorRect  # covers the screen when you pass out
@@ -76,6 +85,7 @@ func _ready() -> void:
 	_build_crafting()
 	_build_cooking()
 	_build_trade()
+	_build_seeds()
 
 	_build_help()
 
@@ -142,20 +152,19 @@ func _build_drop_zone() -> void:
 	_root.add_child(_drop_zone)
 
 
-## Health, food and water in the bottom left corner, with no panel behind them.
+## Health, food and water in the top left corner, with no panel behind them.
 func _build_status() -> void:
 	_health.kind = "health"
 	_hunger.kind = "food"
 	_thirst.kind = "water"
-	var bottom := -20.0
-	for meter: Meter in [_thirst, _hunger, _health]:
+	var top := 16.0
+	for meter: Meter in [_health, _hunger, _thirst]:
 		_root.add_child(meter)
-		meter.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-		meter.offset_left = 22
-		meter.offset_right = 22 + meter.custom_minimum_size.x
-		meter.offset_bottom = bottom
-		meter.offset_top = bottom - meter.custom_minimum_size.y
-		bottom -= meter.custom_minimum_size.y + 6
+		meter.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		meter.scale = Vector2.ONE * METER_SIZE
+		meter.position = Vector2(18, top)
+		meter.size = meter.custom_minimum_size
+		top += meter.custom_minimum_size.y * METER_SIZE + 4
 
 
 ## A small round "?" in the corner; the list of controls opens under it.
@@ -245,7 +254,23 @@ func _build_hotbar() -> void:
 func _build_bag() -> void:
 	_bag = _bubble(Control.PRESET_CENTER, Vector2(0, -60))
 	var left := _column(_bag, 10)
-	_label(left, "Backpack", 30)
+	var top := _row(left, 10)
+	_label(top, "Backpack", 30).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# The coin balance, in the corner.
+	var tab := PanelContainer.new()
+	var style := Look.box(Look.INSET, Look.FRAME, 3, 16)
+	style.content_margin_left = 10
+	style.content_margin_right = 14
+	style.content_margin_top = 2
+	style.content_margin_bottom = 2
+	tab.add_theme_stylebox_override("panel", style)
+	top.add_child(tab)
+	var line := _row(tab, 8)
+	var coin := Control.new()
+	coin.custom_minimum_size = Vector2(32, 32)
+	coin.draw.connect(func() -> void: Items.draw_icon(coin, "coin", Vector2(16, 16), 30))
+	line.add_child(coin)
+	_purse = _label(line, "0", 24)
 	var grid := GridContainer.new()
 	grid.columns = 6
 	grid.add_theme_constant_override("h_separation", 8)
@@ -342,6 +367,53 @@ func send_across(from: int) -> void:
 			_move(from, to)
 	if not stack(from).is_empty():
 		message("There's no room for that.")
+
+
+func map_open() -> bool:
+	return _map.visible
+
+
+func toggle_map() -> void:
+	var open := not _map.visible
+	close_menus()
+	_map.visible = open
+
+
+## The seeds to choose from, just above the prompt.
+func _build_seeds() -> void:
+	_seeds = _bubble(Control.PRESET_CENTER_BOTTOM, Vector2(0, -192))
+	_seed_row = _row(_seeds, 10)
+	_seeds.visible = false
+
+
+## `list` is [seed, how many] pairs; [] hides it.
+func show_seeds(list: Array, chosen: String) -> void:
+	_seeds.visible = not list.is_empty()
+	var now := str(list) + chosen
+	if now == _seeds_shown:
+		return
+	_seeds_shown = now
+	for child in _seed_row.get_children():
+		_seed_row.remove_child(child)
+		child.queue_free()
+	seed_buttons.clear()
+	for entry: Array in list:
+		var id: String = entry[0]
+		var many: int = entry[1]
+		var button := Button.new()
+		button.focus_mode = Control.FOCUS_NONE
+		button.custom_minimum_size = Vector2(92, 80)
+		button.tooltip_text = Items.title(id)
+		Look.button(button, Look.MOSS if id == chosen else Look.INSET, Look.MOSS_HOVER, Look.GOLD if id == chosen else Look.FRAME)
+		button.draw.connect(func() -> void:
+			Items.draw_icon(button, id, Vector2(46, 38), 56)
+			var font := button.get_theme_default_font()
+			button.draw_string_outline(font, Vector2(0, 74), str(many), HORIZONTAL_ALIGNMENT_RIGHT, 84, 20, 7, Look.INK)
+			button.draw_string(font, Vector2(0, 74), str(many), HORIZONTAL_ALIGNMENT_RIGHT, 84, 20, Color.WHITE))
+		button.pressed.connect(func() -> void: seed_pressed.emit(id))
+		_seed_row.add_child(button)
+		seed_buttons.append(button)
+	_seeds.reset_size()
 
 
 ## Crafting menu: category buttons on the left, everything you can make on the right.
@@ -560,6 +632,7 @@ func refresh() -> void:
 		# The bow shows how many arrows are left.
 		slot.show_item(id, inventory.count("arrow") if id == "bow" else can_water.call() if id == "can" and can_water.is_valid() else data.get("count", 0))
 	_trade_coins.text = "%d" % inventory.count("coin")
+	_purse.text = _trade_coins.text
 	for entry in _offers:
 		var offer: Dictionary = entry["offer"]
 		var have := inventory.count(offer["id"]) if entry["selling"] else inventory.count("coin")
@@ -591,7 +664,7 @@ func craft_open() -> bool:
 
 
 func menu_open() -> bool:
-	return _bag.visible or _chest.visible or _craft.visible or _cook.visible or _trade.visible
+	return _bag.visible or _chest.visible or _craft.visible or _cook.visible or _trade.visible or _map.visible
 
 
 func close_menus() -> void:
@@ -602,6 +675,7 @@ func close_menus() -> void:
 	_craft.visible = false
 	_cook.visible = false
 	_trade.visible = false
+	_map.visible = false
 	refresh()
 
 

@@ -19,6 +19,7 @@ const SLIDERS: Array[Array] = [
 	["node_regrow", "Trees & boulders return", 5.0, 900.0, 5.0, "s", 600.0],
 	["berry_regrow", "Berries return", 5.0, 900.0, 5.0, "s", 600.0],
 	["drop_life", "Dropped items vanish", 5.0, 900.0, 5.0, "s", 600.0],
+	["bag_life", "Lost bag stays", 5.0, 900.0, 5.0, "s", 120.0],
 	["bunny_return", "Bunnies return", 5.0, 900.0, 5.0, "s", 600.0],
 	["deer_return", "Deer return", 5.0, 900.0, 5.0, "s", 600.0],
 	["bear_return", "Bear returns", 5.0, 900.0, 5.0, "s", 600.0],

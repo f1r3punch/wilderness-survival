@@ -8,6 +8,8 @@ var _game: Node3D
 var _hud: Hud
 var _title: Label
 var _levels := {}  # "health" / "hunger" / "thirst" -> HSlider
+var _scroll := ScrollContainer.new()
+var _list: VBoxContainer  # the sliders, inside the scrolling part
 
 
 func setup(game: Node3D, hud: Hud) -> void:
@@ -17,14 +19,18 @@ func setup(game: Node3D, hud: Hud) -> void:
 	var column := hud._column(panel, 0)
 	_title = hud._label(column, "", 22)
 	apply_controls()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.get_v_scroll_bar().custom_minimum_size.x = 16
+	column.add_child(_scroll)
+	_list = hud._column(_scroll, 0)
 	for level: Array in [["health", "Health now"], ["hunger", "Food level now"], ["thirst", "Water level now"]]:
 		var key: String = level[0]
-		var slider := _slider(column, level[1], 0.0, 100.0, 1.0, "")
+		var slider := _slider(_list, level[1], 0.0, 100.0, 1.0, "")
 		slider.value_changed.connect(func(v: float) -> void: _game.set(key, v))
 		_levels[key] = slider
 	for s in Tuning.SLIDERS:
 		var key: String = s[0]
-		var slider := _slider(column, s[1], s[2], s[3], s[4], s[5])
+		var slider := _slider(_list, s[1], s[2], s[3], s[4], s[5])
 		slider.value = Tuning.num(key)
 		slider.value_changed.connect(func(v: float) -> void:
 			Tuning.values[key] = v
@@ -34,7 +40,7 @@ func setup(game: Node3D, hud: Hud) -> void:
 
 	var row := hud._row(column, 8)
 	_button(row, "Give materials", func() -> void:
-		for id in ["stick", "stone", "wood", "coin"]:
+		for id in ["stick", "stone", "wood", "coin", "fur", "feather"]:
 			_game.inventory.add(id, 20))
 	_button(row, "Regrow all", func() -> void: _game.regrow_everything())
 	_button(row, "Reset", reset)
@@ -55,10 +61,20 @@ func toggle() -> void:
 	panel.visible = not panel.visible
 	if panel.visible:
 		_hud.show_help(false)  # they share the same corner
+		_fit()
+
+
+## Only as tall as the screen allows; the rest scrolls.
+func _fit() -> void:
+	var content := _list.get_combined_minimum_size()
+	var room := panel.get_viewport_rect().size.y - 240.0
+	_scroll.custom_minimum_size = Vector2(content.x + 20.0, minf(content.y, room))
+	panel.reset_size()
 
 
 func _process(_delta: float) -> void:
 	if panel.visible:
+		_fit()
 		# Follow the real bars as they drain, without counting that as a change.
 		for key: String in _levels:
 			var slider: HSlider = _levels[key]
