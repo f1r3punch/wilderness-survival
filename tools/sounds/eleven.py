@@ -13,7 +13,8 @@ import more
 from hits import GAME, HERE, OUT, RATE, add, as_wav, band
 import breaks
 
-PICKED = {"dirt": "B", "stone": "B", "water": "B", "sand": "B", "wood": "B", "chop": "A", "mine": "A", "tree_fall": "A", "rock_break": "A"}  # in the game already, so not on the page
+PICKED = {"dirt": "B", "stone": "B", "water": "B", "sand": "B", "wood": "B", "chop": "A", "mine": "A", "tree_fall": "A", "rock_break": "A",
+          "dig": "B", "door_open": "A", "door_close": "A", "eat": "A", "pick_berries": "B"}  # in the game already, so not on the page
 # key: (heading, where it plays, the game's name for it, longest cut in seconds, seconds between them on the page)
 STEPS = {
     "dirt": ("Footsteps on dirt", "The road, and the ground round the campfire.", "step_dirt", .50, .51),
