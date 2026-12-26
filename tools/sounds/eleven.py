@@ -1,0 +1,112 @@
+"""Cuts the ElevenLabs recordings (recordings/steps_*.mp3) into single sounds and makes a page to pick from.
+     blender -b --factory-startup -P tools/sounds/eleven.py -- <one of STEPS>   (they can run side by side)
+     blender -b --factory-startup -P tools/sounds/eleven.py -- page            (then this puts them together)
+It only cuts, evens out the loudness and, in B, takes the edge off the highs. Nothing is layered, and the game is not touched.
+The cut sounds land in samples/ as el_<letter>_<name>_<n>.wav."""
+import json, os, sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.dont_write_bytecode = True
+import aud
+import numpy as np
+import more
+from hits import HERE, OUT, RATE, add, as_wav, band
+import breaks
+
+# key: (heading, where it plays, the game's name for it, longest cut in seconds, seconds between steps on the page)
+STEPS = {
+    "dirt": ("Footsteps on dirt", "The road, and the ground round the campfire.", "step_dirt", .50, .51),
+    "stone": ("Footsteps on stone", "Rocky ground.", "step_stone", .45, .51),
+    "water": ("Footsteps in water", "Wading in the shallows.", "step_water", .80, .60),
+    "sand": ("Footsteps on sand", "The beach by the water.", "step_sand", .55, .51),
+}
+WAYS = {"A": ("As recorded", "Crisp and full.", 11000), "B": ("Softer", "The same steps with the sharp highs turned down.", 3200)}
+
+
+def recording(key):
+    s = aud.Sound(os.path.join(HERE, "recordings", "steps_%s.mp3" % key))
+    if int(s.specs[0]) != RATE:
+        s = s.resample(RATE, 2)
+    return s.data().astype(float).mean(axis=1)
+
+
+def strength(x):
+    """Loudness of the loudest fifth of a second, so a long tail doesn't count against a step."""
+    y, n = more.band(x, 100, 9000) ** 2, int(.2 * RATE)
+    return np.sqrt(np.convolve(y, np.ones(n) / n, "valid").max()) if len(y) > n else np.sqrt(y.mean())
+
+
+def tamed(x, most=.85):
+    """Turns down just the instant of a knock that would be too loud, so the rest can stay at full loudness."""
+    n = int(.004 * RATE)
+    near = np.lib.stride_tricks.sliding_window_view(np.pad(abs(x), n), 2 * n + 1).max(axis=1)
+    turn = np.minimum(1, most / np.maximum(near, 1e-9))
+    soft = np.hanning(2 * n + 1)
+    return x * np.convolve(np.pad(turn, n, "edge"), soft / soft.sum(), "valid")
+
+
+def cut(x, longest, count=6):
+    """The clearest single steps: the ones nearest the usual loudness with the most room before the next."""
+    w = int(.005 * RATE)
+    e = np.sqrt((x[:len(x) // w * w].reshape(-1, w) ** 2).mean(axis=1))
+    e = np.convolve(e, np.ones(7) / 7, "same")
+    floor, top = np.percentile(e, 10), np.percentile(e, 98)
+    peaks = [i for i in range(len(e)) if e[i] > floor + .3 * (top - floor) and e[i] == e[max(0, i - 50):i + 51].max()]
+    starts = []
+    for p in peaks:
+        i = p
+        while i > max(0, p - 40) and e[i] > floor + .12 * (e[p] - floor):
+            i -= 1
+        starts.append(i)
+    usual, found = np.median([e[p] for p in peaks]), []
+    for k, (s, p) in enumerate(zip(starts, peaks)):
+        end = min(s + int(longest / .005), starts[k + 1] if k + 1 < len(starts) else len(e))
+        room = (end - s) * .005
+        if room >= min(.32, longest * .7) and s > 0:
+            found.append((abs(np.log(e[p] / usual)) + 2 * (longest - room), s * w, end * w))
+    out = []
+    for _, a, b in sorted(sorted(found)[:count], key=lambda f: f[1]):
+        y = x[a:b].copy()
+        n, m = int(.12 * RATE), int(.003 * RATE)
+        y[-n:] *= np.linspace(1, 0, n) ** 2
+        y[:m] *= np.linspace(0, 1, m)
+        out.append(y)
+    return out
+
+
+def make(key):
+    _, _, name, longest, gap = STEPS[key]
+    old = [breaks.in_game("%s_%d" % (name, i)) for i in range(1, 7)]
+    want = np.mean([strength(x) for x in old])
+    cards = [("now", "In the game now", "Made from old recordings.", old)]
+    raw = cut(recording(key), longest)
+    for letter, (title, words, top) in WAYS.items():
+        made = [band(x, 50, top) for x in raw]
+        made = [x * (want / strength(x)) for x in made]
+        made = [tamed(x) for x in made]
+        for i, x in enumerate(made):
+            with open(os.path.join(OUT, "el_%s_%s_%d.wav" % (letter, name, i + 1)), "wb") as f:
+                f.write(as_wav(x))
+        cards.append((letter, title, words, made))
+    clips = []
+    for letter, title, words, made in cards:
+        out = more.blank(.3 + 9 * gap + max(len(x) for x in made) / RATE)
+        for i in range(10):
+            add(out, made[i % len(made)], .1 + i * gap)
+        clips.append((letter, title, words, out))
+    loudest, rows = max(abs(c[3]).max() for c in clips), []
+    for letter, title, words, out in clips:
+        out = out * min(1, .8 / loudest)
+        rows.append((letter, title, words, more.small(out, "el_" + key)))
+        print("MADE", key, letter, "peak %.2f strength %.3f" % (abs(out).max(), strength(out)), "bands", more.shares(out))
+    print("CUTS", key, len(raw), ["%.2f" % (len(x) / RATE) for x in raw], "peaks", ["%.2f" % abs(x).max() for x in made])
+    with open(os.path.join(OUT, "more_el_%s.json" % key), "w") as f:
+        json.dump(rows, f)
+
+
+os.makedirs(OUT, exist_ok=True)
+if more.WHAT == "page":
+    more.PICKS, more.SETS = {}, {"el_" + k: (v[0], v[1], None, None) for k, v in STEPS.items()}
+    more.page()
+else:
+    make(more.WHAT)
