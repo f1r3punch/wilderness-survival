@@ -26,6 +26,7 @@ If the game is ever shared, this credit has to go with it.
 
 - Footsteps on wood (the touch of the sole comes from the dirt footsteps above), hotbar click, the bow and the spear thud were generated from scratch.
 - Chopping, mining, falling tree and breaking rock: layered by `tools/sounds/hits.py` and `breaks.py` from the recordings by rubberduck and Independent.nu above, plus generated wood and rock tones.
+- Digging, watering and doors: layered by `tools/sounds/garden.py` from the footsteps, splashes, river and wood recordings above.
 - Footsteps on sand: made by `tools/sounds/sand_steps.py` from the grass footsteps above.
 
 ## Made with ElevenLabs (elevenlabs.io), free plan
