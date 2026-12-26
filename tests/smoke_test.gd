@@ -1509,9 +1509,9 @@ func _house(inv) -> void:
 	# Every roof shape, side by side.
 	for s in b.structures.duplicate():
 		b.pack_up(s)
-	var kinds := ["roof_flat", "roof_slope", "roof_corner", "roof_peak", "roof_point"]
+	var kinds := ["roof_flat", "roof_slope", "roof_corner", "roof_inner", "roof_peak", "roof_point"]
 	for i in kinds.size():
-		var at := row + Vector3(i * 3.4 - 6.8, 0, -2.0)
+		var at := row + Vector3(i * 3.4 - 8.5, 0, -2.0)
 		at.y = _ground(at.x, at.z).y + 0.4
 		b._add("floor", at, 0.0)
 		b._add("wall", at + Vector3(0, 0, 1.25), 0.0)
@@ -1520,7 +1520,109 @@ func _house(inv) -> void:
 	_game._zoom = 1.45
 	await _wait(1.0)
 	await _shot("h_roofs.png")
+	await _l_house(row)
 	_game._aim_override = Vector3.INF
+
+
+## A house shaped like an L: the roof closes over the inside corner, and furniture goes exactly where you point.
+func _l_house(at: Vector3) -> void:
+	var b = _game.builder
+	for s in b.structures.duplicate():
+		b.pack_up(s)
+	await _wait(0.1)
+	at = _ground(at.x, at.z) + Vector3(0, 0.3, 0)
+	var c := Structure.CELL
+	var side := Vector3(c, 0, 0)
+	var near := Vector3(0, 0, c)
+	var a = b._add("floor", at, 0.0)
+	var corner = b._add("floor", at + side, 0.0)
+	var wing = b._add("floor", at + side + near, 0.0)
+	for w in [[Vector3(0, 0, -c / 2), 0.0], [Vector3(c, 0, -c / 2), 0.0], [Vector3(-c / 2, 0, 0), PI / 2], [Vector3(c * 1.5, 0, 0), PI / 2],
+			[Vector3(c * 1.5, 0, c), PI / 2], [Vector3(c, 0, c * 1.5), 0.0], [Vector3(0, 0, c / 2), 0.0], [Vector3(c / 2, 0, c), PI / 2]]:
+		b._add("wall", at + w[0], w[1])
+	b._add("roof_slope", a.position, 0.0)
+	b._add("roof_slope", wing.position, -PI / 2)
+	await _go(at + Vector3(-1.0, 0.2, 4.6))
+	_check(await _build("roof_inner", corner.position), "an inside corner roof goes on")
+	var valley = b._at("roof", corner.position)
+	_check(valley != null and valley.kind == "roof_inner" and absf(angle_difference(valley.rotation.y, 0.0)) < 0.05, "and turns itself to fit the corner")
+	_game._zoom = 1.0
+	await _wait(0.8)
+	await _shot("h_l_roof.png")
+	b.pack_up(valley)
+	for other in [wing, a]:
+		b.pack_up(b._at("roof", other.position))
+
+	# Furniture.
+	await _go(wing.position + Vector3(0.6, 0.1, 0.8))
+	b.preview("", Vector3.ZERO)
+	var where := func(kind: String, aim: Vector3) -> Vector3:
+		b.preview(kind, aim)
+		return b._ghost.position
+	var p: Vector3 = where.call("bed", at + Vector3(c / 2, 0, -0.1))
+	_check(b.problem == "" and p.distance_to(at + Vector3(c / 2, 0, -0.1)) < 0.02, "a bed can stand across two floors, right where you point")
+	p = where.call("bed", at + Vector3(0.3, 0, -1.2))
+	_check(b.problem == "" and absf(p.x - at.x - 0.3) < 0.01 and absf(p.z - (at.z - c / 2 + 0.15 + 1.0)) < 0.01, "against a wall it touches the wall and doesn't slide sideways")
+	p = where.call("bed", at + Vector3(1.2, 0, -1.2))
+	_check(absf(p.x - at.x - 1.2) < 0.01, "not even at the end of the wall")
+	b.turn()
+	p = where.call("bed", at + Vector3(-1.2, 0, -1.2))
+	_check(b.problem == "" and absf(p.x - (at.x - c / 2 + 1.15)) < 0.01 and absf(p.z - (at.z - c / 2 + 0.70)) < 0.01, "R turns it, and it tucks into the corner")
+	var bed = b.place()
+	await _wait(0.4)
+	p = where.call("chest", bed.position + Vector3(0, 0, 0.5))
+	_check(b.problem == "" and absf(p.z - (bed.position.z + 0.55 + 0.35)) < 0.01, "a chest goes right up against the bed, with no gap")
+	b.turn(true)
+	where.call("chest", corner.position)
+	_check(b.problem == "" and absf(b._ghost.rotation.y - PI / 12) < 0.01, "Shift and R turns it a little")
+	b.turn()
+	where.call("chest", corner.position)
+	_check(absf(b._ghost.rotation.y - PI / 2) < 0.01, "and R squares it up again")
+	# Nowhere does it end up in a wall, off the floor or in other furniture without saying so.
+	var bad := 0
+	var fits := 0
+	var slowest := 0
+	for i in 400:
+		var aim := at + Vector3(randf_range(-1.2, 3.7), 0, randf_range(-1.2, 3.7))
+		if b.floor_under(aim) == null:
+			continue
+		b._twist = (i % 24) * PI / 12
+		var kind: String = ["bed", "chest", "worktable", "furnace", "bench"][i / 80]
+		if b._ghost == null or b._ghost.kind != kind:
+			b.preview(kind, aim)  # making the shape the first time doesn't count
+			b._twist = (i % 24) * PI / 12
+		var began := Time.get_ticks_usec()
+		b.preview(kind, aim)
+		slowest = maxi(slowest, Time.get_ticks_usec() - began)
+		if b.problem != "":
+			continue
+		fits += 1
+		var half: Vector2 = Structure.KINDS[b._ghost.kind]["half"]
+		for x in [-1, 0, 1]:
+			for z in [-1, 0, 1]:
+				var spot: Vector3 = b._ghost.position + b._ghost.basis * Vector3(x * half.x, 0, z * half.y)
+				var inside_bed: Vector2 = bed.inside(spot).abs()
+				if b.floor_under(spot) == null or (inside_bed.x < 0.53 and inside_bed.y < 0.98):
+					bad += 1
+				for w in b._of("edge"):
+					var off: Vector2 = w.inside(spot).abs()
+					if off.x < c / 2 and off.y < 0.13:
+						bad += 1
+	print("      %d of the tries fit, slowest %d us" % [fits, slowest])
+	_check(slowest < 8000, "and working it out is quick")
+	_check(bad == 0 and fits > 150, "furniture never ends up in a wall, off the floor or in other furniture (%d)" % bad)
+	b._twist = 0.0
+	p = where.call("chest", at + Vector3(c / 2, 0, 0.5))
+	b.place()
+	await _wait(0.4)
+	_check(b.stuck(corner) != "" and b.stuck(a) != "", "neither floor under it can be packed up")
+	b.preview("wall", at + Vector3(c / 2, 0, 0))
+	b.preview("wall", at + Vector3(c / 2, 0, 0))
+	_check(b.problem != "", "and no wall can be built through it")
+	b.preview("", Vector3.ZERO)
+	var wake: Vector3 = b.wake_spot(bed)
+	_check(b.floor_under(wake) != null, "you wake up on the floor beside the bed")
+	await _shot("h_l_inside.png")
 
 
 ## A long floor on the steepest open ground there is: always level, nothing pokes through, and you can walk on.

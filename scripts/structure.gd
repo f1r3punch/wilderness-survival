@@ -28,6 +28,7 @@ const KINDS := {
 	"door": {"slot": "edge", "footprint": 1.3},
 	"roof_slope": {"slot": "roof", "footprint": 1.6},
 	"roof_corner": {"slot": "roof", "footprint": 1.6},
+	"roof_inner": {"slot": "roof", "footprint": 1.6},
 	"roof_peak": {"slot": "roof", "footprint": 1.6},
 	"roof_point": {"slot": "roof", "footprint": 1.6},
 	"roof_flat": {"slot": "roof", "footprint": 1.6},
@@ -380,6 +381,12 @@ func _roof_pieces() -> Array:
 		"roof_corner":
 			_shingles(out, tones, 0.0, CELL, RISE, func(t: float) -> Vector2: return Vector2(-half - 0.06, half - CELL * t + 0.05))
 			_shingles(out, tones, PI / 2.0, CELL, RISE, func(t: float) -> Vector2: return Vector2(CELL * t - half - 0.05, half + 0.06))
+		"roof_inner":
+			# Where two sloped roofs meet round the inside corner of a house: a valley, low at the corner (-X, +Z).
+			# The rows run on a little past the valley, tucked under the other slope, so there are no gaps.
+			var under := CELL / 12.0 + 0.05
+			_shingles(out, tones, 0.0, CELL, RISE, func(t: float) -> Vector2: return Vector2(-half - 0.06, minf(CELL * t - half + under, half + 0.06)))
+			_shingles(out, tones, -PI / 2.0, CELL, RISE, func(t: float) -> Vector2: return Vector2(maxf(half - CELL * t - under, -half - 0.06), half + 0.06))
 		"roof_peak":
 			for yaw in [0.0, PI]:
 				_shingles(out, tones, yaw, half, RISE, full)

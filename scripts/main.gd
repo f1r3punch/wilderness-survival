@@ -1526,7 +1526,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_toggle_help()
 	elif event.is_action_pressed("turn"):
 		if Items.is_structure(held_item()):
-			builder.turn()
+			builder.turn(event is InputEventKey and event.shift_pressed)
 		elif held_kind() == "hoe":
 			farm.turn()
 		elif _action == "plot":

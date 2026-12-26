@@ -6,6 +6,8 @@ extends Node3D
 
 const REACH := 6.0
 const CLICKS := 2.6  # how close to a free place you need to point for a house piece to jump there
+const LITTLE := PI / 12.0  # a small turn
+const THICK := 0.15  # half the thickness of a log wall
 const SIDES: Array[Vector3] = [Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(-1, 0, 0)]
 
 var terrain: Terrain
@@ -20,7 +22,8 @@ var _opened_for: Structure
 var _opened_count := 0
 var _opened_yaw := 0.0
 var _turn := 0.0
-var _quarters := 0  # extra turns for house pieces and furniture
+var _quarters := 0  # extra turns for house pieces
+var _twist := 0.0  # how far furniture is turned from square with the house
 
 
 ## Shows the preview of `kind` near `aim`, or hides it when kind is "".
@@ -34,6 +37,7 @@ func preview(kind: String, aim: Vector3) -> void:
 		_ghost = Structure.create(kind, true)
 		_turn = player.camera_yaw
 		_quarters = 0
+		_twist = 0.0
 		add_child(_ghost)
 	# Within reach.
 	var away := Vector2(aim.x - player.position.x, aim.z - player.position.z).limit_length(REACH)
@@ -52,9 +56,12 @@ func preview(kind: String, aim: Vector3) -> void:
 	_ghost.tint(problem == "")
 
 
-func turn() -> void:
-	_turn = wrapf(_turn + PI / 4.0, 0.0, TAU)
-	_quarters = (_quarters + 1) % 4
+## `little` turns furniture and tents by a small step, for fitting them in just so.
+func turn(little := false) -> void:
+	_turn = wrapf(_turn + (LITTLE if little else PI / 4.0), 0.0, TAU)
+	_twist = wrapf(_twist + LITTLE, 0.0, TAU) if little else wrapf((floorf(_twist / (PI / 2.0) + 0.01) + 1.0) * PI / 2.0, 0.0, TAU)
+	if not little:
+		_quarters = (_quarters + 1) % 4
 
 
 func _flat(a: Vector3, b: Vector3) -> float:
@@ -141,7 +148,7 @@ func _aim_floor(aim: Vector3) -> String:
 		if _ghost.covers(o.position, 0.6):
 			return _in_the_way(o)
 	for s in structures:
-		if (s.slot() == "free" or (s.slot() == "furniture" and _flat(s.position, _ghost.position) < 3.0)) and _ghost.covers(s.position, s.footprint - 0.2):
+		if (s.slot() == "free" or (s.slot() == "furniture" and floor_under(s.position) == null and _flat(s.position, _ghost.position) < 3.0)) and _ghost.covers(s.position, s.footprint - 0.2):
 			return "Something is in the way."
 	return ""
 
@@ -162,6 +169,10 @@ func _aim_edge(aim: Vector3) -> String:
 				_ghost.position = spot
 				_ghost.rotation.y = f.rotation.y + i * PI / 2.0 + _quarters * PI
 	if found:
+		var log_wall := _wall_box(_ghost)
+		for s in _of("furniture"):
+			if _flat(s.position, _ghost.position) < 3.0 and floor_under(s.position) and _overlap(_box(s), log_wall) != Vector2.ZERO:
+				return "Move the furniture first."
 		return ""
 	_put_ghost(aim, 1.2)
 	return "Build a wooden floor first. Walls go on its sides."
@@ -204,39 +215,127 @@ func _best_roof_turn(f: Structure) -> int:
 		var s := outside[q] * 2 - outside[(q + 2) % 4]
 		if _ghost.kind == "roof_corner":
 			s = outside[q] + outside[(q + 1) % 4]
+		elif _ghost.kind == "roof_inner":
+			# High over the two outside walls, low at the corner where the house has a square missing.
+			var corner := f.position + f.basis * (SIDES[q] + SIDES[(q + 3) % 4]) * Structure.CELL
+			s = outside[(q + 1) % 4] + outside[(q + 2) % 4] - outside[q] - outside[(q + 3) % 4] + (0 if _at("floor", corner) else 2)
 		if s > score:
 			score = s
 			best = q
 	return best
 
 
-## Beds and chests: squared up with the house when indoors, anywhere flat outside.
+## Beds and chests: anywhere on the floors of a house, right up against walls and other furniture and across
+## the joins between floors, or anywhere flat outside.
 func _aim_furniture(aim: Vector3) -> String:
-	var half: Vector2 = Structure.KINDS[_ghost.kind]["half"]
 	var home := floor_under(aim)
 	if home == null:
 		_put_ghost(aim, _ghost.footprint + 0.5)
 		return _check(_ghost)
-	if _quarters % 2 == 1:
-		half = Vector2(half.y, half.x)
-	var room := Vector2.ONE * (Structure.CELL / 2.0 - 0.17) - half
-	var at := home.inside(aim)
-	at = at.clamp(-room, room)
-	_ghost.position = home.position + home.basis * Vector3(at.x, 0, at.y)
-	_ghost.rotation.y = home.rotation.y + _quarters * PI / 2.0
-	var here := home.inside(player.position)
-	if absf(here.x - at.x) < half.x + 0.28 and absf(here.y - at.y) < half.y + 0.28:
+	_ghost.position = Vector3(aim.x, home.position.y, aim.z)
+	_ghost.rotation.y = home.rotation.y + _twist
+	# Slide it out of whatever it overlaps, so it ends up touching instead.
+	var solids := _solids(home)
+	for i in 12:
+		var clear := true
+		# First what it squarely faces, then what it only clips with a corner.
+		for facing in [true, false]:
+			for solid in solids:
+				if _faces(solid) != facing:
+					continue
+				var push := _overlap(_box(_ghost), solid, facing)
+				if push != Vector2.ZERO:
+					_ghost.position += Vector3(push.x, 0, push.y)
+					clear = false
+		if clear:
+			break
+	var mine := _box(_ghost)
+	for solid in solids:
+		if _overlap(mine, solid).length() > 0.01:
+			return "There isn't enough room here."
+	if floor_under(_ghost.position) == null:
+		return "There isn't enough room here."
+	var here := _ghost.inside(player.position).abs()
+	var half: Vector2 = Structure.KINDS[_ghost.kind]["half"]
+	if here.x < half.x + 0.28 and here.y < half.y + 0.28:
 		return "You're standing in the way."
-	for s in _of("furniture"):
-		if not home.covers(s.position):
-			continue
-		var theirs: Vector2 = Structure.KINDS[s.kind]["half"]
-		if absi(roundi((s.rotation.y - home.rotation.y) / (PI / 2.0))) % 2 == 1:
-			theirs = Vector2(theirs.y, theirs.x)
-		var gap := (home.inside(s.position) - at).abs() - half - theirs
-		if gap.x < 0.0 and gap.y < 0.0:
-			return "Something is in the way."
 	return ""
+
+
+## Everything furniture can't go through around a square of floor: walls, the edge of the house and
+## other furniture. Each is a box seen from above: middle, half its size, and which way it's turned.
+func _solids(home: Structure) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var floors: Array[Structure] = []
+	for s in structures:
+		var away := _flat(s.position, home.position)
+		if away > Structure.CELL * 2.2:
+			continue
+		match s.slot():
+			"floor":
+				if away < Structure.CELL * 1.5:
+					floors.append(s)
+			"edge":
+				out.append(_wall_box(s))
+			"furniture":
+				out.append(_box(s))
+	# Squares with no floor.
+	var empty: Array[Vector3] = []
+	for f in floors:
+		for x in [-1, 0, 1]:
+			for z in [-1, 0, 1]:
+				var spot: Vector3 = f.position + f.basis.orthonormalized() * Vector3(x, 0, z) * Structure.CELL
+				if _at("floor", spot) == null and not empty.any(func(e: Vector3) -> bool: return _flat(e, spot) < 0.4):
+					empty.append(spot)
+					out.append(_square(spot, home.rotation.y))
+	return out
+
+
+func _box(s: Structure) -> Dictionary:
+	return {"at": Vector2(s.position.x, s.position.z), "half": Structure.KINDS[s.kind]["half"], "turn": s.rotation.y}
+
+
+## Walls reach a little past the corner, where their logs cross.
+func _wall_box(s: Structure) -> Dictionary:
+	return {"at": Vector2(s.position.x, s.position.z), "half": Vector2(Structure.CELL / 2.0 + 0.14, THICK), "turn": s.rotation.y, "wall": true}
+
+
+func _square(at: Vector3, turned: float) -> Dictionary:
+	return {"at": Vector2(at.x, at.z), "half": Vector2.ONE * Structure.CELL / 2.0, "turn": turned}
+
+
+## Is the middle of the preview straight across from one of this box's sides?
+func _faces(box: Dictionary) -> bool:
+	var d: Vector2 = (Vector2(_ghost.position.x, _ghost.position.z) - box["at"]).rotated(box["turn"]).abs()
+	return d.x <= box["half"].x or d.y <= box["half"].y
+
+
+## The shortest way to move box `a` so it no longer overlaps box `b`, or zero if it doesn't.
+## With `straight`, something beside a wall comes straight out from it, never sideways along it.
+func _overlap(a: Dictionary, b: Dictionary, straight := false) -> Vector2:
+	var best := INF
+	var push := Vector2.ZERO
+	var apart: Vector2 = a["at"] - b["at"]
+	for turned: float in [a["turn"], b["turn"]]:
+		for axis: Vector2 in [Vector2.RIGHT.rotated(-turned), Vector2.DOWN.rotated(-turned)]:
+			var deep: float = _reach(a, axis) + _reach(b, axis) - absf(apart.dot(axis))
+			if deep < 0.002:
+				return Vector2.ZERO
+			if deep < best - 0.0001:
+				best = deep
+				push = axis * (deep if apart.dot(axis) >= 0.0 else -deep)
+	if straight and b.has("wall") and absf(apart.rotated(b["turn"]).x) <= Structure.CELL / 2.0:
+		var out := Vector2.DOWN.rotated(-b["turn"])
+		var deep: float = _reach(a, out) + _reach(b, out) - absf(apart.dot(out))
+		push = out * (deep if apart.dot(out) >= 0.0 else -deep)
+	return push
+
+
+## How far a box stretches from its middle along a direction.
+func _reach(box: Dictionary, axis: Vector2) -> float:
+	var x := Vector2.RIGHT.rotated(-box["turn"])
+	var y := Vector2.DOWN.rotated(-box["turn"])
+	return box["half"].x * absf(x.dot(axis)) + box["half"].y * absf(y.dot(axis))
 
 
 func _blocker(h: Harvestable) -> String:
@@ -371,6 +470,10 @@ func stuck(s: Structure) -> String:
 				# A wall shared with the next floor can stay standing on that one.
 				var shared := _of("floor").any(func(f: Structure) -> bool: return f != s and f.covers(other.position, 0.1))
 				if not s.covers(other.position, 0.1) or shared:
+					continue
+			elif other.slot() == "furniture":
+				# It may stand across two squares of floor.
+				if floor_under(other.position) == null or _overlap(_box(other), _square(s.position, s.rotation.y)) == Vector2.ZERO:
 					continue
 			elif not s.covers(other.position, -0.05):
 				continue
@@ -526,12 +629,13 @@ func wake_spot(s: Structure) -> Vector3:
 	var home := floor_under(s.position)
 	if home:
 		var half: Vector2 = Structure.KINDS[s.kind]["half"]
+		var solids := _solids(home)
 		for step: Vector2 in [Vector2(half.x + 0.4, 0), Vector2(-half.x - 0.4, 0), Vector2(0, half.y + 0.4), Vector2(half.x + 0.4, 0.6), Vector2(-half.x - 0.4, 0.6)]:
 			var p := s.position + s.basis.orthonormalized() * Vector3(step.x, 0, step.y)
-			var under := floor_under(p)
-			if under == null or (under == home and maxf(absf(home.inside(p).x), absf(home.inside(p).y)) > Structure.CELL / 2.0 - 0.45):
+			if floor_under(p) == null:
 				continue
-			if not _of("furniture").any(func(f: Structure) -> bool: return f != s and _flat(f.position, p) < f.footprint):
+			var me := {"at": Vector2(p.x, p.z), "half": Vector2(0.27, 0.27), "turn": s.rotation.y}
+			if not solids.any(func(solid: Dictionary) -> bool: return _overlap(me, solid) != Vector2.ZERO):
 				return p + Vector3(0, 0.05, 0)
 	var at := s.front()
 	return Vector3(at.x, maxf(terrain.height(at.x, at.z), floor_height(at.x, at.z)) + 0.2, at.z)

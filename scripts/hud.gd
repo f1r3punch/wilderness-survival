@@ -19,7 +19,7 @@ signal seed_pressed(id: String)
 
 const CONTROLS := [
 	["W A S D", "Walk"], ["Shift", "Run"], ["Space", "Jump"], ["F", "Interact, dig, plant, water"], ["1 - 8", "Hold an item"],
-	["Left click", "Eat, swing, shoot or place"], ["Right click", "Throw the spear"], ["R", "Turn what you're placing"], ["X", "Pack up or remove"], ["Tab", "Backpack"], ["C", "Crafting"],
+	["Left click", "Eat, swing, shoot or place"], ["Right click", "Throw the spear"], ["R", "Turn what you're placing (Shift: a little)"], ["X", "Pack up or remove"], ["Tab", "Backpack"], ["C", "Crafting"],
 	["Q E", "Turn the camera"], ["Mouse wheel", "Zoom"], ["M", "Map"], ["Middle drag", "Turn the camera"], ["Esc", "Close, or Menu"], ["F1", "Debug sliders"], ["H", "Show or hide this"]]
 
 var inventory: Inventory
