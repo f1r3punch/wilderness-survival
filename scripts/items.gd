@@ -39,6 +39,7 @@ const INFO := {
 	"arrow": {"name": "Stone arrow"},
 	"hoe": {"name": "Stone hoe", "tool": "hoe"},
 	"can": {"name": "Watering can", "tool": "can"},
+	"torch": {"name": "Torch", "tool": "torch"},
 	"iron_axe": {"name": "Iron axe", "tool": "axe", "iron": true},
 	"iron_pickaxe": {"name": "Iron pickaxe", "tool": "pickaxe", "iron": true},
 	"iron_spear": {"name": "Iron spear", "tool": "spear", "iron": true},
@@ -95,6 +96,7 @@ const CRAFT: Array[Dictionary] = [
 	{"makes": "pickaxe", "category": "Tools", "needs": {"stick": 3, "stone": 3}},
 	{"makes": "spear", "category": "Weapons", "needs": {"stick": 4, "stone": 1}},
 	{"makes": "rod", "category": "Tools", "needs": {"stick": 4, "wood": 1}},
+	{"makes": "torch", "category": "Tools", "needs": {"stick": 2, "fur": 1}},
 	{"makes": "tent", "category": "Structures", "needs": {"stick": 6, "wood": 8}},
 	{"makes": "bow", "category": "Weapons", "needs": {"stick": 5, "wood": 1}},
 	{"makes": "arrow", "category": "Weapons", "needs": {"stick": 2, "stone": 1, "feather": 1}, "count": 4},
@@ -179,14 +181,19 @@ static func power(id: String) -> int:
 	return 2 if is_iron(id) else 1
 
 
-## How many times a new one can be used before it breaks.
+## How many times a new one can be used before it breaks. A torch counts the seconds it has burned.
 static func uses(id: String) -> int:
+	if kind_of(id) == "torch":
+		return int(Tuning.num("torch_life"))
 	return int(Tuning.num("iron_uses" if is_iron(id) else "stone_uses"))
 
 
 ## What it costs to make a worn tool as good as new: half of what it took to make it, rounded down.
+## Nothing for a torch: once burned, it's burned.
 static func repair_cost(id: String) -> Dictionary:
 	var cost := {}
+	if kind_of(id) == "torch":
+		return cost
 	for recipe: Dictionary in CRAFT + TABLE:
 		if recipe["makes"] == id:
 			for what: String in recipe["needs"]:

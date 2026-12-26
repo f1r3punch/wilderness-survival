@@ -368,6 +368,8 @@ func _moving_pose(delta: float, speed: float, running: bool) -> Dictionary:
 		p["er"] = -0.95
 		p["tool"] = 0.12 if tool_kind == "spear" else 0.35
 		p["tool"] += absf(c) * 0.08 * go
+		if tool_kind == "torch":  # held up and out, away from her face
+			p.merge({"ar": -0.95 + s * swing * 0.12, "er": -0.95, "or": 0.32, "tool": 0.16 + sin(_time * 1.7) * 0.03 + absf(c) * 0.05 * go}, true)
 	if holding_food:
 		p["al"] = -0.35 - s * swing * 0.3
 		p["el"] = -1.15

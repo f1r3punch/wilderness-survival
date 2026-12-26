@@ -40,6 +40,7 @@ var sounds := Sounds.new()
 var _terrain := Terrain.new()
 var day := DayNight.new()
 var fireflies := Fireflies.new()
+var torches: Array[Torch] = []  # standing in the ground
 var _camera := Camera3D.new()
 const TURN_SPEED := 2.2  # radians a second
 const SLEEP_HUNGER := 12.0  # what a night in bed costs
@@ -59,6 +60,8 @@ var _spear_slot := 0  # where the spear goes back to after a throw
 var _spear_hint := true
 var _busy := 0.0  # short pause between swings
 var _bow_hint := true
+var _torch_hint := true
+var _burned := 0.0  # part of a second the torch in hand has burned
 var _save_wait := SAVE_EVERY
 var _leaving := false  # starting over: this game must not be saved again
 
@@ -129,6 +132,8 @@ func _ready() -> void:
 	trader.player = player
 	add_child(trader)
 	hunting.wolves_warned.connect(func() -> void: hud.message("Wolves! Run back toward home!"))
+	hunting.wolves_spooked.connect(func() -> void: hud.message("The wolves are afraid of your torch!"))
+	hunting.torches = _burning_torches
 	hunting.wolf_bit.connect(func(by: Wolf) -> void: _bitten(by, "wolf_bite", "wolves"))
 	hunting.noise.connect(func(what: String, at: Vector3, volume: float, reach: float) -> void:
 		sounds.play(what, at, volume, 0.08, "Effects", reach))
@@ -348,6 +353,7 @@ func _process(delta: float) -> void:
 		_bow_hint = false
 		hud.message("Tap Shoot to fire an arrow." if touch else "Left click to shoot where you point.")
 
+	_burn_torches(delta)
 	_update_cooking(delta)
 	if hud.craft_open() and _chests_nearby().size() != _chests_seen:
 		_chests_seen = _chests_nearby().size()
@@ -569,6 +575,131 @@ func _pick_up_bag(bag: Pickup) -> void:
 		hud.message("You got your things back!")
 	else:
 		hud.message("Your backpack is full.")
+
+
+## Every burning torch: those standing in the ground, and the one in hand.
+func _burning_torches() -> Array:
+	var all := torches.map(func(t: Torch) -> Vector3: return t.position)
+	if held_kind() == "torch" and not dead:
+		all.append(player.position)
+	return all
+
+
+## The torch in hand burns down a second at a time, and those in the ground by themselves.
+func _burn_torches(delta: float) -> void:
+	for t: Torch in torches.duplicate():
+		if t.burnt_out():
+			_puff_out(t.position + Vector3(0, 1.1, 0))
+			_lose_torch(t)
+	var nearest := Vector3.INF
+	for at: Vector3 in _burning_torches():
+		if nearest == Vector3.INF or player.position.distance_to(at) < player.position.distance_to(nearest):
+			nearest = at
+	sounds.working("torch", nearest)
+	if held_kind() != "torch":
+		return
+	if _torch_hint:
+		_torch_hint = false
+		hud.message("Wolves are afraid of fire! %s to stick the torch in the ground." % ("Tap Stand" if touch else "Right click"))
+	var slot := hud.selected
+	_burned += delta
+	while _burned >= 1.0:
+		_burned -= 1.0
+		var total := Items.uses("torch")
+		if inventory.wear_out(slot):
+			hud.message("Your torch burned out.")
+			_puff_out(player.position + Vector3(0, 1.6, 0))
+			return
+		if total - int(inventory.slots[slot]["wear"]) == mini(20, total / 4):
+			hud.message("Your torch is almost burned out!")
+	player.burn(Inventory.left_in(inventory.slots[slot]))
+
+
+func _puff_out(at: Vector3) -> void:
+	var smoke := Make.particles(12, 1.4, 0.4, PackedColorArray([Color(0.5, 0.48, 0.48, 0.0), Color(0.5, 0.48, 0.48, 0.35), Color(0.6, 0.6, 0.62, 0.0)]), false)
+	smoke.one_shot = true
+	smoke.explosiveness = 0.7
+	smoke.preprocess = 0.0
+	var proc: ParticleProcessMaterial = smoke.process_material
+	proc.direction = Vector3.UP
+	proc.spread = 20.0
+	proc.initial_velocity_min = 0.3
+	proc.initial_velocity_max = 0.8
+	proc.gravity = Vector3(0, 0.3, 0)
+	smoke.position = at
+	add_child(smoke)
+	get_tree().create_timer(3.0).timeout.connect(smoke.queue_free)
+	if sounds.has("torch_out"):
+		sounds.play("torch_out", at, -6.0)
+
+
+## Why a torch can't be stuck in the ground here, or "".
+func _no_torch_here(at: Vector3) -> String:
+	if terrain_wet(at):
+		return "It would go out in the water."
+	for h in scenery.near(at.x, at.z):
+		if (h.alive or h.kind == "tree") and _flat_distance(h.position, at) < (0.45 if h.kind == "tree" else h.reach - 0.8):
+			return "Something is in the way."
+	for o in builder.obstacles:
+		if _flat_distance(o.position, at) < (0.7 if not o is Torch else 0.45):
+			return "Something is in the way."
+	for s in builder.structures:
+		if s.slot() in ["free", "furniture"] and _flat_distance(s.position, at) < s.footprint * 0.75:
+			return "Something is in the way."
+	return ""
+
+
+## Sticks the torch in hand into the ground just ahead.
+func _stand_torch() -> void:
+	if _busy > 0.0 or held_kind() != "torch":
+		return
+	var at := player.position + Vector3(sin(player.body.rotation.y), 0, cos(player.body.rotation.y)) * 0.75
+	var why := _no_torch_here(at)
+	if why != "":
+		hud.message(why)
+		return
+	_busy = 0.5
+	var stack := inventory.take_slot(hud.selected)
+	player.play("gather")
+	sounds.play("thud", at, -8.0)
+	add_torch(at, float(stack.get("wear", 0)))
+
+
+func add_torch(at: Vector3, wear: float) -> Torch:
+	var t := Torch.new()
+	t.wear = wear
+	at.y = maxf(_terrain.height(at.x, at.z), builder.floor_height(at.x, at.z))
+	t.position = at
+	add_child(t)
+	torches.append(t)
+	builder.obstacles.append(t)
+	return t
+
+
+func _lose_torch(t: Torch) -> void:
+	torches.erase(t)
+	builder.obstacles.erase(t)
+	t.queue_free()
+
+
+func _take_torch(t: Torch) -> void:
+	if _busy > 0.0:
+		return
+	if not inventory.add("torch", 1, int(t.wear)):
+		hud.message("Your backpack is full.")
+		return
+	_busy = 0.4
+	player.face(t.position)
+	player.play("gather")
+	sounds.play("pick_wood", t.position, -9.0)
+	_lose_torch(t)
+
+
+func _torch_here() -> Torch:
+	for t in torches:
+		if _flat_distance(t.position, player.position) < 1.3:
+			return t
+	return null
 
 
 ## The spot on the ground under the mouse.
@@ -1053,6 +1184,9 @@ func _find_action() -> void:
 		_action = "trade"
 	if _action == "" and _flat_distance(here, campfire.position) < FIRE_RANGE:
 		_action = "fire"
+	if _action == "" and _torch_here():
+		_target = _torch_here()
+		_action = "take_torch"
 	var soil := _soil_here()
 	if _action == "":
 		if held_kind() == "hoe" and farm.aimed == null:
@@ -1077,6 +1211,8 @@ func _find_action() -> void:
 		if _action == "" or held_kind() != (_target as Harvestable).tool_needed():
 			_action = "drink"
 
+	if _action == "" and held_kind() == "torch":
+		_action = "torch"
 	if _action == "" and _removable():
 		_target = _removable()
 		_action = "remove"
@@ -1086,6 +1222,10 @@ func _find_action() -> void:
 	match _action:
 		"trade":
 			hud.show_prompt("F  Trade")
+		"take_torch":
+			hud.show_prompt("F  Take the torch")
+		"torch":
+			hud.show_prompt("F  Stick your torch in the ground")
 		"till":
 			hud.show_prompt("F  Dig soil here     (R to turn it)" if farm.problem == "" else farm.problem)
 		"fill":
@@ -1146,6 +1286,10 @@ func interact() -> void:
 		return
 	_find_action()
 	match _action:
+		"take_torch":
+			_take_torch(_target as Torch)
+		"torch":
+			_stand_torch()
 		"trade":
 			hud.open_trade()
 			sounds.play("open", Vector3.INF, -8.0)
@@ -1585,6 +1729,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			use_held()
 		elif event.button_index == MOUSE_BUTTON_RIGHT and not hud.menu_open() and held_kind() == "spear":
 			_throw_spear()
+		elif event.button_index == MOUSE_BUTTON_RIGHT and not hud.menu_open() and held_kind() == "torch":
+			_stand_torch()
 		elif event.button_index == MOUSE_BUTTON_RIGHT and not hud.menu_open() and held_kind() == "bow":
 			_shoot()
 	else:

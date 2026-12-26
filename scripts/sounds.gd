@@ -49,6 +49,8 @@ func _ready() -> void:
 	loops["sizzle"].stream_paused = true
 	_place("furnace", Vector3(0, 0.5, 0), -2.0, 2.0, 15.0)
 	loops["furnace"].stream_paused = true
+	_place("torch", Vector3.ZERO, -7.0, 1.2, 9.0, "torch" if ResourceLoader.exists(FOLDER + "torch.ogg") else "campfire")
+	loops["torch"].stream_paused = true
 
 
 ## Ears stand where the camper is, facing the way the camera does.
@@ -140,7 +142,7 @@ func landing(ground: String) -> void:
 	play("land", player.position, -9.0)
 
 
-## Where food is cooking ("sizzle") or iron is melting ("furnace"), or Vector3.INF if nothing is.
+## Where food is cooking ("sizzle"), iron is melting ("furnace") or a "torch" is burning, or Vector3.INF if nothing is.
 func working(what: String, at: Vector3) -> void:
 	loops[what].stream_paused = at == Vector3.INF
 	if at != Vector3.INF:
@@ -195,9 +197,9 @@ func _surround(name_: String, bus: String, volume: float) -> void:
 	loops[name_] = p
 
 
-func _place(name_: String, at: Vector3, volume: float, reach: float, furthest: float) -> void:
+func _place(name_: String, at: Vector3, volume: float, reach: float, furthest: float, file := name_) -> void:
 	var p := AudioStreamPlayer3D.new()
-	p.stream = _loop(name_)
+	p.stream = _loop(file)
 	p.bus = "Nature"
 	p.volume_db = volume
 	p.unit_size = reach

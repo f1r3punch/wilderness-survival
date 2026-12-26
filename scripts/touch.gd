@@ -67,6 +67,8 @@ func buttons() -> Dictionary:
 		out["throw"] = {"at": side, "r": 54.0, "text": "Throw", "icon": item}
 	elif held == "bow":
 		out["shoot"] = {"at": side, "r": 54.0, "text": "Shoot", "icon": _game.next_arrow()}
+	elif held == "torch":
+		out["stand"] = {"at": side, "r": 54.0, "text": "Stand", "icon": item}
 	elif _game._soil_to_remove():
 		out["pack"] = {"at": side, "r": 54.0, "text": "Remove", "icon": ""}
 	elif _game._action in ["remove", "bush"] and _game._removable():
@@ -113,6 +115,10 @@ func _plan() -> Array:
 	match action:
 		"trade":
 			return ["Trade", "coin", "", "interact"]
+		"take_torch":
+			return ["Take", "torch", "", "interact"]
+		"torch":
+			return ["Swing", "torch", "", "use"]
 		"till":
 			return ["Dig", "hoe", "", "interact"]
 		"fill":
@@ -215,6 +221,8 @@ func _press(name_: String) -> void:
 			_game._throw_spear()
 		"shoot":
 			_game._shoot()
+		"stand":
+			_game._stand_torch()
 		"pack":
 			_game._pack_up()
 		"jump":

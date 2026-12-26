@@ -62,7 +62,7 @@ func settle(at: Vector2) -> void:
 
 ## Is the player somewhere the pack is willing to go?
 func may_follow(who: Vector2) -> bool:
-	return not hunting.truce and hunting.is_wild(who)
+	return not hunting.truce and hunting.is_wild(who) and not hunting.torchlit(who)
 
 
 func _nearest(who: Vector2) -> float:
@@ -85,6 +85,9 @@ func update(delta: float) -> void:
 	_check = 0.2
 	var who := Vector2(hunting.player.position.x, hunting.player.position.z)
 	var d := _nearest(who)
+	if (hunting_you or d < Torch.SCARES) and hunting.torchlit(who):
+		_shy_away(who)
+		return
 	if hunting_you:
 		if not may_follow(who) or d > LOSES_YOU or _chasing > 25.0:
 			give_up()
@@ -134,4 +137,15 @@ func lose_nerve() -> void:
 	calm = 45.0
 	for w in wolves:
 		if w.alive:
+			w.set_state(Wolf.State.SCARED)
+
+
+## Fire! They run from it, and won't come near again while it burns.
+func _shy_away(who: Vector2) -> void:
+	if hunting_you:
+		hunting.wolves_spooked.emit()
+	hunting_you = false
+	calm = maxf(calm, 4.0)
+	for w in wolves:
+		if w.alive and (w.state != Wolf.State.SCARED or (w._clock > 2.0 and w.flat().distance_to(who) < Torch.SCARES)):
 			w.set_state(Wolf.State.SCARED)

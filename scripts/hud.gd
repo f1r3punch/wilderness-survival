@@ -558,7 +558,7 @@ func open_station(kind: String) -> void:
 func _list_repairs() -> void:
 	var worn: Array[int] = []
 	for i in Inventory.SIZE:
-		if int(inventory.slots[i].get("wear", 0)) > 0:
+		if int(inventory.slots[i].get("wear", 0)) > 0 and not Items.repair_cost(inventory.id_at(i)).is_empty():
 			worn.append(i)
 	var now := str(worn.map(func(i: int) -> Dictionary: return inventory.slots[i]), worn)
 	if now != _repairs_shown:

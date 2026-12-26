@@ -9,7 +9,7 @@ signal landed(ground: String)
 const SPEED := 4.2
 const LIMIT := 80.0
 const JUMP := 4.9  # clears logs, stumps and small rocks (about 80 cm)
-const SWINGS := {"axe": "chop", "pickaxe": "mine", "spear": "thrust", "rod": "cast", "bow": "shoot", "hoe": "mine", "can": "pour"}
+const SWINGS := {"axe": "chop", "pickaxe": "mine", "spear": "thrust", "rod": "cast", "bow": "shoot", "hoe": "mine", "can": "pour", "torch": "chop"}
 
 var camera_yaw := 0.0
 var speed_scale := 1.0
@@ -23,6 +23,7 @@ var _air := 0.0  # how long since her feet were on something
 var _leapt := false  # up there because of a jump, not a bump in the ground
 var _wants_jump := 0.0  # pressed a moment too early still counts
 var _tool: Node3D
+var _fire: Torch.Fire  # on the torch in her hand
 var _food: Node3D
 var _held_id := ""
 var _on_boards := false
@@ -144,6 +145,7 @@ func hold(id: String) -> void:
 	if id == _held_id:
 		return
 	_held_id = id
+	_fire = null
 	if _tool:
 		_tool.queue_free()
 		_tool = null
@@ -155,9 +157,18 @@ func hold(id: String) -> void:
 	if body.tool_kind != "":
 		_tool = HeldTool.build(id)
 		body.hand.add_child(_tool)
+		if body.tool_kind == "torch":
+			_fire = Torch.fire()
+			_tool.add_child(_fire)
 	elif body.holding_food:
 		_food = HeldTool.build_food(id)
 		body.off_hand.add_child(_food)
+
+
+## How much of the torch in hand is left, 1 to 0. It burns low at the end.
+func burn(left: float) -> void:
+	if _fire:
+		_fire.left = left
 
 
 ## Uses whatever is in hand.

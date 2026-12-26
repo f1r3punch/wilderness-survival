@@ -60,6 +60,7 @@ static func write(game: Node3D) -> void:
 	data["pot"] = game.campfire.pot.save()
 	data["farm"] = game.farm.save()
 	data["can_water"] = game.farm.water
+	data["torches"] = game.torches.map(func(t: Torch) -> Array: return [t.position, t.wear])
 	if not game.hunting.bear.alive:
 		data["bear_gone"] = game.hunting.bear._gone
 	data["dropped"] = dropped
@@ -152,6 +153,8 @@ static func restore(game: Node3D) -> bool:
 		var bag: Pickup = game.scenery.drop_bag(b[0], b[1].x, b[1].z)
 		bag._waited = b[2]
 	game.farm.restore(data.get("farm", []))
+	for t: Array in data.get("torches", []):
+		game.add_torch(t[0], t[1])
 	game.map.remember(data.get("explored", PackedByteArray()))
 	if data.has("bear_gone"):
 		game.hunting.bear.restore_gone(data["bear_gone"])

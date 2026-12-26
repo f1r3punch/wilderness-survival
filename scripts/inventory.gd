@@ -59,7 +59,7 @@ static func left_in(s: Dictionary) -> float:
 ## Uses up materials and makes a worn tool as good as new.
 func repair(index: int) -> bool:
 	var cost := {"needs": Items.repair_cost(id_at(index))}
-	if int(slots[index].get("wear", 0)) == 0 or not can_make(cost):
+	if int(slots[index].get("wear", 0)) == 0 or cost["needs"].is_empty() or not can_make(cost):
 		return false
 	for id: String in cost["needs"]:
 		_use(id, int(cost["needs"][id]))

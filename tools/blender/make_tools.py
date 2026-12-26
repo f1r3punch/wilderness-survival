@@ -327,7 +327,20 @@ def can(): return _can(False)
 def iron_can(): return _can(True)
 
 
-ALL = [axe, iron_axe, pickaxe, iron_pickaxe, spear, iron_spear, bow, iron_bow, arrow, iron_arrow, hoe, iron_hoe, rod, iron_rod, can, iron_can]
+def torch():
+    """A knotty branch with rags wound round the top, soaked and scorched. The flame stands on it: see Torch.FLAME."""
+    core = blend(0.012, limb((0, 0.25, 0.004), (0, 0.43, 0.004), 0.034, 0.046), ball((0, 0.44, 0.004), (0.043, 0.032, 0.043)))
+    head = lambda P: core(P) + noise(P, 0.022, 71) * 0.0035 + np.abs(np.sin((P[:, 1] + P[:, 0] * 0.35 + P[:, 2] * 0.2) * 95)) * 0.0035
+    def rags(P, N):
+        c = mix((0.72, 0.60, 0.42), (0.50, 0.38, 0.25), 0.5 + 0.5 * noise(P, 0.02, 72))
+        c = mix(c, (0.09, 0.07, 0.06), step(0.30, 0.40, P[:, 1] + noise(P, 0.03, 73) * 0.03))
+        return mix(c, (0.85, 0.30, 0.08), step(0.42, 0.47, P[:, 1] + noise(P, 0.018, 74) * 0.02) * 0.75)
+    return [shaft([(0, -0.30, 0.004), (0.004, 0.0, 0.0), (-0.005, 0.18, 0.004), (0, 0.32, 0.004)], [0.021, 0.0195, 0.022, 0.024], (0.50, 0.33, 0.20), seed=70, knobs=0.004),
+            piece(head, (-0.06, 0.22, -0.06), (0.06, 0.49, 0.06), 900, rags, 0.95, voxel=0.0035, sharp=0.9),
+            lashing(0.245, 0.262, 0.036), lashing(0.325, 0.336, 0.0425, color=(0.30, 0.22, 0.15))]
+
+
+ALL = [torch, axe, iron_axe, pickaxe, iron_pickaxe, spear, iron_spear, bow, iron_bow, arrow, iron_arrow, hoe, iron_hoe, rod, iron_rod, can, iron_can]
 
 if __name__ == "__main__":
     want = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []

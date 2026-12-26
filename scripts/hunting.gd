@@ -22,6 +22,7 @@ const STEPS_HEARD := 13.0  # metres
 
 signal spear_broke(item: String)
 signal wolves_warned
+signal wolves_spooked
 signal wolf_bit(by: Wolf)
 signal landed(at: Vector3)
 signal caught(at: Vector3)
@@ -41,6 +42,7 @@ var wolves: Array[Wolf] = []
 var packs: Array[WolfPack] = []
 var crow := Crow.new()
 var farm: Farm
+var torches: Callable  # where every burning torch is; set by the game
 var truce := false  # the bear and the wolves leave people alone while they have collapsed or are in the menu
 var _shots: Array[Dictionary] = []  # in the air: {"kind", "node", "from", "to", "flown"}
 
@@ -119,6 +121,11 @@ func is_wild(p: Vector2, extra := 0.0) -> bool:
 		if Vector2(s.position.x - p.x, s.position.z - p.y).length_squared() < far:
 			return false
 	return true
+
+
+## Is there a burning torch close to this spot, in the ground or in the camper's hand?
+func torchlit(p: Vector2) -> bool:
+	return torches.is_valid() and torches.call().any(func(at: Vector3) -> bool: return Vector2(at.x, at.z).distance_to(p) < Torch.SCARES)
 
 
 ## Is the bear or a wolf after the player right now?

@@ -194,6 +194,20 @@ func _leaf(to: Node3D, at: Vector3, length: float, rot: Vector3, color := Color(
 
 # ---- the models
 
+## A painted flame: drops of fire inside each other, with smaller tongues at the sides.
+func _flames(to: Node3D, at: Vector3, size: float) -> void:
+	var g := _group(to, at, Vector3.ZERO, size)
+	var drop := _lathe([[0.0, -0.2], [0.2, -0.14], [0.31, 0.02], [0.30, 0.2], [0.2, 0.42], [0.09, 0.64], [0.0, 0.86]])
+	for f: Array in [[1.0, Color(0.95, 0.30, 0.05), 0.0], [0.70, Color(1.0, 0.60, 0.10), 0.3], [0.42, Color(1.0, 0.93, 0.55), 0.6]]:
+		var paint := _mat(f[1])
+		paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		var s: float = f[0]
+		_add(g, drop, paint, Vector3(0, -0.06, f[2]), Vector3.ZERO, Vector3(s, s, s * 0.4))
+		if s > 0.5:
+			_add(g, drop, paint, Vector3(-0.22, -0.05, f[2]), Vector3(0, 0, 0.3), Vector3(s * 0.55, s * 0.62, s * 0.3))
+			_add(g, drop, paint, Vector3(0.23, -0.05, f[2]), Vector3(0, 0, -0.32), Vector3(s * 0.5, s * 0.72, s * 0.3))
+
+
 ## Tools and weapons are the very models the camper holds, laid slanting across the picture.
 ## Long thin ones are drawn a bit stouter, or there'd be nothing to see.
 func _tool(id: String) -> Node3D:
@@ -220,6 +234,14 @@ func _model(id: String) -> Node3D:
 		m.add_child(s)
 		m.rotation.y = -0.6
 		m.set_meta("tilt", 0.62 if id in ["bed", "chest"] else 0.45)
+		return m
+	if id == "torch":
+		var g := _group(m, Vector3.ZERO, Vector3(0, 0, -0.5))
+		var stick := HeldTool.build(id)
+		stick.scale = Vector3(2.3, 1.25, 2.3)
+		g.add_child(stick)
+		_flames(m, Vector3(0.29, 0.50, 0.12), 0.62)
+		m.set_meta("tilt", 0.1)
 		return m
 	if Items.kind_of(id) != "" or id in ["arrow", "iron_arrow"]:
 		return _tool(id)

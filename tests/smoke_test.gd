@@ -1,7 +1,7 @@
 extends SceneTree
 ## Automatic check: plays through gathering, crafting, chopping, mining, fishing,
 ## cooking and eating, saving screenshots along the way.
-## Run with:  godot --path . -s res://tests/smoke_test.gd -- <folder for screenshots> [gather|camp|world|moves|sound|survive|discard|wild|bear|house|save|farm|trader|birds|wolves|iron|night]
+## Run with:  godot --path . -s res://tests/smoke_test.gd -- <folder for screenshots> [gather|camp|world|moves|sound|survive|discard|wild|bear|house|save|farm|trader|birds|wolves|iron|night|torch]
 ## Leave the last word off to run everything, or run the parts side by side to save time.
 
 var _failures := 0
@@ -424,6 +424,8 @@ func _run() -> void:
 		await _iron_age(inv)
 	if part in ["all", "night"]:
 		await _night(inv)
+	if part in ["all", "torch"]:
+		await _torches(inv)
 	if part == "irontouch":
 		await _iron_touch(inv)
 	if part == "farmtouch":
@@ -2636,6 +2638,102 @@ func _night(inv) -> void:
 	_game.save_game()
 	var data: Dictionary = SaveGame._read(SaveGame.path)
 	_check(absf(data["time"] - day.time) < 0.01, "the time of day is saved")
+
+
+## Carrying a torch, standing it in the ground, wolves keeping away, and burning out.
+func _torches(inv) -> void:
+	inv = _game.inventory
+	_empty(inv)
+	var day = _game.day
+	var player = _game.player
+	day.stopped = true
+	day.set_time(0.85)
+	inv.add("stick", 2)
+	inv.add("fur", 1)
+	await _press(KEY_C)
+	await _click(_game.hud._tabs["Tools"])
+	await _click_recipe("torch")
+	await _press(KEY_C)
+	_check(inv.count("torch") == 1 and inv.count("stick") == 0 and inv.count("fur") == 0, "a torch is made from sticks and fur")
+	await _go(_ground(14.0, 12.0))
+	await _hold("torch")
+	await _wait(2.5)
+	await _shot("f1_carried.png")
+	_check(player._fire != null and player._fire._light.light_energy > 2.0, "it lights up the dark in the hand")
+	var worn: int = inv.slots[_game.hud.selected].get("wear", 0)
+	_check(worn >= 1 and worn <= 5, "and burns down while it's held (%d s)" % worn)
+	_game._zoom = 0.6
+	player.body.rotation.y = player.camera_yaw + 0.4
+	await _wait(1.0)
+	await _shot("f2_close.png")
+	Input.action_press("move_right")
+	await _wait(0.7)
+	await _shot("f3_walking.png")
+	Input.action_release("move_right")
+	_game._zoom = 1.0
+	var other := 1 if _game.hud.selected == 0 else 0
+	_game.hud.select(other)
+	await _wait(0.3)
+	worn = inv.slots[inv.best_of("torch")].get("wear", 0)
+	await _wait(1.6)
+	_check(inv.slots[inv.best_of("torch")].get("wear", 0) == worn, "put away, it doesn't burn")
+	await _hold("torch")
+	await _wait(0.3)
+	await _right_click()
+	await _wait(0.8)
+	_check(_game.torches.size() == 1 and inv.count("torch") == 0, "right click stands it in the ground")
+	await _shot("f4_standing.png")
+	_check(_game._action == "take_torch", "it can be taken again (%s)" % _game._action)
+	_game.save_game()
+	var data: Dictionary = SaveGame._read(SaveGame.path)
+	_check(data["torches"].size() == 1 and data["torches"][0][1] > 1.0, "a standing torch is saved")
+	await _press(KEY_F)
+	await _wait(0.6)
+	_check(_game.torches.is_empty() and inv.count("torch") == 1 and int(inv.slots[inv.best_of("torch")]["wear"]) >= worn, "taking it back keeps how far it has burned")
+
+	# Wolves.
+	var hunt = _game.hunting
+	hunt.bear._calm = 900.0
+	var pack = hunt.packs[1]
+	for p in hunt.packs:
+		if p != pack:
+			p.settle(Vector2(60, -30))
+	var home := Vector2(-52.0, 14.0)
+	pack.settle(home)
+	_game.health = 100.0
+	_game.hud.select(other)
+	pack.calm = 6.0
+	await _go(_ground(home.x + 10.0, home.y + 2.0))
+	pack.calm = 0.0
+	await _wait(1.2)
+	_check(pack.hunting_you, "without the torch out, the wolves come")
+	await _hold("torch")
+	await _wait(0.8)
+	await _shot("f5_wolves.png")
+	_check(not pack.hunting_you and pack.wolves.all(func(w): return w.state == Wolf.State.SCARED), "holding it up sends them running")
+	await _wait(6.0)
+	var near := INF
+	for w in pack.wolves:
+		near = minf(near, w.flat().distance_to(Vector2(player.position.x, player.position.z)))
+	_check(_game.health >= 100.0 and not pack.hunting_you, "and they don't bite (nearest %.1f m)" % near)
+	await _right_click()
+	await _wait(0.6)
+	pack.calm = 0.0
+	await _wait(3.0)
+	_check(_game.torches.size() == 1 and not pack.hunting_you, "a torch in the ground keeps them away too")
+
+	# Burning out.
+	Tuning.values["torch_life"] = 10.0
+	await _wait(1.0)
+	_check(_game.torches.is_empty(), "a torch in the ground burns out")
+	await _go(_ground(2.0, 6.0))
+	inv.add("torch", 1, 7)
+	await _hold("torch")
+	await _wait(1.0)
+	await _shot("f6_low.png")
+	await _wait(3.2)
+	_check(inv.count("torch") == 0 and not _game.dead, "and so does one in the hand")
+	Tuning.values["torch_life"] = 240.0
 
 
 ## The workshop with the big iPad button.

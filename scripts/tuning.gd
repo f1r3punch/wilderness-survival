@@ -8,6 +8,7 @@ const SLIDERS: Array[Array] = [
 	["health_drain", "Health lost, starving", 0.0, 10.0, 0.1, "x", 1.0],
 	["health_heal", "Healing speed", 0.0, 10.0, 0.1, "x", 1.0],
 	["fire_burn", "Campfire burns wood", 0.0, 1.0, 0.1, "x", 0.2],
+	["torch_life", "A torch burns for", 10.0, 1200.0, 10.0, "s", 240.0],
 	["food_gain", "Food from eating", 0.1, 5.0, 0.1, "x", 1.0],
 	["water_gain", "Water per drink", 5.0, 100.0, 5.0, "", 25.0],
 	["walk_speed", "Walking speed", 0.3, 4.0, 0.1, "x", 1.0],
