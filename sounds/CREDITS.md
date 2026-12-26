@@ -4,7 +4,7 @@ All recordings come from https://opengameart.org and were trimmed, layered and l
 
 ## Credit required (Creative Commons Attribution 3.0, https://creativecommons.org/licenses/by/3.0/)
 
-- "Stream Sounds" by kurt: waterfall and lapping water. https://opengameart.org/content/stream-sounds (changed: cut, filtered, looped)
+- "Stream Sounds" by kurt: lapping water. https://opengameart.org/content/stream-sounds (changed: cut, filtered, looped)
 
 If the game is ever shared, this credit has to go with it.
 
@@ -26,12 +26,12 @@ If the game is ever shared, this credit has to go with it.
 
 - The hotbar click was generated from scratch.
 - Watering: layered by `tools/sounds/garden.py` from the footsteps, splashes, river and wood recordings above.
-- Waterfall, furnace, wings, bow, hits, swings, splashes and landing: remade by `tools/sounds/more.py` from the recordings above (the waterfall still needs its credit).
+- Swings, fish biting, landing, arrow hits and being bitten: remade by `tools/sounds/more.py` from the recordings above.
 
 ## Made with ElevenLabs (elevenlabs.io), free plan
 
 - Drinking, wolf howl, wolf growl, crow and turkey gobble.
-- Footsteps on dirt, stone, sand, wood and in water, chopping, mining, falling tree, breaking rock, digging, doors, eating and picking berries: cut by `tools/sounds/eleven.py`.
+- Footsteps on dirt, stone, sand, wood and in water, chopping, mining, falling tree, breaking rock, digging, doors, eating, picking berries, bow, spear landing, collapsing, float landing, fish pulled out, wings, waterfall and furnace: cut by `tools/sounds/eleven.py`.
 
 ## From the user's own sound folder
 

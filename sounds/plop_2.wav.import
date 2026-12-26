@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://c5f74d6jeu4bb"
-path="res://.godot/imported/wings_2.wav-ce562e9bb686af090cdb5f2c65d530b3.sample"
+uid="uid://dunhjp8541wsn"
+path="res://.godot/imported/plop_2.wav-362c4b6e5be2bd76d723984c5e614157.sample"
 
 [deps]
 
-source_file="res://sounds/wings_2.wav"
-dest_files=["res://.godot/imported/wings_2.wav-ce562e9bb686af090cdb5f2c65d530b3.sample"]
+source_file="res://sounds/plop_2.wav"
+dest_files=["res://.godot/imported/plop_2.wav-362c4b6e5be2bd76d723984c5e614157.sample"]
 
 [params]
 

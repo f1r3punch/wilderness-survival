@@ -14,7 +14,9 @@ from hits import GAME, HERE, OUT, RATE, add, as_wav, band
 import breaks
 
 PICKED = {"dirt": "B", "stone": "B", "water": "B", "sand": "B", "wood": "B", "chop": "A", "mine": "A", "tree_fall": "A", "rock_break": "A",
-          "dig": "B", "door_open": "A", "door_close": "A", "eat": "A", "pick_berries": "B"}  # in the game already, so not on the page
+          "dig": "B", "door_open": "A", "door_close": "A", "eat": "A", "pick_berries": "B",
+          "thud": "B", "bow": "A", "body_fall": "A", "plop": "A", "catch": "A", "wings": "A", "waterfall": "A", "furnace": "A"}  # in the game already, so not on the page
+KEPT = ("whoosh", "bite", "land", "pour")  # the user liked the ones already in the game better: leave them
 # key: (heading, where it plays, the game's name for it, longest cut in seconds, seconds between them on the page)
 STEPS = {
     "dirt": ("Footsteps on dirt", "The road, and the ground round the campfire.", "step_dirt", .50, .51),
@@ -47,11 +49,16 @@ STEPS = {
     "furnace": ("Furnace fire", "While iron is melting. It plays round and round.", "furnace", 0, 0),
 }
 # Sounds picked out by eye: roughly where each one is in the recording. It starts right where the sound does.
-PARTS = {"bow": [(.6, 1.5)], "hit_animal": [(.2, 1.0)], "thud": [(.1, .8), (1.4, 2.1), (2.8, 3.4)],
-         "body_hit": [(.3, 1.0), (2.1, 2.8), (3.7, 4.3), (5.6, 6.2)], "body_fall": [(1.0, 2.1)],
+PARTS = {"bow": [(.6, 1.5)], "thud": [(.1, .8), (1.4, 2.1), (2.8, 3.4)],
+         "body_fall": [(1.0, 2.1)],
          "whoosh": [(1.7, 2.25), (2.6, 3.2)], "plop": [(.5, 1.0), (1.8, 2.3), (3.55, 4.1)], "bite": [(1.1, 2.0)],
          "catch": [(.4, 2.6)], "land": [(.2, .9), (3.7, 4.3), (6.8, 7.4)], "wings": [(.95, 2.5)], "pour": [(.8, 2.0), (2.05, 3.2), (4.1, 5.2)]}
 LOOPS = ("waterfall", "furnace")
+# Two different recordings to choose between: (title, words, recording, where each sound is in it).
+TAKES = {"hit_animal": {"A": ("Deep and juicy", "A low thud with a wet squelch after it.", "hit_animal_a", [(.15, .75), (2.35, 3.0), (3.75, 4.3)]),
+                        "B": ("Wet smack", "Quicker and lighter, like slapping raw meat.", "hit_animal_b", [(.4, .9), (1.6, 2.1), (2.75, 3.2), (3.5, 4.0), (4.35, 4.85), (5.05, 5.5)])},
+         "body_hit": {"A": ("Heavy bite", "Jaws closing, then a tear. About half a second.", "body_hit_a", [(.4, 1.3)]),
+                      "B": ("Crunchy bite", "Teeth crunching in, drier and sharper.", "body_hit_b", [(.4, 1.15)])}}
 # Sounds used whole, once: the stretches of the recording to keep, in seconds. The tree must land .7 s in.
 WHOLE = {"tree_fall": [(3.30, 3.82), (4.02, 6.2)], "rock_break": [(.86, 3.5)],
          "door_open": [(.15, .60), (1.92, 2.6)], "door_close": [(.72, 1.75)]}
@@ -59,7 +66,7 @@ WAYS = {"A": ("As recorded", "Crisp and full.", 11000), "B": ("Softer", "The sam
 
 
 def recording(key):
-    s = aud.Sound(os.path.join(HERE, "recordings", "%s.mp3" % (("steps_" if STEPS[key][2].startswith("step_") else "") + key)))
+    s = aud.Sound(os.path.join(HERE, "recordings", "%s.mp3" % (("steps_" if key in STEPS and STEPS[key][2].startswith("step_") else "") + key)))
     if int(s.specs[0]) != RATE:
         s = s.resample(RATE, 2)
     return s.data().astype(float).mean(axis=1)
@@ -165,9 +172,12 @@ def make(key):
     old = [breaks.in_game(f[:-4]) for f in sorted(os.listdir(GAME)) if f.endswith(".wav") and f[:-4].rstrip("0123456789").rstrip("_") == name]
     want = np.mean([strength(x) for x in old])
     cards = [("now", "In the game now", "Made from old recordings.", old)]
-    raw = [whole(recording(key), WHOLE[key])] if key in WHOLE else [part(recording(key), *p) for p in PARTS[key]] if key in PARTS else cut(recording(key), longest)
-    times = 1 if key in WHOLE else 10 if name.startswith("step_") else 3 if key in PARTS and len(raw) < 4 else 5
-    for letter, (title, words, top) in WAYS.items():
+    raw = [] if key in TAKES else [whole(recording(key), WHOLE[key])] if key in WHOLE else [part(recording(key), *p) for p in PARTS[key]] if key in PARTS else cut(recording(key), longest)
+    times = 1 if key in WHOLE else 10 if name.startswith("step_") else 5 if key in TAKES else 3 if key in PARTS and len(raw) < 4 else 5
+    ways = {a: (t[0], t[1], 5000) for a, t in TAKES[key].items()} if key in TAKES else WAYS
+    for letter, (title, words, top) in ways.items():
+        if key in TAKES:
+            raw = [part(recording(TAKES[key][letter][2]), *p) for p in TAKES[key][letter][3]]
         made = [band(x, 50, top) for x in raw]
         made = [x * (want / strength(x)) for x in made]
         made = [tamed(x) for x in made]
@@ -193,7 +203,7 @@ def make(key):
 
 os.makedirs(OUT, exist_ok=True)
 if more.WHAT == "page":
-    more.PICKS, more.SETS = {}, {"el_" + k: (v[0], v[1], None, None) for k, v in STEPS.items() if k not in PICKED}
+    more.PICKS, more.SETS = {}, {"el_" + k: (v[0], v[1], None, None) for k, v in STEPS.items() if k not in PICKED and k not in KEPT}
     more.page()
 elif more.WHAT in LOOPS:
     make_loop(more.WHAT)
