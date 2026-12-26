@@ -70,7 +70,7 @@ func _draw() -> void:
 	var font := get_theme_default_font()
 	if item != "":
 		Items.draw_icon(self, item, size / 2.0, size.x * 0.62)
-		if amount > 1 or item == "bow":
+		if amount > 1 or item in ["bow", "can"]:
 			var at := Vector2(0, size.y - 8)
 			draw_string_outline(font, at, str(amount), HORIZONTAL_ALIGNMENT_RIGHT, size.x - 8, 20, 7, Look.INK)
 			draw_string(font, at, str(amount), HORIZONTAL_ALIGNMENT_RIGHT, size.x - 8, 20, Color.WHITE)

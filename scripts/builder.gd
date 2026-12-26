@@ -139,7 +139,7 @@ func _aim_floor(aim: Vector3) -> String:
 			return _blocker(h)
 	for o in obstacles:
 		if _ghost.covers(o.position, 0.6):
-			return "Remove that bush first." if o is BerryBush else "Something is in the way."
+			return _in_the_way(o)
 	for s in structures:
 		if (s.slot() == "free" or (s.slot() == "furniture" and _flat(s.position, _ghost.position) < 3.0)) and _ghost.covers(s.position, s.footprint - 0.2):
 			return "Something is in the way."
@@ -245,7 +245,13 @@ func _blocker(h: Harvestable) -> String:
 	return "Mine that boulder first."
 
 
+func _in_the_way(o: Node3D) -> String:
+	return "Remove that bush first." if o is BerryBush else "Dig up that soil first." if o is Soil else "Something is in the way."
+
+
 func _bad_place(at: Vector3) -> String:
+	if Vector2(at.x, at.z).distance_to(Trader.SPOT) < Trader.ROOM + 1.5:
+		return "The trader needs this spot."
 	if Vector2(at.x, at.z).length() > Player.LIMIT - 2.0:
 		return "That's too far into the woods."
 	if Vector2(at.x, at.z).distance_to(Scenery.DEN) < 23.0:
@@ -266,7 +272,7 @@ func _check(s: Structure) -> String:
 		var h := terrain.height(p.x, p.z)
 		low = minf(low, h)
 		high = maxf(high, h)
-	for p: Vector3 in [at, s.front()]:
+	for p: Vector3 in ([at] if s.kind == "scarecrow" else [at, s.front()]):
 		var room := r if p == at else 0.4
 		if terrain.pond_distance(p.x, p.z) < Terrain.POND_RADIUS + room or terrain.in_river(p.x, p.z, room):
 			return "That's too close to the water."
@@ -275,8 +281,9 @@ func _check(s: Structure) -> String:
 			if (h.alive or h.kind == "tree") and _flat(h.position, p) < room + (0.4 if h.kind == "tree" else h.reach - 0.9):
 				return _blocker(h)
 		for o in obstacles:
-			if _flat(o.position, p) < room + 0.8:
-				return "Remove that bush first." if o is BerryBush else "Something is in the way."
+			# A scarecrow can stand right beside the vegetables.
+			if _flat(o.position, p) < room + (0.8 if not o is Soil else 0.25 if s.kind == "scarecrow" else 0.6):
+				return _in_the_way(o)
 		for other in structures:
 			if _flat(other.position, p) < room + other.footprint:
 				return "Something is in the way."
@@ -333,7 +340,7 @@ func _level(s: Structure, on: bool) -> void:
 
 ## Puts back something built in a saved game.
 func restore(kind: String, at: Vector3, turned: float, extra: Dictionary) -> void:
-	if kind == "tent":
+	if kind in ["tent", "scarecrow"]:
 		at.y = terrain.height(at.x, at.z)
 	var s := _add(kind, at, turned)
 	if extra.get("open", false) and kind == "door":

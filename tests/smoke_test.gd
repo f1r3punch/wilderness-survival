@@ -1,7 +1,7 @@
 extends SceneTree
 ## Automatic check: plays through gathering, crafting, chopping, mining, fishing,
 ## cooking and eating, saving screenshots along the way.
-## Run with:  godot --path . -s res://tests/smoke_test.gd -- <folder for screenshots> [gather|camp|world|moves|sound|survive|discard|wild|bear|house|save]
+## Run with:  godot --path . -s res://tests/smoke_test.gd -- <folder for screenshots> [gather|camp|world|moves|sound|survive|discard|wild|bear|house|save|farm|trader|birds|wolves]
 ## Leave the last word off to run everything, or run the parts side by side to save time.
 
 var _failures := 0
@@ -402,6 +402,16 @@ func _run() -> void:
 		await _house(inv)
 	if part in ["all", "wild"]:
 		await _wild(inv)
+	if part in ["all", "farm"]:
+		await _farming(inv)
+	if part in ["all", "trader"]:
+		await _trading(inv)
+	if part in ["all", "birds"]:
+		await _birds(inv)
+	if part in ["all", "wolves"]:
+		await _wolves()
+	if part == "farmtouch":
+		await _farm_touch(inv)
 	if part in ["all", "save"]:
 		await _saving(inv)  # last: it swaps in a fresh game
 	if part == "touch":
@@ -1579,3 +1589,484 @@ func _reopen() -> void:
 	_game = load("res://main.tscn").instantiate()
 	root.add_child(_game)
 	await _wait(1.0)
+
+
+func _empty(inv) -> void:
+	for i in inv.SIZE:
+		inv.take_slot(i)
+	inv.changed.emit()
+
+
+## A clear, fairly flat patch near the camp that can be dug. Returns the square of the grid in its middle.
+func _garden(squares: int) -> Vector2i:
+	var farm = _game.farm
+	for r in range(5, 26):
+		for i in 40:
+			var at := Vector2.from_angle(i * TAU / 40.0) * r
+			var cell: Vector2i = Farm.cell_at(Vector3(at.x, 0, at.y))
+			var fine := true
+			for x in range(-1, squares):
+				for z in [-1, 0, 1]:
+					if farm._why_not(cell + Vector2i(x, z)) != "":
+						fine = false
+			if fine:
+				for p in _game.scenery.pickups:  # nothing to pick up instead of digging
+					if p.ready_to_take and not p.once and p.position.distance_to(farm._middle(cell)) < 7.0:
+						p.take()
+				return cell
+	return Vector2i.ZERO
+
+
+func _beside(cell: Vector2i) -> Vector3:
+	var at: Vector3 = _game.farm._middle(cell)
+	return _ground(at.x, at.z + 1.2)
+
+
+## Digging, planting, watering, growing, picking, saving.
+func _farming(inv) -> void:
+	var farm = _game.farm
+	var player = _game.player
+	_empty(inv)
+	inv.add("stick", 8)
+	inv.add("stone", 8)
+	inv.add("wood", 8)
+	await _go(Vector3(2.5, 0.2, 5.0))
+	await _press(KEY_C)
+	await _click_recipe("hoe")
+	await _click_recipe("can")
+	await _wait(0.2)
+	await _shot("f1_tools.png")
+	await _press(KEY_C)
+	_check(inv.count("hoe") == 1 and inv.count("can") == 1, "a hoe and a watering can can be made")
+	var cell := _garden(3)
+	_check(cell != Vector2i.ZERO, "there's room for a garden near the camp")
+	await _hold("hoe")
+	for i in 3:
+		await _go(_beside(cell + Vector2i(i, 0)))
+		_game._aim_override = farm._middle(cell + Vector2i(i, 0))
+		await _wait(0.2)
+		if i == 0:
+			await _shot("f2_hoe.png")
+		await _press(KEY_F)
+		await _wait(0.8)
+	_check(farm.plots.size() == 3, "three squares of soil dug (%d)" % farm.plots.size())
+	await _go(Vector3(0.0, 0.2, 1.6))
+	_game._aim_override = _game.campfire.position
+	await _wait(0.2)
+	_check(farm.problem != "", "can't dig right at the campfire: " + farm.problem)
+	_game._aim_override = Vector3.INF
+
+	inv.add("carrot_seed", 2)
+	inv.add("potato_seed", 1)
+	inv.add("pumpkin_seed", 1)
+	for i in 3:
+		var kind: String = ["carrot", "potato", "pumpkin"][i]
+		for k in inv.SIZE:
+			if inv.id_at(k) == kind + "_seed":
+				inv.swap(k, 7)
+				break
+		_game.hud.select(7)
+		await _go(_beside(cell + Vector2i(i, 0)))
+		player.body.rotation.y = PI
+		await _wait(0.2)
+		await _press(KEY_F)
+		await _wait(0.6)
+		_check(farm.plots[cell + Vector2i(i, 0)].plant == kind, kind + " planted")
+	_check(inv.count("carrot_seed") == 1, "planting uses one seed")
+	await _shot("f3_planted.png")
+	var plot = farm.plots[cell]
+	Tuning.values["crop_grow"] = 10.0
+	await _wait(1.0)
+	_check(plot.growth == 0.0 and plot.thirsty(), "a dry plant waits")
+
+	await _hold("can")
+	await _press(KEY_F)
+	_check(not farm.water, "an empty can waters nothing")
+	await _go(_ground(-8.0, 5.5))
+	await _wait(0.2)
+	await _press(KEY_F)
+	await _wait(1.0)
+	_check(farm.water == Farm.CAN_FULL, "the can fills at the pond")
+	for i in 3:
+		await _go(_beside(cell + Vector2i(i, 0)))
+		player.body.rotation.y = PI
+		await _wait(0.15)
+		await _press(KEY_F)
+		await _wait(0.3)
+		if i == 1:
+			await _shot("f4_watering.png")
+		await _wait(0.6)
+	_check(farm.water == Farm.CAN_FULL - 3, "each square uses one can of water (%d left)" % farm.water)
+	_check(plot.growth > 0.0, "a watered plant grows")
+	await _wait(6.0)
+	_check(plot.thirsty() and plot.growth > 0.4 and plot.growth < 0.6, "it needs water again half-way (%.2f)" % plot.growth)
+	await _shot("f5_half.png")
+	for c in farm.plots:
+		farm.plots[c].water()
+	await _wait(5.6)
+	_check(farm.plots.values().all(func(p): return p.ripe()), "two waterings are enough to ripen")
+	await _shot("f6_ripe.png")
+	await _go(_beside(cell + Vector2i(1, 0)))
+	await _shot("f7_ripe_close.png")
+	for i in 3:
+		await _go(_beside(cell + Vector2i(i, 0)))
+		player.body.rotation.y = PI
+		await _wait(0.2)
+		await _press(KEY_F)
+		await _wait(0.6)
+	_check(inv.count("carrot") == 3 and inv.count("potato") == 3 and inv.count("pumpkin") == 2, "vegetables picked")
+	_check(plot.plant == "" and farm.plots.size() == 3, "the soil stays after picking")
+	await _press(KEY_TAB)
+	await _wait(0.2)
+	await _shot("f8_bag.png")
+	await _press(KEY_TAB)
+
+	# Cooking.
+	_game.campfire.fuel = 200.0
+	Tuning.values["cook_time"] = 1.0
+	await _go(Vector3(0.0, 0.2, 2.2))
+	await _press(KEY_F)
+	await _wait(0.3)
+	await _shot("f9_cooking.png")
+	await _click_recipe("stew")
+	await _wait(1.6)
+	_check(inv.count("stew") == 1, "vegetable stew can be cooked")
+	_game.hud.close_menus()
+
+	# X gives the ground back; a growing plant is safe unless the hoe is out.
+	plot.sow("carrot")
+	await _go(_beside(cell))
+	player.body.rotation.y = PI
+	_game.hud.select(7)
+	await _wait(0.2)
+	await _press(KEY_X)
+	await _wait(0.7)
+	_check(plot.plant == "carrot" and farm.plots.size() == 3, "X doesn't dig up a plant by accident")
+	var seeds: int = inv.count("carrot_seed")
+	await _hold("hoe")
+	_game._aim_override = farm._middle(cell)
+	await _press(KEY_X)
+	await _wait(0.7)
+	_check(plot.plant == "" and inv.count("carrot_seed") == seeds + 1, "the hoe digs a plant up and gives the seeds back")
+	await _press(KEY_X)
+	await _wait(0.7)
+	_check(farm.plots.size() == 2, "the hoe removes the soil")
+	_game._aim_override = Vector3.INF
+
+	# Saved and loaded.
+	var other = farm.plots[cell + Vector2i(1, 0)]
+	other.sow("pumpkin")
+	other.growth = 0.7
+	other.wet = 0.0
+	farm.water = 4
+	SaveGame.write(_game)
+	await _reopen()
+	farm = _game.farm
+	_check(farm.plots.size() == 2 and farm.plots[cell + Vector2i(1, 0)].plant == "pumpkin" and is_equal_approx(farm.plots[cell + Vector2i(1, 0)].growth, 0.7) and farm.water == 4, "the garden is saved")
+	Tuning.values.erase("crop_grow")
+	Tuning.values.erase("cook_time")
+
+
+## The stall in the woods: selling and buying.
+func _trading(inv) -> void:
+	inv = _game.inventory
+	var player = _game.player
+	var trader = _game.trader
+	_empty(inv)
+	inv.add("berries", 12)
+	inv.add("wood", 3)
+	inv.add("steak", 1)
+	for i in 4:
+		await _go(_ground(trader._signs[i].position.x + 0.6, trader._signs[i].position.z + 1.6))
+		if i in [0, 2]:
+			await _wait(0.4)
+			await _shot("d1_sign%d.png" % i)
+	var front: Vector3 = trader.position + Vector3(sin(Trader.FACING), 0, cos(Trader.FACING)) * 2.2
+	await _go(_ground(front.x, front.z))
+	player.body.rotation.y = Trader.FACING + PI
+	await _wait(0.6)
+	await _shot("d2_stall.png")
+	_check(_game._action == "trade", "the trader offers to trade")
+	_check(_game._terrain.height(front.x, front.z) - trader.position.y < 0.4, "the stall stands level")
+	await _press(KEY_F)
+	await _wait(0.3)
+	await _shot("d3_trading.png")
+	_check(_game.hud.trade_open(), "the trade window opens")
+	var card := func(id: String) -> Dictionary: return _game.hud._offers.filter(func(o): return o["offer"]["id"] == id)[0]
+	await _click(card.call("steak")["button"])
+	_check(inv.count("coin") == 5 and inv.count("steak") == 0, "a bear steak sells for 5 coins")
+	await _click(card.call("berries")["all"])
+	_check(inv.count("coin") == 7 and inv.count("berries") == 2, "All sells every full lot of berries")
+	await _click(card.call("pumpkin_seed")["button"])
+	_check(inv.count("pumpkin_seed") == 1 and inv.count("coin") == 3, "pumpkin seeds cost 4 coins")
+	await _click(card.call("pumpkin_seed")["button"])
+	_check(inv.count("pumpkin_seed") == 1, "can't buy without enough coins")
+	await _shot("d4_after.png")
+	await _press(KEY_F)
+	_check(not _game.hud.trade_open(), "F closes the trade window")
+	await _press(KEY_F)
+	await _go(Vector3(2, 0.2, 4))
+	_check(not _game.hud.trade_open(), "walking away closes it too")
+	await _go(_ground(front.x, front.z + 1.5))
+	_check(not await _build("tent", _ground(front.x, front.z)) and _game.builder.problem == "The trader needs this spot.", "nothing can be built on the stall")
+	inv.lose_loot()
+	_check(inv.count("coin") == 3 and inv.count("pumpkin_seed") == 1 and inv.count("wood") == 0, "coins and seeds are kept after collapsing")
+
+
+## Turkeys, crows and the scarecrow.
+func _birds(inv) -> void:
+	inv = _game.inventory
+	var player = _game.player
+	var hunt = _game.hunting
+	var farm = _game.farm
+	_empty(inv)
+	_check(hunt.turkeys.size() >= 12, "turkeys live in the forest (%d)" % hunt.turkeys.size())
+	hunt.bear._calm = 900.0
+	var spot := Vector2(Scenery.MEADOW.x - 4.0, Scenery.MEADOW.y)
+	await _go(_ground(spot.x, spot.y))
+	for a in hunt.bunnies + hunt.deer:
+		a.position = hunt.ground(-20.0 - randf() * 5.0, 5.0 + randf() * 5.0)
+	for i in 3:
+		var t = hunt.turkeys[i]
+		t.position = hunt.ground(spot.x + 6.0 + i * 1.1, spot.y - 1.0 + i)
+		t.home = Vector2(t.position.x, t.position.z)
+		t.alarm = 0.0
+		t._wait = 9.0
+		t.rotation.y = 0.6 - i
+	await _wait(0.8)
+	await _shot("b1_turkeys.png")
+	inv.add("bow", 1)
+	inv.add("arrow", 5)
+	await _hold("bow")
+	var prey = hunt.turkeys[0]
+	_game._aim_override = prey.position + Vector3(0, 0.4, 0)
+	await _wait(0.2)
+	_game.use_held()
+	await _wait(1.0)
+	_check(not prey.alive, "an arrow gets a turkey")
+	_check(hunt.turkeys[1].flying or hunt.turkeys[2].flying or hunt.turkeys[1].alarm > 0.0, "the others take fright")
+	await _shot("b2_flying.png")
+	_game._aim_override = Vector3.INF
+	await _wait(0.8)
+	await _collect_drops()
+	_check(inv.count("turkey") == 1 and inv.count("feather") == 3, "a turkey leaves meat and feathers")
+	Tuning.values["turkey_return"] = 0.5
+	await _wait(1.5)
+	Tuning.values.erase("turkey_return")
+	_check(prey.alive, "turkeys come back")
+
+	# A crow.
+	for p in farm.plots.values().duplicate():
+		farm.remove_plot(p)
+	await _wait(0.1)
+	var cell := _garden(3)
+	for i in 3:
+		var p = farm.add_plot(cell + Vector2i(i, 0))
+		p.sow(["carrot", "potato", "pumpkin"][i])
+		p.growth = 0.9
+		p._show()
+	var mid: Vector3 = farm._middle(cell + Vector2i(1, 0))
+	await _go(_ground(mid.x, mid.z + 6.0))
+	var target = farm._tempting()
+	_check(target != null, "crops tempt a crow")
+	var crow = hunt.crow
+	crow.visit(target)
+	await _wait(1.8)
+	await _shot("b3_crow_coming.png")
+	await _wait(2.2)
+	_check(crow.state == Crow.State.PECKING, "the crow lands on a plant")
+	await _shot("b4_crow.png")
+	await _go(target.position + Vector3(0, 0.3, 1.4))
+	await _wait(0.3)
+	_check(crow.state == Crow.State.LEAVING and target.plant != "", "running up chases it away in time")
+	await _shot("b5_crow_leaving.png")
+	await _wait(3.5)
+	await _go(_ground(mid.x, mid.z + 6.5))
+	target = farm._tempting()
+	crow.visit(target)
+	await _wait(17.0)
+	_check(target.plant == "", "a crow left alone eats the plant")
+	await _wait(3.0)
+	var made := false
+	for d in [Vector2(0, -1.6), Vector2(0, 1.6), Vector2(-2.6, 0), Vector2(2.8, 0), Vector2(0, -2.4)]:
+		await _go(_ground(mid.x + d.x, mid.z + d.y + 2.2))
+		made = await _build("scarecrow", _ground(mid.x + d.x, mid.z + d.y))
+		if made:
+			break
+	_check(made, "a scarecrow can stand beside the vegetables")
+	_game._aim_override = Vector3.INF
+	await _go(_ground(mid.x, mid.z + 7.0))
+	await _shot("b6_scarecrow.png")
+	_check(farm._tempting() == null, "crows leave a guarded garden alone")
+	for p in farm.plots.values().duplicate():
+		farm.remove_plot(p)
+
+
+## The packs: far from everything, growl, chase, bite, and give up at the edge of the wild.
+func _wolves() -> void:
+	var hunt = _game.hunting
+	var player = _game.player
+	_check(hunt.packs.size() == 3 and hunt.wolves.size() == 8, "three packs of wolves")
+	var wild := true
+	for i in 40:
+		for pack in hunt.packs:
+			pack.move_out()
+			if pack.home != Vector2.INF and pack.home.length() < 45.0:
+				wild = false
+	_check(wild and hunt.packs.all(func(p): return p.home != Vector2.INF), "wolves only live far out")
+	hunt.bear._calm = 900.0
+	var pack = hunt.packs[1]
+	var home := Vector2(-52.0, 14.0)
+	for other in [hunt.packs[0], hunt.packs[2]]:
+		other.settle(Vector2(60, -30))
+	pack.settle(home)
+	pack.calm = 5.0
+	_game.health = 100.0
+	await _go(_ground(home.x + 7.0, home.y + 2.0))
+	await _wait(0.8)
+	await _shot("w1_pack.png")
+	pack.calm = 0.0
+	await _wait(0.7)
+	_check(pack.hunting_you and pack.wolves[0].state == Wolf.State.WARN, "they growl first")
+	await _shot("w2_growl.png")
+	await _wait(3.2)
+	await _shot("w3_bite.png")
+	_check(_game.health < 100.0, "wolves bite (%d health left)" % _game.health)
+	_check(_game.health >= 60.0, "but not all at once")
+
+	# Running toward home shakes them off, and they never follow into it.
+	_game.health = 100.0
+	pack.anger()
+	var closest := INF
+	Input.action_press("run")
+	var t := 0.0
+	while t < 14.0:
+		var d := Vector2(0.0, 6.0) - Vector2(player.position.x, player.position.z)
+		var flat: Vector2 = d.rotated(_game._yaw)
+		for pair in [["move_right", flat.x > 0.25], ["move_left", flat.x < -0.25], ["move_down", flat.y > 0.25], ["move_up", flat.y < -0.25]]:
+			if pair[1]:
+				Input.action_press(pair[0])
+			else:
+				Input.action_release(pair[0])
+		await _wait(0.05)
+		t += 0.05
+		for w in pack.wolves:
+			closest = minf(closest, w.flat().length())
+	for key in ["move_right", "move_left", "move_down", "move_up", "run"]:
+		Input.action_release(key)
+	_check(not pack.hunting_you, "running home shakes them off")
+	_check(closest > Hunting.WILD_FROM - 1.0, "no wolf came nearer to camp than %.1f m" % closest)
+
+	# A house far out: the pack keeps away from it, even in the middle of a chase.
+	pack.settle(home)
+	pack.calm = 0.0
+	await _go(_ground(home.x + 6.0, home.y))
+	await _wait(0.6)
+	_check(pack.hunting_you, "the pack is hunting again")
+	_game.builder.restore("tent", _ground(home.x + 9.0, home.y + 3.0), 0.0, {})
+	await _wait(0.5)
+	_check(not pack.hunting_you and not hunt.is_wild(home), "building something makes a place safe")
+	player.position = Vector3(0, 0.2, 5)
+	await _wait(0.8)
+	_check(pack.home == Vector2.INF or hunt.is_wild(pack.home), "and the pack moves somewhere wilder")
+
+	# Fighting back.
+	pack = hunt.packs[0]
+	home = Vector2(8.0, 62.0)
+	pack.settle(home)
+	_check(hunt.is_wild(home), "the southern field is wild")
+	await _go(_ground(home.x + 5.0, home.y))
+	var wolf = pack.wolves[0]
+	wolf.struck()
+	_check(wolf.alive and pack.hunting_you, "one hit makes them angry")
+	wolf.struck()
+	_check(not wolf.alive and pack.wolves[1].state == Wolf.State.SCARED, "the second brings it down and the rest run")
+	await _wait(0.4)
+	await _shot("w4_scared.png")
+
+	# Knocked out by wolves: nothing is lost.
+	pack.calm = 0.0
+	pack.wolves[1].position = player.position + Vector3(1.0, 0, 0)
+	_game.inventory.add("berries", 5)
+	var had: int = _game.inventory.count("berries")
+	_game.health = 4.0
+	await _wait(6.0)
+	if not _game.dead:
+		_game._bitten(pack.wolves[1], "wolf_bite", "wolves")
+	await _wait(5.0)
+	_check(_game.inventory.count("berries") == had, "being knocked out by wolves costs nothing")
+
+
+## The new things with the big iPad button.
+func _farm_touch(inv) -> void:
+	var farm = _game.farm
+	var touch = _game.touch
+	_check(touch != null, "touch controls are on")
+	_empty(inv)
+	inv.add("hoe", 1)
+	inv.add("can", 1)
+	inv.add("carrot_seed", 3)
+	var cell := _garden(2)
+	await _go(_beside(cell))
+	_game.player.body.rotation.y = PI
+	await _hold("hoe")
+	await _wait(0.3)
+	print("      ", touch._plan())
+	_check(touch._plan()[0] == "Dig", "big button digs")
+	await _shot("ft1_dig.png")
+	await _tap("action")
+	await _wait(0.9)
+	_check(farm.plots.size() == 1, "soil dug by touch")
+	var plot = farm.plots.values()[0]
+	await _go(plot.position + Vector3(0, 0.3, 1.0))
+	_game.player.body.rotation.y = PI
+	await _wait(0.3)
+	print("      ", touch._plan())
+	_check(touch._plan()[0] == "Plant", "big button plants")
+	await _tap("action")
+	await _wait(0.8)
+	_check(plot.plant == "carrot", "planted by touch")
+	_game.hud.select(7)
+	await _go(_ground(-8.0, 5.5))
+	await _wait(0.3)
+	_check(touch._plan()[0] == "Fill" or touch._plan()[0] == "Drink", "at the pond: " + touch._plan()[0])
+	await _shot("ft2_pond.png")
+	await _tap("action")
+	await _wait(1.0)
+	_check(farm.water > 0, "the can is filled by touch")
+	await _go(plot.position + Vector3(0, 0.3, 1.0))
+	_game.player.body.rotation.y = PI
+	await _wait(0.3)
+	_check(touch._plan()[0] == "Water", "big button waters: " + touch._plan()[0])
+	await _shot("ft3_water.png")
+	await _tap("action")
+	await _wait(1.0)
+	_check(plot.wet > 0.0, "watered by touch")
+	plot.growth = 1.0
+	await _wait(0.3)
+	_check(touch._plan()[0] == "Pick", "big button picks")
+	await _tap("action")
+	await _wait(0.8)
+	_check(inv.count("carrot") == 3, "picked by touch")
+	_check(touch.buttons().has("pack"), "there's a Remove button for soil")
+	_game.hud.select(6)
+	await _wait(0.2)
+	await _shot("ft4_remove.png")
+	await _tap("pack")
+	await _wait(0.8)
+	_check(farm.plots.is_empty(), "soil removed by touch")
+	inv.add("berries", 10)
+	var front: Vector3 = _game.trader.position + Vector3(sin(Trader.FACING), 0, cos(Trader.FACING)) * 2.2
+	await _go(_ground(front.x, front.z))
+	await _wait(0.3)
+	_check(touch._plan()[0] == "Trade", "big button trades")
+	await _tap("action")
+	await _wait(0.4)
+	await _shot("ft5_trade.png")
+	_check(_game.hud.trade_open(), "trade window opens by touch")
+	var berries: Dictionary = _game.hud._offers.filter(func(o): return o["offer"]["id"] == "berries")[0]
+	var at: Vector2 = berries["button"].get_global_rect().get_center()
+	await _finger(0, at, true)
+	await _finger(0, at, false)
+	await _click(berries["button"])
+	_check(inv.count("coin") >= 1, "selling works on the iPad (%d coins)" % inv.count("coin"))

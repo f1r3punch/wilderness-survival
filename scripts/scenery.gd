@@ -17,6 +17,7 @@ const OUTER_BUSHES: Array[Vector2] = [Vector2(17.5, 27.5), Vector2(26.0, 19.5), 
 var terrain: Terrain
 var _rng := RandomNumberGenerator.new()
 var _taken := {}  # square of the map -> [x, z, radius] of everything planted near it
+var bare: Callable  # is (x, z) dug soil, where no grass grows; set by the game
 var surface: Callable  # how high a built floor is at (x, z), or -INF; set by the game
 var _faded: Array[Harvestable] = []
 var _pines: Array[ArrayMesh] = []
@@ -48,7 +49,9 @@ func _ready() -> void:
 	_flowers()
 	_loose_things()
 	_outer_woods()
+	_level_trading_post()
 	_far_woods()
+	_clear_trading_post()
 	for h in harvestables:
 		_grid.get_or_add(_cell(h.position.x, h.position.z), []).append(h)
 
@@ -246,6 +249,26 @@ func _far_woods() -> void:
 		_meadow_flowers(spot)
 
 
+## Flat ground for the trader's stall.
+func _level_trading_post() -> void:
+	var at := _ground(Trader.SPOT.x, Trader.SPOT.y) + Vector3(0, 0.08, 0)
+	for x in [-1.25, 1.25]:
+		for z in [-1.0, 1.5]:
+			terrain.add_pad(RefCounted.new(), at + Vector3(x, 0, z).rotated(Vector3.UP, Trader.FACING), Trader.FACING)
+
+
+## Done last of all, so nothing else in the forest moves.
+func _clear_trading_post() -> void:
+	for h in harvestables.duplicate():
+		if Vector2(h.position.x, h.position.z).distance_to(Trader.SPOT) < 6.5:
+			harvestables.erase(h)
+			h.free()
+	for p in pickups.duplicate():
+		if Vector2(p.position.x, p.position.z).distance_to(Trader.SPOT) < 4.0:
+			pickups.erase(p)
+			p.free()
+
+
 func _stone_circle() -> void:
 	var grey := Make.mat(Color(0.50, 0.50, 0.55))
 	var moss := Make.mat(Color(0.34, 0.45, 0.24))
@@ -346,7 +369,7 @@ func settle(at: Vector3, built: Structure = null) -> void:
 			if Vector2(t.origin.x - at.x, t.origin.z - at.z).length() > Terrain.PAD_REACH:
 				continue
 			var key := Vector2i(k, i)
-			var covered := is_finite(surface.call(t.origin.x, t.origin.z, 0.15))
+			var covered: bool = is_finite(surface.call(t.origin.x, t.origin.z, 0.15)) or (bare.is_valid() and bare.call(t.origin.x, t.origin.z, 0.1))
 			if covered and not _hidden.has(key):
 				_hidden[key] = t.basis
 				t.basis = t.basis.scaled(Vector3.ONE * 0.001)

@@ -53,6 +53,8 @@ static func write(game: Node3D) -> void:
 			dropped.append(["spear", 1, shot["to"], false, 0.0])
 	data["taken"] = taken
 	data["cleared"] = game.scenery.cleared.duplicate()
+	data["farm"] = game.farm.save()
+	data["can_water"] = game.farm.water
 	if not game.hunting.bear.alive:
 		data["bear_gone"] = game.hunting.bear._gone
 	data["dropped"] = dropped
@@ -105,6 +107,7 @@ static func restore(game: Node3D) -> bool:
 	for s: Array in data["built"]:
 		if Structure.KINDS.has(s[0]):
 			game.builder.restore(s[0], s[1], s[2], s[3] if s.size() > 3 else {})
+	game.farm.water = data.get("can_water", 0)
 	# Things removed for good, before anything looks at what is left.
 	var cleared: Dictionary = data.get("cleared", {})
 	for h: Harvestable in game.scenery.harvestables.duplicate():
@@ -127,6 +130,7 @@ static func restore(game: Node3D) -> bool:
 			continue
 		var p: Pickup = game.scenery.discard(d[0], d[1], d[2].x, d[2].z) if d[3] else game.scenery.leave(d[0], d[1], d[2].x, d[2].z)
 		p._waited = d[4]
+	game.farm.restore(data.get("farm", []))
 	if data.has("bear_gone"):
 		game.hunting.bear.restore_gone(data["bear_gone"])
 	game.inventory.changed.emit()

@@ -25,6 +25,8 @@ var fishing := Fishing.new()
 var campfire := Campfire.new()
 var builder := Builder.new()
 var hunting := Hunting.new()
+var farm := Farm.new()
+var trader := Trader.new()
 var health := 100.0
 var dead := false
 var hunger := 100.0
@@ -104,11 +106,30 @@ func _ready() -> void:
 	hunting.player = player
 	hunting.builder = builder
 	hunting.campfire = campfire
+	hunting.farm = farm
 	add_child(hunting)
+	farm.terrain = _terrain
+	farm.scenery = scenery
+	farm.builder = builder
+	farm.player = player
+	farm.campfire = campfire
+	farm.bushes = bushes
+	farm.crow = hunting.crow
+	scenery.bare = farm.soil_at
+	add_child(farm)
+	farm.crow_landed.connect(_crow_came)
+	farm.crop_eaten.connect(func(kind: String) -> void: hud.message("A crow ate %s! A scarecrow keeps them away." % _crop_name(kind)))
+	trader.terrain = _terrain
+	trader.scenery = scenery
+	trader.builder = builder
+	trader.player = player
+	add_child(trader)
+	hunting.wolves_warned.connect(func() -> void: hud.message("Wolves! Run back toward home!"))
+	hunting.wolf_bit.connect(func(by: Wolf) -> void: _bitten(by, "wolf_bite", "wolves"))
 	hunting.noise.connect(func(what: String, at: Vector3, volume: float, reach: float) -> void:
 		sounds.play(what, at, volume, 0.08, "Effects", reach))
 	hunting.bear.warned.connect(func() -> void: hud.message("A bear! This is its home. Run away!"))
-	hunting.bear.bit.connect(_bitten)
+	hunting.bear.bit.connect(func() -> void: _bitten())
 	hunting.bear.beaten.connect(func() -> void: hud.message("You beat the bear!"))
 	hunting.landed.connect(func(at: Vector3) -> void: sounds.play("thud", at, -5.0))
 	hunting.caught.connect(func(at: Vector3) -> void: sounds.play("thud", at, -1.0))
@@ -125,6 +146,7 @@ func _ready() -> void:
 	add_child(_camera)
 	_place_camera(1.0)
 	hud.inventory = inventory
+	hud.can_water = func() -> int: return farm.water
 	inventory.nearby = _chests_nearby
 	add_child(hud)
 	add_child(debug)
@@ -136,6 +158,8 @@ func _ready() -> void:
 	hud.craft_pressed.connect(craft)
 	hud.cook_pressed.connect(start_cooking)
 	hud.eat_pressed.connect(eat)
+	hud.sell_pressed.connect(sell)
+	hud.buy_pressed.connect(buy)
 	hud.discard_pressed.connect(discard)
 	hud.help_pressed.connect(_toggle_help)
 	hud.fuel_pressed.connect(feed_fire)
@@ -294,6 +318,7 @@ func _process(delta: float) -> void:
 	player.hold(held_item())
 	hud.set_fuel(campfire.fuel)
 	builder.preview(held_item() if Items.is_structure(held_item()) and not hud.menu_open() else "", aim_point())
+	farm.preview(held_item() == "hoe" and not hud.menu_open(), aim_point())
 	if held_item() == "spear" and _spear_hint:
 		_spear_hint = false
 		hud.message("Tap Stab up close, or Throw from further away." if touch else "Left click to stab, right click to throw.")
@@ -308,6 +333,8 @@ func _process(delta: float) -> void:
 		hud.refresh()
 	if hud.chest_open() and builder.usable(player.position) == null:
 		hud.close_menus()  # walked away from it
+	if hud.trade_open() and not trader.at_counter(player.position):
+		hud.close_menus()
 
 	# Moving away or putting the pole down ends fishing.
 	if fishing.state != Fishing.State.IDLE and (held_item() != "rod" or Vector2(player.velocity.x, player.velocity.z).length() > 0.5):
@@ -318,7 +345,8 @@ func _process(delta: float) -> void:
 
 	_find_action()
 	# Holding F keeps gathering whatever is lying around.
-	if _action == "pickup" and _busy <= 0.0 and Input.is_action_pressed("interact") and not hud.menu_open():
+	var keeps_going := _action == "pickup" or (_action == "plot" and _job(_target as Soil) in ["pick", "water"] and _can_do(_target as Soil))
+	if keeps_going and _busy <= 0.0 and Input.is_action_pressed("interact") and not hud.menu_open():
 		interact()
 
 
@@ -337,22 +365,22 @@ func _update_health(delta: float) -> void:
 		_pass_out()
 
 
-## The bear got you: it hurts, and knocks you away from it.
-func _bitten() -> void:
+## The bear or a wolf got you: it hurts, and knocks you away from it.
+func _bitten(by: Animal = hunting.bear, how_hard := "bear_bite", who := "bear") -> void:
 	if dead:
 		return
-	health = maxf(health - Tuning.num("bear_bite"), 0.0)
+	health = maxf(health - Tuning.num(how_hard), 0.0)
 	hud.set_health(health)
 	hud.flash()
 	hud.close_menus()
 	sounds.play("thud", player.position, -1.0)
-	var away := (player.position - hunting.bear.position) * Vector3(1, 0, 1)
-	player.velocity += away.normalized() * 11.0
+	var away := (player.position - by.position) * Vector3(1, 0, 1)
+	player.velocity += away.normalized() * (11.0 if who == "bear" else 7.0)
 	player.play("hurt")
 	if health <= 0.0:
-		_pass_out(true)
+		_pass_out(who)
 	else:
-		hud.message("Ouch! Run away from the bear!")
+		hud.message("Ouch! Run away from the %s!" % who)
 
 
 ## Saves now, so nothing is lost if the game is closed.
@@ -389,8 +417,8 @@ func start_over() -> void:
 
 
 ## Fall over, fade out, and wake at the tent (or the campfire) without food or materials.
-## Being knocked out by the bear costs nothing.
-func _pass_out(by_bear := false) -> void:
+## Being knocked out by an animal costs nothing.
+func _pass_out(knocked_by := "") -> void:
 	dead = true
 	player.frozen = true
 	settings.close()
@@ -399,6 +427,7 @@ func _pass_out(by_bear := false) -> void:
 	hud.show_help(false)
 	hud.show_prompt("")
 	builder.preview("", Vector3.ZERO)
+	farm.preview(false, Vector3.ZERO)
 	_update_cooking(0.0)
 	if fishing.state != Fishing.State.IDLE:
 		fishing.reel()
@@ -412,9 +441,9 @@ func _pass_out(by_bear := false) -> void:
 	var why := "hunger" if hunger <= 0.0 else "thirst"
 	if hunger <= 0.0 and thirst <= 0.0:
 		why = "hunger and thirst"
-	hunting.bear.forget()
+	hunting.forget()
 	await get_tree().create_timer(1.0).timeout
-	hud.fade(true, "The bear knocked you out." if by_bear else "You collapsed from %s." % why)
+	hud.fade(true, "The %s knocked you out." % knocked_by if knocked_by != "" else "You collapsed from %s." % why)
 	await get_tree().create_timer(2.4).timeout
 
 	var tent := builder.spawn_point()
@@ -426,7 +455,7 @@ func _pass_out(by_bear := false) -> void:
 	player.body.rotation.x = 0.0
 	player.body.position.y = 0.0
 	_place_camera(1.0)
-	var lost := false if by_bear else inventory.lose_loot()
+	var lost := false if knocked_by != "" else inventory.lose_loot()
 	health = 100.0
 	hunger = 60.0
 	thirst = 60.0
@@ -470,6 +499,8 @@ func _touch_aim() -> Vector3:
 	if held_item() == "bow":
 		var animal := hunting.nearest(player.position, 17.0)
 		return animal.position if animal else player.position + ahead * 14.0
+	if held_item() == "hoe":
+		return player.position + ahead * 1.25
 	match Structure.slot_of(held_item()):
 		"edge", "roof":
 			return player.position + ahead * 1.5
@@ -542,6 +573,10 @@ func _pack_up() -> void:
 		_remove(waste)
 		return
 	var s := builder.nearest(player.position)
+	var soil := _soil_here()
+	if soil and (s == null or held_item() == "hoe"):
+		_remove_soil(soil)
+		return
 	if s == null or _busy > 0.0:
 		return
 	var why := builder.stuck(s)
@@ -557,6 +592,179 @@ func _pack_up() -> void:
 	sounds.play("pick_wood", s.position, -5.0)
 	builder.pack_up(s)
 	hud.message("%s packed up." % Items.title(s.kind))
+
+
+## The square of soil beside the camper, or null.
+func _soil_here() -> Soil:
+	return farm.nearest(player.position, player.body.rotation.y, farm.seeds(inventory, held_item()) != "", inventory.count("can") > 0)
+
+
+## Soil that X would dig up: only when it's empty, or with the hoe in hand, so plants are safe from a slip.
+func _soil_to_remove() -> Soil:
+	var soil := _soil_here()
+	return soil if soil and (held_item() == "hoe" or (soil.plant == "" and builder.nearest(player.position) == null)) else null
+
+
+func _remove_soil(soil: Soil) -> void:
+	if _busy > 0.0:
+		return
+	if soil.plant != "" and held_item() != "hoe":
+		hud.message("Something is growing here. Hold your hoe to dig it up.")
+		return
+	_busy = 0.6
+	player.face(soil.position)
+	player.swing()
+	sounds.play_later(0.2, "step_dirt", soil.position, 0.0)
+	if soil.plant != "":
+		# The plant goes first and gives its seeds back.
+		_gain({Soil.PLANTS[soil.plant]["seed"]: 1}, soil.position, false)
+		soil.clear()
+		hud.message("Dug up. You got the seeds back.")
+	else:
+		farm.remove_plot(soil)
+		hud.message("Soil removed.")
+
+
+func _crop_name(kind: String) -> String:
+	return {"carrot": "your carrots", "potato": "your potatoes", "pumpkin": "your pumpkins"}[kind]
+
+
+func _crow_came(at: Vector3) -> void:
+	sounds.play("bird", at, -2.0)
+	if _flat_distance(at, player.position) < 35.0:
+		hud.message("A crow is after your vegetables! Chase it away!")
+
+
+func _job(plot: Soil) -> String:
+	return farm.job(plot, farm.seeds(inventory, held_item()) != "", inventory.count("can") > 0)
+
+
+## Has the camper got the right thing in hand for it?
+func _can_do(plot: Soil) -> bool:
+	return _job(plot) != "water" or held_item() == "can"
+
+
+## What to say beside soil where there's nothing to do just now.
+func _soil_news(plot: Soil) -> String:
+	if plot.plant == "":
+		return "You need seeds. The trader sells them."
+	if plot.thirsty():
+		return "Thirsty! Make a watering can." if inventory.count("can") == 0 else "Thirsty! Fill your can at the pond or river."
+	return "%s growing: %d%%" % [_crop_name(plot.plant).trim_prefix("your ").capitalize(), int(plot.growth * 100.0)]
+
+
+func _dig() -> void:
+	if _busy > 0.0:
+		return
+	farm.preview(true, aim_point())
+	if farm.problem != "":
+		hud.message(farm.problem)
+		return
+	_busy = 0.6
+	var cell := farm.aimed
+	player.face(farm._middle(cell))
+	player.swing()
+	sounds.play_later(0.1, "whoosh", Vector3.INF, -14.0)
+	await get_tree().create_timer(0.28).timeout
+	if dead or farm.plots.has(cell):
+		return
+	farm.add_plot(cell)
+	sounds.play("step_dirt", farm._middle(cell), 2.0)
+
+
+func _tend(plot: Soil) -> void:
+	if _busy > 0.0:
+		return
+	match _job(plot):
+		"pick":
+			var kind := plot.plant
+			if _gain({kind: Soil.PLANTS[kind]["gives"]}, plot.position):
+				_busy = 0.5
+				player.face(plot.position)
+				player.play("gather")
+				sounds.play_later(0.12, "pick_berries", plot.position, -6.0)
+				plot.clear()
+		"plant":
+			var seed_ := farm.seeds(inventory, held_item())
+			if inventory.remove(seed_, 1):
+				_busy = 0.5
+				player.face(plot.position)
+				player.play("gather")
+				sounds.play_later(0.12, "pick_berries", plot.position, -10.0)
+				plot.sow(seed_.trim_suffix("_seed"))
+				hud.message("%s planted. %s" % [Items.title(seed_), "Now water them!" if plot.wet <= 0.0 else ""])
+		"water":
+			if held_item() != "can":
+				hud.message("Hold your watering can first.")
+				return
+			_busy = 0.7
+			farm.water -= 1
+			hud.refresh()
+			player.face(plot.position)
+			player.swing()
+			_sprinkle(plot.position)
+			sounds.play_later(0.2, "step_water", plot.position, -4.0)
+			plot.water()
+			if farm.water == 0:
+				hud.message("Your watering can is empty.")
+
+
+## Drops of water falling on a plant.
+func _sprinkle(at: Vector3) -> void:
+	var drops := Make.particles(16, 0.5, 0.09, PackedColorArray([Color(0.6, 0.85, 1.0, 0.9), Color(0.6, 0.85, 1.0, 0.0)]), false)
+	drops.one_shot = true
+	drops.preprocess = 0.0
+	var proc: ParticleProcessMaterial = drops.process_material
+	proc.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	proc.emission_box_extents = Vector3(0.35, 0.05, 0.35)
+	proc.gravity = Vector3(0, -7.0, 0)
+	drops.position = at + Vector3(0, 0.95, 0)
+	add_child(drops)
+	get_tree().create_timer(1.5).timeout.connect(drops.queue_free)
+
+
+func _fill_can() -> void:
+	if _busy > 0.0:
+		return
+	_busy = 0.8
+	farm.water = Farm.CAN_FULL
+	hud.refresh()
+	player.play("gather")
+	sounds.play("plop", Vector3.INF, -4.0)
+	hud.message("Your watering can is full.")
+
+
+func sell(offer: Dictionary, all := false) -> void:
+	var id: String = offer["id"]
+	var lots := inventory.count(id) / int(offer["count"]) if all else 1
+	if lots < 1 or inventory.count(id) < int(offer["count"]) * lots:
+		return
+	var before := inventory.slots.duplicate(true)
+	inventory.remove(id, int(offer["count"]) * lots)
+	if not inventory.add("coin", int(offer["coins"]) * lots):
+		inventory.slots = before
+		inventory.changed.emit()
+		hud.message("Your backpack is full.")
+		return
+	_traded()
+
+
+func buy(offer: Dictionary) -> void:
+	if inventory.count("coin") < int(offer["coins"]):
+		return
+	var before := inventory.slots.duplicate(true)
+	inventory.remove("coin", int(offer["coins"]))
+	if not inventory.add(offer["id"], int(offer["count"])):
+		inventory.slots = before
+		inventory.changed.emit()
+		hud.message("Your backpack is full.")
+		return
+	_traded()
+
+
+func _traded() -> void:
+	sounds.play("pick_stone", Vector3.INF, -8.0)
+	trader.thank()
 
 
 func feed_fire() -> void:
@@ -636,6 +844,7 @@ func regrow_everything() -> void:
 			p.regrow()
 	for b in bushes:
 		b.regrow()
+	farm.ripen()
 
 
 ## Works out what F would do right now and says so on screen.
@@ -681,8 +890,19 @@ func _find_action() -> void:
 		if s:
 			_target = s
 			_action = s.kind
+	if _action == "" and trader.at_counter(here):
+		_action = "trade"
 	if _action == "" and _flat_distance(here, campfire.position) < FIRE_RANGE:
 		_action = "fire"
+	var soil := _soil_here()
+	if _action == "":
+		if held_item() == "hoe" and not farm.plots.has(farm.aimed):
+			_action = "till"
+		elif held_item() == "can" and farm.water < Farm.CAN_FULL and _near_water(here):
+			_action = "fill"
+		elif soil and _job(soil) != "":
+			_action = "plot"
+			_target = soil
 	if _action == "":
 		var closest := 0.0
 		for h in scenery.near(here.x, here.z):
@@ -701,10 +921,24 @@ func _find_action() -> void:
 	if _action == "" and _removable():
 		_target = _removable()
 		_action = "remove"
-	if _action == "" and builder.nearest(here):
+	if _action == "" and builder.nearest(here) and not soil:
 		_action = "structure"
 
 	match _action:
+		"trade":
+			hud.show_prompt("F  Trade")
+		"till":
+			hud.show_prompt("F  Dig soil here" if farm.problem == "" else farm.problem)
+		"fill":
+			hud.show_prompt("F  Fill your watering can")
+		"plot":
+			match _job(soil):
+				"pick":
+					hud.show_prompt("F  Pick %s" % _crop_name(soil.plant))
+				"plant":
+					hud.show_prompt("F  Plant %s" % Items.title(farm.seeds(inventory, held_item())).to_lower())
+				"water":
+					hud.show_prompt("F  Water" if held_item() == "can" else "Water it: hold your watering can")
 		"structure":
 			hud.show_prompt("X  Pack up %s" % Items.title(builder.nearest(here).kind).to_lower())
 		"remove":
@@ -732,19 +966,28 @@ func _find_action() -> void:
 			else:
 				hud.show_prompt("%s: hold your %s" % [verb, Items.title(h.tool_needed()).to_lower()])
 		_:
-			hud.show_prompt("")
+			hud.show_prompt(_soil_news(soil) if soil else "")
 
 
 func interact() -> void:
 	if hud.cooking_open():
 		hud.set_cooking(false)
 		return
-	if hud.chest_open():
+	if hud.chest_open() or hud.trade_open():
 		hud.close_menus()
 		sounds.play("close", Vector3.INF, -10.0)
 		return
 	_find_action()
 	match _action:
+		"trade":
+			hud.open_trade()
+			sounds.play("open", Vector3.INF, -8.0)
+		"till":
+			_dig()
+		"fill":
+			_fill_can()
+		"plot":
+			_tend(_target as Soil)
 		"pickup":
 			var p := _target as Pickup
 			_busy = 0.3
@@ -992,6 +1235,8 @@ func use_held() -> void:
 		_stab()
 	elif id == "bow":
 		_shoot()
+	elif (id == "hoe" and _action == "till") or (id == "can" and _action in ["fill", "plot"]):
+		interact()
 	elif Items.is_tool_item(id) and _busy <= 0.0:
 		if _action == "harvest" and (_target as Harvestable).tool_needed() == id:
 			_swing_at(_target as Harvestable)

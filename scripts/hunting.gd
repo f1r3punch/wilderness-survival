@@ -1,6 +1,6 @@
 class_name Hunting
 extends Node3D
-## The rabbits, the deer and the bear, and hitting them with a spear or an arrow.
+## The rabbits, turkeys, deer, wolves, the bear and the crow, and hitting them with a spear or an arrow.
 
 const HOW_MANY := 18  # the first 10 live around camp, the rest in the far woods
 const HOW_MANY_DEER := 14
@@ -11,6 +11,13 @@ const SHOT_RANGE := 21.0
 const ARROW_SPEED := 30.0
 const ARROW_STAYS := 6.0  # seconds a missed arrow sticks out of the ground
 
+const HOW_MANY_FLOCKS := 6  # of three turkeys each
+const PACKS: Array[int] = [2, 3, 3]  # how many wolves in each pack
+const WILD_FROM := 40.0  # wolves never come closer to the campfire than this
+const HOME_RANGE := 26.0  # nor this close to anything that has been built
+
+signal wolves_warned
+signal wolf_bit(by: Wolf)
 signal landed(at: Vector3)
 signal caught(at: Vector3)
 signal noise(name: String, at: Vector3, volume: float, reach: float)
@@ -23,7 +30,12 @@ var campfire: Campfire
 var bunnies: Array[Bunny] = []
 var deer: Array[Deer] = []
 var bear := Bear.new()
-var truce := false  # the bear leaves people alone while they have collapsed or are in the menu
+var turkeys: Array[Turkey] = []
+var wolves: Array[Wolf] = []
+var packs: Array[WolfPack] = []
+var crow := Crow.new()
+var farm: Farm
+var truce := false  # the bear and the wolves leave people alone while they have collapsed or are in the menu
 var _shots: Array[Dictionary] = []  # in the air: {"kind", "node", "from", "to", "flown"}
 
 
@@ -58,6 +70,52 @@ func _ready() -> void:
 		deer.append(one)
 	bear.hunting = self
 	add_child(bear)
+	for i in HOW_MANY_FLOCKS:
+		# Two flocks within a short walk, the others further out.
+		var spot := random_spot(13.0, 26.0) if i < 2 else random_spot(28.0, 70.0)
+		if spot == Vector3.INF:
+			continue
+		for k in 3:
+			var t := Turkey.new()
+			t.hunting = self
+			t.tom = k == 0
+			t.home = Vector2(spot.x, spot.z)
+			var at := Vector2(spot.x, spot.z) + Vector2.from_angle(k * 2.1) * 1.1
+			t.position = ground(at.x, at.y) if can_stand(at.x, at.y) else spot
+			add_child(t)
+			turkeys.append(t)
+	crow.hunting = self
+	add_child(crow)
+	for many in PACKS:
+		var pack := WolfPack.new()
+		pack.hunting = self
+		packs.append(pack)
+		for k in many:
+			var w := Wolf.new()
+			w.hunting = self
+			w.pack = pack
+			add_child(w)
+			pack.wolves.append(w)
+			wolves.append(w)
+		pack.move_out()
+
+
+## Out in the wilderness, away from the camp, the trader and everything that's been built?
+func is_wild(p: Vector2, extra := 0.0) -> bool:
+	if p.length() < WILD_FROM + extra or p.distance_to(Trader.SPOT) < 17.0 + extra:
+		return false
+	var far := (HOME_RANGE + extra) * (HOME_RANGE + extra)
+	for s in builder.structures:
+		if Vector2(s.position.x - p.x, s.position.z - p.y).length_squared() < far:
+			return false
+	return true
+
+
+## After the player collapses, everything that was chasing goes home.
+func forget() -> void:
+	bear.forget()
+	for pack in packs:
+		pack.give_up(30.0)
 
 
 func animals() -> Array[Animal]:
@@ -65,6 +123,9 @@ func animals() -> Array[Animal]:
 	all.append_array(bunnies)
 	all.append_array(deer)
 	all.append(bear)
+	all.append_array(turkeys)
+	all.append_array(wolves)
+	all.append(crow)
 	return all
 
 
@@ -80,7 +141,7 @@ func can_stand(x: float, z: float, room := 0.3) -> bool:
 		return false
 	if p.distance_to(Terrain.FALLS) < 6.0:
 		return false  # keep off the cliff
-	if p.distance_to(Scenery.DEN) < 3.4 + room:
+	if p.distance_to(Scenery.DEN) < 3.4 + room or p.distance_to(Trader.SPOT) < 3.6 + room:
 		return false
 	return not _blocked(p, room)
 
@@ -89,6 +150,10 @@ func _blocked(p: Vector2, room: float) -> bool:
 	for h in scenery.near(p.x, p.y):
 		if h.alive and p.distance_to(Vector2(h.position.x, h.position.z)) < room + (0.35 if h.kind == "tree" else h.reach - 0.95):
 			return true
+	if room >= 0.4:  # the big ones go round bushes; rabbits hide in them
+		for b in farm.bushes:
+			if p.distance_to(Vector2(b.position.x, b.position.z)) < room + 0.6:
+				return true
 	for s in builder.structures:
 		if p.distance_to(Vector2(s.position.x, s.position.z)) < room + s.footprint - 0.3:
 			return true
@@ -181,6 +246,8 @@ func _place_shot(shot: Dictionary, t: float) -> void:
 
 
 func _process(delta: float) -> void:
+	for pack in packs:
+		pack.update(delta)
 	for shot in _shots.duplicate():
 		_fly(shot, delta)
 

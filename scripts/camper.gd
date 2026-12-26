@@ -42,6 +42,10 @@ const ACTIONS := {
 	"hurt": {"time": 0.5, "keys": [
 		[0.20, {"ar": -0.9, "er": -1.2, "al": -0.9, "el": -1.2, "or": 0.7, "ol": 0.7, "lean": -0.45, "nod": -0.3, "y": -0.05}],
 		[0.60, {"ar": -0.5, "er": -1.0, "al": -0.5, "el": -1.0, "or": 0.4, "ol": 0.4, "lean": 0.25, "nod": 0.2, "y": -0.08}]]},
+	"pour": {"time": 0.8, "keys": [
+		[0.25, {"ar": -1.25, "er": -0.35, "yr": 0.25, "lean": 0.2, "nod": 0.15, "tool": 0.4}],
+		[0.45, {"ar": -1.2, "er": -0.3, "yr": 0.25, "lean": 0.3, "nod": 0.2, "tool": 1.15, "y": -0.04}],
+		[0.80, {"ar": -1.2, "er": -0.3, "yr": 0.0, "lean": 0.3, "nod": 0.2, "tool": 1.2, "y": -0.04}]]},
 	"cast": {"time": 0.7, "keys": [
 		[0.38, {"ar": -2.3, "er": -1.0, "twist": -0.35, "lean": -0.15, "tool": -0.8, "nod": -0.1}],
 		[0.58, {"ar": -1.3, "er": -0.15, "twist": 0.25, "lean": 0.25, "tool": 1.25}],
@@ -70,6 +74,7 @@ const ACTIONS := {
 
 const LEG_JOINTS: Array[String] = ["hr", "hl", "kr", "kl", "y"]
 
+var colors := {}  # clothes other than the usual ones; "hat" adds a straw hat and a moustache
 var hand := Node3D.new()  # right hand, holds tools
 var off_hand := Node3D.new()  # left hand, holds food
 var tool_kind := ""  # "", "axe", "pickaxe", "spear", "bow" or "rod"
@@ -96,12 +101,12 @@ var _turn := 0.0
 
 
 func _ready() -> void:
-	var shirt := Make.mat(Color(0.85, 0.36, 0.20))
-	var pants := Make.mat(Color(0.20, 0.28, 0.45))
+	var shirt := Make.mat(colors.get("shirt", Color(0.85, 0.36, 0.20)))
+	var pants := Make.mat(colors.get("pants", Color(0.20, 0.28, 0.45)))
 	var skin := Make.mat(Color(0.95, 0.72, 0.53))
-	var hair := Make.mat(Color(0.30, 0.17, 0.09))
+	var hair := Make.mat(colors.get("hair", Color(0.30, 0.17, 0.09)))
 	var boot := Make.mat(Color(0.28, 0.18, 0.12))
-	var pack := Make.mat(Color(0.33, 0.45, 0.25))
+	var pack := Make.mat(colors.get("pack", Color(0.33, 0.45, 0.25)))
 	var black := Make.mat(Color(0.08, 0.06, 0.06), 0.3)
 
 	add_child(_body)
@@ -116,6 +121,14 @@ func _ready() -> void:
 	Make.part(_head, Make.sphere(0.33, 18), hair, Vector3(0, 0.29, -0.07), Vector3.ZERO, Vector3(1, 0.85, 1))
 	for side in [-0.11, 0.11]:
 		_eyes.append(Make.part(_head, Make.sphere(0.04, 8), black, Vector3(side, 0.21, 0.29)))
+
+	if colors.has("hat"):
+		var straw := Make.mat(colors["hat"])
+		Make.part(_head, Make.cylinder(0.52, 0.56, 0.05, 18), straw, Vector3(0, 0.4, -0.02), Vector3(-0.08, 0, 0))
+		Make.part(_head, Make.cylinder(0.22, 0.32, 0.24, 14), straw, Vector3(0, 0.52, -0.03), Vector3(-0.08, 0, 0))
+		Make.part(_head, Make.cylinder(0.325, 0.33, 0.06, 14), Make.mat(Color(0.70, 0.22, 0.18)), Vector3(0, 0.44, -0.02), Vector3(-0.08, 0, 0))
+		for side in [-1.0, 1.0]:
+			Make.part(_head, Make.sphere(0.06, 8), hair, Vector3(side * 0.07, 0.1, 0.3), Vector3(0, 0, side * -0.35), Vector3(1.6, 0.75, 0.7))
 
 	for key: String in ["r", "l"]:
 		var side := -1.0 if key == "r" else 1.0

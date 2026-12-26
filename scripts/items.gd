@@ -35,7 +35,37 @@ const INFO := {
 	"rod": {"name": "Fishing pole", "tool": true},
 	"bow": {"name": "Bow", "tool": true},
 	"arrow": {"name": "Arrow"},
+	"hoe": {"name": "Hoe", "tool": true},
+	"can": {"name": "Watering can", "tool": true},
+	"scarecrow": {"name": "Scarecrow", "structure": true},
+	"carrot_seed": {"name": "Carrot seeds", "keep": true},
+	"potato_seed": {"name": "Potato seeds", "keep": true},
+	"pumpkin_seed": {"name": "Pumpkin seeds", "keep": true},
+	"carrot": {"name": "Carrot", "food": 10, "water": 3},
+	"potato": {"name": "Potato", "food": 6},
+	"pumpkin": {"name": "Pumpkin", "food": 12, "water": 4},
+	"baked_potato": {"name": "Baked potato", "food": 35},
+	"roast_pumpkin": {"name": "Roast pumpkin", "food": 50, "water": 5},
+	"stew": {"name": "Vegetable stew", "food": 70, "water": 20},
+	"turkey": {"name": "Raw turkey", "food": 9, "water": -3},
+	"cooked_turkey": {"name": "Roast turkey", "food": 60},
+	"feather": {"name": "Feather"},
+	"coin": {"name": "Coin", "keep": true},
 }
+
+## What the trader pays: this many of something for this many coins.
+const SELL: Array[Dictionary] = [
+	{"id": "stick", "count": 5, "coins": 1}, {"id": "stone", "count": 5, "coins": 1}, {"id": "wood", "count": 3, "coins": 1},
+	{"id": "berries", "count": 5, "coins": 1}, {"id": "feather", "count": 2, "coins": 1}, {"id": "fish", "count": 1, "coins": 2},
+	{"id": "meat", "count": 1, "coins": 2}, {"id": "turkey", "count": 1, "coins": 3}, {"id": "venison", "count": 1, "coins": 3},
+	{"id": "steak", "count": 1, "coins": 5}, {"id": "fur", "count": 1, "coins": 2}, {"id": "hide", "count": 1, "coins": 4},
+	{"id": "carrot", "count": 1, "coins": 1}, {"id": "potato", "count": 1, "coins": 2}, {"id": "pumpkin", "count": 1, "coins": 5},
+]
+
+## What the trader sells, and for how many coins.
+const BUY: Array[Dictionary] = [
+	{"id": "carrot_seed", "count": 1, "coins": 1}, {"id": "potato_seed", "count": 1, "coins": 2}, {"id": "pumpkin_seed", "count": 1, "coins": 4},
+]
 
 const CATEGORIES: Array[String] = ["Tools", "Weapons", "Structures", "House", "Food"]
 
@@ -58,6 +88,9 @@ const CRAFT: Array[Dictionary] = [
 	{"makes": "roof_peak", "category": "House", "needs": {"wood": 2, "stick": 1}},
 	{"makes": "roof_point", "category": "House", "needs": {"wood": 2, "stick": 1}},
 	{"makes": "roof_flat", "category": "House", "needs": {"wood": 2}},
+	{"makes": "hoe", "category": "Tools", "needs": {"stick": 4, "stone": 2}},
+	{"makes": "can", "category": "Tools", "needs": {"wood": 3, "stone": 1}},
+	{"makes": "scarecrow", "category": "Structures", "needs": {"stick": 5, "wood": 2}},
 ]
 
 const COOK: Array[Dictionary] = [
@@ -66,6 +99,10 @@ const COOK: Array[Dictionary] = [
 	{"makes": "cooked_meat", "category": "Food", "needs": {"meat": 1}},
 	{"makes": "cooked_venison", "category": "Food", "needs": {"venison": 1}},
 	{"makes": "cooked_steak", "category": "Food", "needs": {"steak": 1}},
+	{"makes": "cooked_turkey", "category": "Food", "needs": {"turkey": 1}},
+	{"makes": "baked_potato", "category": "Food", "needs": {"potato": 1}},
+	{"makes": "roast_pumpkin", "category": "Food", "needs": {"pumpkin": 1}},
+	{"makes": "stew", "category": "Food", "needs": {"carrot": 2, "potato": 1}},
 ]
 
 
@@ -91,6 +128,11 @@ static func is_tool_item(id: String) -> bool:
 
 static func is_structure(id: String) -> bool:
 	return INFO.has(id) and INFO[id].has("structure")
+
+
+## Kept when you collapse, like tools: coins, and the seeds they paid for.
+static func is_kept(id: String) -> bool:
+	return is_tool_item(id) or is_structure(id) or (INFO.has(id) and INFO[id].has("keep"))
 
 
 static func food(id: String) -> int:
@@ -293,7 +335,87 @@ static func draw_icon(ci: CanvasItem, id: String, c: Vector2, s: float) -> void:
 			for back: float in [0.0, 5.0]:
 				ci.draw_line(p.call(-12 + back, 12 - back), p.call(-17 + back, 11 - back), Color(0.92, 0.30, 0.22), 2.6 * u, true)
 				ci.draw_line(p.call(-12 + back, 12 - back), p.call(-11 + back, 17 - back), Color(0.92, 0.30, 0.22), 2.6 * u, true)
+		"hoe":
+			ci.draw_line(p.call(-13, 16), p.call(8, -13), wood, 4.5 * u, true)
+			ci.draw_colored_polygon(PackedVector2Array([p.call(4, -17), p.call(12, -14), p.call(17, 0), p.call(11, 3), p.call(6, -8)]), metal)
+		"can":
+			var tin := Color(0.36, 0.62, 0.72)
+			ci.draw_line(p.call(6, 6), p.call(17, -8), tin.darkened(0.15), 4 * u, true)
+			ci.draw_line(p.call(13, -11), p.call(19, -5), tin.darkened(0.3), 4 * u, true)
+			ci.draw_arc(p.call(-9, 1), 8.5 * u, PI * 0.5, PI * 1.6, 14, tin.darkened(0.25), 3 * u, true)
+			ci.draw_colored_polygon(PackedVector2Array([p.call(-10, -8), p.call(6, -8), p.call(8, 14), p.call(-12, 14)]), tin)
+			ci.draw_line(p.call(-11, 3), p.call(7, 3), tin.lightened(0.35), 2.4 * u, true)
+		"scarecrow":
+			ci.draw_line(p.call(0, 18), p.call(0, -6), wood, 3.5 * u, true)
+			ci.draw_line(p.call(-16, -1), p.call(16, -1), wood, 3.5 * u, true)
+			ci.draw_colored_polygon(PackedVector2Array([p.call(-12, -4), p.call(12, -4), p.call(12, 2), p.call(6, 2), p.call(7, 12), p.call(-7, 12), p.call(-6, 2), p.call(-12, 2)]), Color(0.80, 0.30, 0.22))
+			ci.draw_circle(p.call(0, -9), 6 * u, Color(0.93, 0.80, 0.52), true, -1.0, true)
+			ci.draw_line(p.call(-9, -12), p.call(9, -12), dark, 3 * u, true)
+			ci.draw_colored_polygon(PackedVector2Array([p.call(-6, -12), p.call(0, -20), p.call(6, -12)]), dark)
+		"carrot":
+			for v: Vector2 in [Vector2(6, -17), Vector2(12, -15), Vector2(16, -9)]:
+				ci.draw_line(p.call(8, -8), p.call(v.x, v.y), Color(0.30, 0.60, 0.22), 3.4 * u, true)
+			ci.draw_colored_polygon(PackedVector2Array([p.call(3, -11), p.call(11, -9), p.call(12, -2), p.call(-1, 9), p.call(-15, 16), p.call(-8, 2)]), Color(0.96, 0.52, 0.14))
+			for v: Vector2 in [Vector2(0, -3), Vector2(-5, 4)]:
+				ci.draw_line(p.call(v.x, v.y), p.call(v.x + 5, v.y + 4), Color(0.78, 0.36, 0.08), 1.8 * u, true)
+		"potato", "baked_potato":
+			var col := Color(0.80, 0.62, 0.38) if id == "potato" else Color(0.62, 0.38, 0.18)
+			ci.draw_colored_polygon(Transform2D(-0.4, Vector2(16, 11.5) * u, 0.0, c) * _ring(), col)
+			if id == "potato":
+				for v: Vector2 in [Vector2(-7, 1), Vector2(2, -5), Vector2(7, 1), Vector2(0, 6)]:
+					ci.draw_circle(p.call(v.x, v.y), 1.6 * u, col.darkened(0.35), true, -1.0, true)
+			else:
+				ci.draw_line(p.call(-8, 3), p.call(8, -4), Color(1.0, 0.92, 0.62), 6 * u, true)
+				ci.draw_circle(p.call(0, -1), 3 * u, Color(1.0, 0.80, 0.25), true, -1.0, true)
+		"pumpkin", "roast_pumpkin":
+			var col := Color(0.95, 0.50, 0.12) if id == "pumpkin" else Color(0.74, 0.34, 0.10)
+			if id == "pumpkin":
+				ci.draw_line(p.call(0, -8), p.call(3, -17), Color(0.30, 0.48, 0.18), 4.5 * u, true)
+			for lobe: Array in [[-9.5, 7.5, 0.16], [9.5, 7.5, 0.16], [-4.5, 8, 0.06], [4.5, 8, 0.06], [0, 6, 0.0]]:
+				ci.draw_colored_polygon(Transform2D(0.0, Vector2(lobe[1], 12.5) * u, 0.0, p.call(lobe[0], 3)) * _ring(), col.darkened(lobe[2]))
+			if id == "roast_pumpkin":
+				for x in [-8, 0, 8]:
+					ci.draw_line(p.call(x - 2, -4), p.call(x + 2, 9), dark, 2.4 * u, true)
+		"stew":
+			ci.draw_colored_polygon(PackedVector2Array([p.call(-17, -1), p.call(17, -1), p.call(11, 14), p.call(-11, 14)]), wood)
+			ci.draw_colored_polygon(Transform2D(0.0, Vector2(17, 6) * u, 0.0, p.call(0, -2)) * _ring(), dark)
+			ci.draw_colored_polygon(Transform2D(0.0, Vector2(14.5, 4.6) * u, 0.0, p.call(0, -2)) * _ring(), Color(0.86, 0.50, 0.18))
+			for v: Array in [[-7, -3, Color(1.0, 0.62, 0.15)], [1, -1, Color(0.96, 0.86, 0.55)], [7, -3, Color(0.40, 0.66, 0.24)]]:
+				ci.draw_circle(p.call(v[0], v[1]), 2.6 * u, v[2], true, -1.0, true)
+			for x in [-5, 4]:
+				ci.draw_arc(p.call(x, -13), 3.5 * u, -PI / 2, PI / 2, 8, Color(1, 1, 1, 0.7), 2 * u, true)
+		"carrot_seed", "potato_seed", "pumpkin_seed":
+			# A little sack with a picture of what will grow.
+			ci.draw_colored_polygon(PackedVector2Array([p.call(-7, -9), p.call(7, -9), p.call(14, 6), p.call(11, 16), p.call(-11, 16), p.call(-14, 6)]), Color(0.86, 0.72, 0.48))
+			ci.draw_colored_polygon(PackedVector2Array([p.call(-9, -17), p.call(9, -17), p.call(6, -9), p.call(-6, -9)]), Color(0.78, 0.63, 0.40))
+			ci.draw_line(p.call(-7, -9), p.call(7, -9), Color(0.70, 0.24, 0.18), 3 * u, true)
+			draw_icon(ci, id.trim_suffix("_seed"), p.call(0, 4), s * 0.46)
+		"turkey", "cooked_turkey":
+			var col := Color(0.95, 0.72, 0.62) if id == "turkey" else Color(0.72, 0.40, 0.15)
+			var bone := Color(0.98, 0.94, 0.86)
+			for side in [-1.0, 1.0]:
+				ci.draw_line(p.call(side * 8, 2), p.call(side * 15, -10), col.darkened(0.12), 7 * u, true)
+				ci.draw_circle(p.call(side * 16, -13), 3 * u, bone, true, -1.0, true)
+			ci.draw_colored_polygon(Transform2D(0.0, Vector2(14.5, 11) * u, 0.0, p.call(0, 5)) * _ring(), col)
+			ci.draw_line(p.call(-5, 0), p.call(4, -1), col.lightened(0.4), 3 * u, true)
+		"feather":
+			ci.draw_colored_polygon(PackedVector2Array([p.call(16, -17), p.call(14, -4), p.call(4, 8), p.call(-8, 11), p.call(-6, -2), p.call(4, -13)]), Color(0.62, 0.42, 0.28))
+			ci.draw_colored_polygon(PackedVector2Array([p.call(16, -17), p.call(14, -4), p.call(9, 2), p.call(6, -14)]), Color(0.96, 0.90, 0.78))
+			ci.draw_line(p.call(-15, 17), p.call(14, -15), dark, 1.8 * u, true)
+		"coin":
+			ci.draw_circle(c, 15 * u, Color(0.72, 0.46, 0.10), true, -1.0, true)
+			ci.draw_circle(p.call(-1, -1), 13 * u, Color(1.0, 0.80, 0.28), true, -1.0, true)
+			ci.draw_circle(p.call(-1, -1), 9 * u, Color(0.86, 0.60, 0.16), false, 2 * u, true)
+			ci.draw_line(p.call(-1, -5), p.call(-1, 3), Color(0.86, 0.60, 0.16), 3 * u, true)
 		"rod":
 			ci.draw_line(p.call(-15, 15), p.call(12, -15), wood, 3.5 * u, true)
 			ci.draw_line(p.call(12, -15), p.call(12, 8), Color(0.95, 0.97, 1.0), 1.4 * u, true)
 			ci.draw_circle(p.call(12, 10), 3.8 * u, Color(0.95, 0.20, 0.18), true, -1.0, true)
+
+
+## A circle one unit across from its middle, to stretch into ovals.
+static func _ring() -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in 22:
+		out.append(Vector2.from_angle(i * TAU / 22.0))
+	return out

@@ -5,6 +5,8 @@ extends CanvasLayer
 signal craft_pressed(recipe: Dictionary)
 signal cook_pressed(recipe: Dictionary)
 signal eat_pressed(id: String)
+signal sell_pressed(offer: Dictionary, all: bool)
+signal buy_pressed(offer: Dictionary)
 
 signal help_pressed
 signal menu_pressed
@@ -13,7 +15,7 @@ signal discard_pressed(index: int)
 signal slot_clicked
 
 const CONTROLS := [
-	["W A S D", "Walk"], ["Shift", "Run"], ["F", "Interact"], ["1 - 8", "Hold an item"],
+	["W A S D", "Walk"], ["Shift", "Run"], ["F", "Interact, dig, plant, water"], ["1 - 8", "Hold an item"],
 	["Left click", "Eat, swing, shoot or place"], ["Right click", "Throw the spear"], ["R", "Turn what you're placing"], ["X", "Pack up or remove"], ["Tab", "Backpack"], ["C", "Crafting"],
 	["Q E", "Turn the camera"], ["Mouse wheel", "Zoom"], ["Esc", "Close, or Menu"], ["F1", "Debug sliders"], ["H", "Show or hide this"]]
 
@@ -49,6 +51,11 @@ var _sections := {}  # category name -> its block in the crafting menu
 var _tabs := {}  # category name -> its button
 var _cook: PanelContainer
 var _cook_bar: ProgressBar
+var can_water: Callable  # how much is in the watering can; set by the game
+var _trade: PanelContainer
+var _trade_coins: Label
+var _trade_hint: Label
+var _offers: Array[Dictionary] = []  # {"button", "all" (or null), "offer", "selling"}
 var _fuel_bar: ProgressBar
 var _fuel_label: Label
 var _fuel_button: Button
@@ -68,6 +75,7 @@ func _ready() -> void:
 	_build_chest()
 	_build_crafting()
 	_build_cooking()
+	_build_trade()
 
 	_build_help()
 
@@ -118,6 +126,7 @@ func apply_controls() -> void:
 	_hotbar.offset_bottom = -18
 	_bag_hint.text = "Drag items to move them, or outside to drop them. %s food to eat it." % ("Tap" if touch else "Right-click")
 	_chest_hint.text = "%s something to move it across." % ("Tap" if touch else "Click")
+	_trade_hint.text = "Tap Close when done" if touch else "F or Esc to close"
 	_cook_hint.text = "Tap Close when done" if touch else "F or Esc to close"
 	refresh()
 
@@ -401,12 +410,91 @@ func _build_cooking() -> void:
 	Look.button(_fuel_button, Look.FRAME.darkened(0.25), Look.FRAME.darkened(0.1))
 	_fuel_button.pressed.connect(func() -> void: fuel_pressed.emit())
 	column.add_child(_fuel_button)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 10)
+	column.add_child(grid)
 	for recipe in Items.COOK:
-		_recipe(column, recipe, cook_pressed)
+		_recipe(grid, recipe, cook_pressed)
 	_cook_bar = _bar(column, 340, Color(1.0, 0.45, 0.12))
 	_cook_bar.visible = false
 	_cook_hint = _label(column, "", 17)
 	_cook.visible = false
+
+
+## The trader's stall: what you can sell on the left, seeds on the right.
+func _build_trade() -> void:
+	_trade = _bubble(Control.PRESET_CENTER, Vector2(0, -50))
+	var column := _column(_trade, 10)
+	var top := _row(column, 24)
+	_label(top, "Trader", 30)
+	var purse := Control.new()
+	purse.custom_minimum_size = Vector2(34, 34)
+	purse.draw.connect(func() -> void: Items.draw_icon(purse, "coin", Vector2(17, 19), 32))
+	top.add_child(purse)
+	_trade_coins = _label(top, "", 26)
+	var row := _row(column, 26)
+	var left := _column(row, 8)
+	_label(left, "Sell what you've gathered", 21)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 7)
+	left.add_child(grid)
+	for offer in Items.SELL:
+		var pair := _row(grid, 5)
+		var card := _offer(pair, offer, true, 278)
+		var all := Button.new()
+		all.text = "All"
+		all.focus_mode = Control.FOCUS_NONE
+		all.custom_minimum_size = Vector2(58, 58)
+		all.add_theme_font_size_override("font_size", 19)
+		Look.button(all, Look.INSET, Look.INSET_HOVER)
+		all.pressed.connect(func() -> void: sell_pressed.emit(offer, true))
+		pair.add_child(all)
+		card["all"] = all
+	var right := _column(row, 8)
+	_label(right, "Buy seeds", 21)
+	for offer in Items.BUY:
+		_offer(right, offer, false, 300)
+	_trade_hint = _label(right, "", 17)
+	_trade.visible = false
+
+
+func _offer(parent: Node, offer: Dictionary, selling: bool, wide: float) -> Dictionary:
+	var button := Button.new()
+	button.focus_mode = Control.FOCUS_NONE
+	button.custom_minimum_size = Vector2(wide, 58)
+	Look.button(button, Look.MOSS, Look.MOSS_HOVER)
+	button.draw.connect(func() -> void:
+		var font := button.get_theme_default_font()
+		var fade := Color(Look.CREAM, 0.6) if button.disabled else Look.CREAM
+		var many: int = offer["count"]
+		Items.draw_icon(button, offer["id"], Vector2(32, 29), 38)
+		button.draw_string(font, Vector2(62, 26), ("%d x " % many if many > 1 else "") + Items.title(offer["id"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 19, fade)
+		button.draw_string(font, Vector2(62, 47), "You have %d" % inventory.count(offer["id"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(fade, 0.8))
+		Items.draw_icon(button, "coin", Vector2(wide - 28, 29), 26)
+		button.draw_string(font, Vector2(wide - 92, 37), ("+%d" if selling else "%d") % offer["coins"], HORIZONTAL_ALIGNMENT_RIGHT, 46, 22, fade))
+	button.pressed.connect(func() -> void:
+		if selling:
+			sell_pressed.emit(offer, false)
+		else:
+			buy_pressed.emit(offer))
+	parent.add_child(button)
+	var entry := {"button": button, "all": null, "offer": offer, "selling": selling}
+	_offers.append(entry)
+	return entry
+
+
+func trade_open() -> bool:
+	return _trade.visible
+
+
+func open_trade() -> void:
+	close_menus()
+	_trade.visible = true
+	refresh()
 
 
 ## One recipe card. campfire_only cards are for information: cooking happens at the fire.
@@ -470,7 +558,15 @@ func refresh() -> void:
 		slot.selected = index == selected
 		var id: String = data.get("id", "")
 		# The bow shows how many arrows are left.
-		slot.show_item(id, inventory.count("arrow") if id == "bow" else data.get("count", 0))
+		slot.show_item(id, inventory.count("arrow") if id == "bow" else can_water.call() if id == "can" and can_water.is_valid() else data.get("count", 0))
+	_trade_coins.text = "%d" % inventory.count("coin")
+	for entry in _offers:
+		var offer: Dictionary = entry["offer"]
+		var have := inventory.count(offer["id"]) if entry["selling"] else inventory.count("coin")
+		entry["button"].disabled = have < int(offer["count"] if entry["selling"] else offer["coins"])
+		entry["button"].queue_redraw()
+		if entry["all"]:
+			entry["all"].disabled = entry["button"].disabled
 	for entry in _recipe_buttons:
 		var button: Button = entry["button"]
 		button.disabled = entry["info"] or not inventory.can_make(entry["recipe"])
@@ -495,7 +591,7 @@ func craft_open() -> bool:
 
 
 func menu_open() -> bool:
-	return _bag.visible or _chest.visible or _craft.visible or _cook.visible
+	return _bag.visible or _chest.visible or _craft.visible or _cook.visible or _trade.visible
 
 
 func close_menus() -> void:
@@ -505,6 +601,7 @@ func close_menus() -> void:
 	_bag.offset_right = 0
 	_craft.visible = false
 	_cook.visible = false
+	_trade.visible = false
 	refresh()
 
 
@@ -586,7 +683,7 @@ func show_prompt(text: String) -> void:
 			text = ""
 	elif text != "":
 		text = text.replace("   F  stop", "   %s  stop" % SettingsMenu.key_name("interact"))
-		text = text.replace("(X to remove", "(%s to remove" % SettingsMenu.key_name("pack"))
+		text = text.replace("(X to ", "(%s to " % SettingsMenu.key_name("pack"))
 		text = text.replace("(R to turn it)", "(%s to turn it)" % SettingsMenu.key_name("turn"))
 	_prompt.visible = text != "" and not menu_open()
 	# "F  Pick berries" shows F as a key cap.

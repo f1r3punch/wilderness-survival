@@ -12,12 +12,12 @@ A cosy forest survival game made in Godot 4.8.
 | --- | --- |
 | W A S D / arrows | Walk |
 | Shift | Run (uses food and water 1.5x as fast) |
-| F | Pick up (hold to keep gathering), harvest, chop, mine, fish, cook, drink |
+| F | Pick up (hold to keep gathering), harvest, chop, mine, fish, cook, drink, dig, plant, water, trade |
 | 1 to 8 | Hold a hotbar item |
 | Left click | Eat the food in your hand, swing your tool, stab with the spear, shoot the bow, or place a tent |
 | Right click (spear in hand) | Throw the spear where the mouse points; pick it up again with F |
 | R | Turn the tent before placing it |
-| X | Pack up a tent you are standing next to |
+| X | Pack up what you built, or remove a stump, bush or square of soil |
 | Tab (or I) | Open the backpack; drag items to move them |
 | C | Open the crafting menu |
 | Right click in backpack | Eat food |
@@ -47,6 +47,15 @@ A cosy forest survival game made in Godot 4.8.
 16. X packs up anything you built, digs out a stump, or removes a berry bush for good. Nothing grows back through a building.
 17. Crafting and cooking also use what is in any chest within 15 metres (about six floor pieces). Your backpack is used first, then the nearest chest.
 
+18. The trader's stall is in the woods to the north (straight up from camp); follow the signposts. The trader pays coins for almost anything you gather and sells seeds: carrots 1 coin, potatoes 2, pumpkins 4. "All" sells every full lot at once.
+19. Farming: make a hoe (4 sticks, 2 stones) and a watering can (3 wood, 1 stone). Hold the hoe and press F to dig soil nearly anywhere. Press F at the soil to plant seeds. Fill the can at the pond or river (10 waterings), hold it and press F to water. A plant takes 5 minutes to grow and needs water twice; a blue drop above it means it's thirsty. Dry plants wait, they never die. X removes empty soil; with the hoe in hand it digs up a plant too and gives the seeds back.
+20. Vegetables can be eaten raw, sold, or cooked (baked potato, roast pumpkin, vegetable stew).
+21. Crows come for vegetables that are well grown. You have about 12 seconds to run at one before it eats the plant. A scarecrow (5 sticks, 2 wood, under Structures) keeps them 9 metres away.
+22. Wild turkeys live in small flocks. They leave meat and feathers, and fly off when frightened.
+23. Three packs of 2 or 3 wolves roam far out in the wilderness and move around, so you meet them by chance. They never come within 40 metres of the campfire or 26 metres of anything you've built. They growl first: run toward home. A bite takes 8 health. Two hits bring a wolf down (fur and a hide) and the others run away. If they knock you out you keep all your things.
+
+Coins and seeds are kept when you collapse, like tools.
+
 The game saves by itself every 10 seconds and when it is closed. Menu, then Start over, begins a new game (it asks first).
 
 ## Direction
@@ -68,9 +77,14 @@ Waiting for the user:
 1. Do the new drinking, hotbar click and spear thud sounds feel right? (Claude can't hear them.)
 2. How do the numbers feel: bunny speed, fire burn time, health loss?
 3. Do the bear's roar and the bow sound right, and is the angry bear too scary or too easy for the kids?
-4. Is the game still smooth on the iPads? The map is now twice as wide again (80 metres from camp each way), but simpler to draw than before.
+4. How do farming, the trader's prices, the crows, turkeys and wolves feel? Are the wolves too scary for the kids?
+5. The new things reuse old sounds (the crow uses a bird song, wolves use the bear's growl). ElevenLabs is connected on the free plan for making custom ones: ask before each batch, to use it wisely.
 
-Saving, bow, deer, bear, bigger map, houses, camera turning and crafting from chests were built on 2026-12-25 and uploaded to GitHub the same day. The iPads still need this version installed.
+The user tried the houses and big map version on the iPads: "working flawless".
+
+Saving, bow, deer, bear, bigger map, houses, camera turning and crafting from chests were built on 2026-12-25 and uploaded to GitHub the same day.
+
+Farming, the trader, turkeys, crows, scarecrows and wolves were built on 2026-12-25 too. They are saved on this PC but not uploaded to GitHub, so the iPads do not have them yet.
 
 ## iPad version (started 2026-12-25)
 
@@ -90,9 +104,6 @@ Saving, bow, deer, bear, bigger map, houses, camera turning and crafting from ch
 ## Agreed for later
 
 - Everything built can be taken apart, including the starting campfire and its log seats, with many more structures to build, so the whole place is customizable (houses, bed and chest are done; the campfire can't be moved yet)
-- Farming, the next batch (talked through by voice on 2026-12-25, confirm the details before building): a hoe that turns ground into soil anywhere, vegetables that need watering, soil that can be removed again, a faraway trader who buys what you gather for coins and sells seeds, and crows that ruin crops unless there's a scarecrow
-- Wolves (the bear is done)
-- Birds to hunt (deer and the bow are done)
 - Day and night (on hold; crickets should get louder at night)
 
 ## Other ideas
@@ -110,14 +121,15 @@ Carved wood and cream, set in `scripts/look.gd`. Health, food and water sit bott
 - `scripts/sounds.gd` plays everything. Files named `chop_1`, `chop_2` and so on in `sounds/` are picked at random by `play("chop")`.
 
 - `scripts/structure.gd` holds every kind of building (add to KINDS and give it a shape); `builder.gd` previews, places and packs them up. The campfire is not a Structure yet. `Terrain.add_pad()` levels the ground under each floor, and `Scenery.settle()` moves grass and flowers to match.
-- `scripts/hunting.gd` runs the animals (`bunny.gd`, `deer.gd`, `bear.gd`, all built on `animal.gd`) and everything thrown or shot.
+- `scripts/hunting.gd` runs the animals (`bunny.gd`, `deer.gd`, `bear.gd`, `turkey.gd`, `wolf.gd`, `crow.gd`, all built on `animal.gd`) and everything thrown or shot.
+- `scripts/farm.gd` owns the garden (`soil.gd` is one square) and sends the crow. `wolf_pack.gd` decides where a pack lives and when it chases; `Hunting.is_wild()` is the rule that keeps wolves away from home (the user insists on it). `trader.gd` is the stall and signposts; prices are `SELL` and `BUY` in `items.gd`.
 - `scripts/save_game.gd` saves to `user://saved_game.dat`. Trees, bushes and loose things are remembered by position, so don't move existing ones in an update; add new ones instead. Anything new that should be remembered has to be added there.
 - The outer woods, meadow and cave are made by `_outer_woods()` in `scenery.gd`, after the first forest, so the first forest stays put. The far woods, three more meadows and the stone circle are made last by `_far_woods()`. The player can walk 80 metres from camp (`Player.LIMIT`).
 - The debug menu's defaults in `scripts/tuning.gd` are the real game balance. Debug changes are not saved, so ask the user for numbers they like and put them there.
 - `terrain.gd` decides where the river runs; `river.gd` draws it.
 - All shapes and icons are built by the scripts in `scripts/`; there are no imported art files (only sounds).
 - Automatic play test (saves screenshots):
-  `godot --path . -s res://tests/smoke_test.gd -- <screenshot folder> [gather|camp|world|moves|sound|survive|discard|wild|bear|house|save|touch --touch]`  (add `--audio-driver Dummy` so tests stay silent; run the parts side by side, about four at a time, to save time)
+  `godot --path . -s res://tests/smoke_test.gd -- <screenshot folder> [gather|camp|world|moves|sound|survive|discard|wild|bear|house|save|farm|trader|birds|wolves|touch --touch|farmtouch --touch]`  (add `--audio-driver Dummy` so tests stay silent; run the parts side by side, about four at a time, to save time)
 
 ## Discarding items (added 2026-12-25)
 - With the backpack open, drag an item outside the panels to drop the whole stack in front of you. F picks it up again.

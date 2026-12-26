@@ -6,7 +6,7 @@ signal stepped(ground: String, running: bool)
 
 const SPEED := 4.2
 const LIMIT := 80.0
-const SWINGS := {"axe": "chop", "pickaxe": "mine", "spear": "thrust", "rod": "cast", "bow": "shoot"}
+const SWINGS := {"axe": "chop", "pickaxe": "mine", "spear": "thrust", "rod": "cast", "bow": "shoot", "hoe": "mine", "can": "pour"}
 
 var camera_yaw := 0.0
 var speed_scale := 1.0

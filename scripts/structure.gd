@@ -18,6 +18,7 @@ const KINDS := {
 	"tent": {"slot": "free", "footprint": 1.45, "spawn": true},
 	"bed": {"slot": "furniture", "footprint": 1.1, "half": Vector2(0.55, 1.0), "spawn": true},
 	"chest": {"slot": "furniture", "footprint": 0.7, "half": Vector2(0.5, 0.35)},
+	"scarecrow": {"slot": "free", "footprint": 0.5},
 	"floor": {"slot": "floor", "footprint": 1.75},
 	"wall": {"slot": "edge", "footprint": 1.3},
 	"window": {"slot": "edge", "footprint": 1.3},
@@ -222,6 +223,8 @@ func _build() -> void:
 			_door_block = _block(Vector3(DOOR_WIDE, DOOR_TALL, 0.12), Vector3(0, DOOR_TALL / 2.0, 0))
 		"bed":
 			_block(Vector3(1.05, 0.5, 1.95), Vector3(0, 0.25, 0))
+		"scarecrow":
+			_block(Vector3(0.3, 1.6, 0.3), Vector3(0, 0.8, 0))
 		"chest":
 			_block(Vector3(0.95, 0.7, 0.62), Vector3(0, 0.35, 0))
 
@@ -249,6 +252,8 @@ func _pieces() -> Array:
 			return _bed_pieces()
 		"chest":
 			return _chest_pieces()
+		"scarecrow":
+			return _scarecrow_pieces()
 	return _roof_pieces()
 
 
@@ -412,6 +417,37 @@ func _chest_pieces() -> Array:
 		out.append([Make.box(Vector3(0.08, 0.5, 0.62)), trim, Vector3(x, 0.25, 0)])
 		out.append([Make.cylinder(0.32, 0.32, 0.08, 12), trim, Vector3(x, 0.49, 0), Vector3(0, 0, PI / 2.0), Vector3(0.75, 1, 1)])
 	out.append([Make.box(Vector3(0.16, 0.2, 0.06)), gold, Vector3(0, 0.46, 0.32)])
+	return out
+
+
+## Old clothes on a wooden cross, stuffed with straw.
+func _scarecrow_pieces() -> Array:
+	var pole := Make.wood(Color(0.55, 0.36, 0.21))
+	var straw := Make.mat(Color(0.93, 0.78, 0.40))
+	var sack := Make.mat(Color(0.90, 0.78, 0.55))
+	var shirt := Make.mat(Color(0.78, 0.28, 0.20))
+	var patch := Make.mat(Color(0.95, 0.72, 0.30))
+	var hat := Make.mat(Color(0.36, 0.25, 0.18))
+	var black := Make.mat(Color(0.10, 0.07, 0.06))
+	var lying := Vector3(0, 0, PI / 2.0)
+	var out: Array = [
+		[Make.cylinder(0.05, 0.06, 1.7, 8), pole, Vector3(0, 0.8, 0)],
+		[Make.cylinder(0.04, 0.04, 1.5, 8), pole, Vector3(0, 1.28, 0), lying],
+		[Make.cylinder(0.17, 0.25, 0.62, 12), shirt, Vector3(0, 1.08, 0)],
+		[Make.cylinder(0.1, 0.13, 1.06, 10), shirt, Vector3(0, 1.28, 0), lying],
+		[Make.box(Vector3(0.15, 0.15, 0.03)), patch, Vector3(0.07, 1.0, 0.21), Vector3(-0.1, 0, 0.2)],
+		[Make.sphere(0.21, 14), sack, Vector3(0, 1.62, 0)],
+		[Make.cylinder(0.36, 0.38, 0.04, 16), hat, Vector3(0, 1.76, 0), Vector3(0.06, 0, 0.1)],
+		[Make.cylinder(0.10, 0.21, 0.27, 12), hat, Vector3(-0.01, 1.9, 0), Vector3(0.06, 0, 0.1)],
+		[Make.box(Vector3(0.18, 0.022, 0.03)), black, Vector3(0, 1.55, 0.2)],
+		[Make.cylinder(0.0, 0.035, 0.1, 6), patch, Vector3(0, 1.62, 0.24), Vector3(PI / 2.0, 0, 0)]]
+	for side in [-1.0, 1.0]:
+		out.append([Make.sphere(0.034, 8), black, Vector3(side * 0.085, 1.68, 0.175)])
+		for k in 5:
+			out.append([Make.cylinder(0.006, 0.014, 0.24, 4), straw, Vector3(side * 0.62, 1.28 + (k - 2) * 0.035, (k % 2) * 0.05), Vector3(0, 0, side * (-PI / 2.0 + (k - 2) * 0.25))])
+	for k in 9:
+		var a := k * TAU / 9.0
+		out.append([Make.cylinder(0.014, 0.006, 0.24, 4), straw, Vector3(cos(a) * 0.19, 0.72, sin(a) * 0.19), Vector3(sin(a) * -0.3, 0, cos(a) * 0.3)])
 	return out
 
 

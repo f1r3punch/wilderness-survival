@@ -66,6 +66,8 @@ func buttons() -> Dictionary:
 		out["throw"] = {"at": side, "r": 54.0, "text": "Throw", "icon": "spear"}
 	elif held == "bow":
 		out["shoot"] = {"at": side, "r": 54.0, "text": "Shoot", "icon": "arrow"}
+	elif _game._soil_to_remove():
+		out["pack"] = {"at": side, "r": 54.0, "text": "Remove", "icon": ""}
 	elif _game._action in ["remove", "bush"] and _game._removable():
 		out["pack"] = {"at": side, "r": 54.0, "text": "Remove", "icon": ""}
 	elif _game._action in ["structure", "door", "chest"]:
@@ -109,7 +111,25 @@ func _plan() -> Array:
 	if action == "drink" and _game.thirst > 85.0 and _slot_of("rod") >= 0 \
 			and Vector2(here.x, here.z).distance_to(Terrain.POND) < Terrain.POND_RADIUS + 1.4:
 		return ["Fish", "rod", "rod", "interact"]
+	# Thirsty plants somewhere, an empty can and water right here.
+	if action == "drink" and _game.farm.water < 3 and not _game.farm.plots.is_empty() and _game.thirst > 40.0 and _slot_of("can") >= 0:
+		return ["Fill", "can", "can", "fill"]
 	match action:
+		"trade":
+			return ["Trade", "coin", "", "interact"]
+		"till":
+			return ["Dig", "hoe", "", "interact"]
+		"fill":
+			return ["Fill", "can", "", "interact"]
+		"plot":
+			var plot := _game._target as Soil
+			match _game._job(plot):
+				"pick":
+					return ["Pick", plot.plant, "", "interact"]
+				"plant":
+					return ["Plant", _game.farm.seeds(_game.inventory, held), "", "interact"]
+				"water":
+					return ["Water", "can", "can", "interact"]
 		"pickup":
 			return ["Pick up", (_game._target as Pickup).item, "", "interact"]
 		"door":
@@ -150,6 +170,8 @@ func _do_action() -> void:
 		_take_out(plan[2])
 	if plan[3] == "interact":
 		_game.interact()
+	elif plan[3] == "fill":
+		_game._fill_can()
 	elif plan[3] == "use":
 		_game.use_held()
 
@@ -188,7 +210,7 @@ func _press(name_: String) -> void:
 
 ## True when the finger is on a panel or the hotbar, which look after themselves.
 func _on_panel(at: Vector2) -> bool:
-	for panel: Control in [_game.settings.panel, _game.debug.panel, _hud._bag, _hud._chest, _hud._craft, _hud._cook]:
+	for panel: Control in [_game.settings.panel, _game.debug.panel, _hud._bag, _hud._chest, _hud._craft, _hud._cook, _hud._trade]:
 		if panel.visible and panel.get_global_rect().has_point(at):
 			return true
 	return false

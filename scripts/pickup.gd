@@ -79,6 +79,17 @@ func _ready() -> void:
 		_heap([[Make.slab(Make.scaled(skin, 0.56), 0.04, 0.012), Make.mat(Color(0.33, 0.18, 0.09)), Vector3.ZERO],
 			[Make.slab(Make.scaled(skin, 0.47), 0.055, 0.012), Make.mat(Color(0.60, 0.36, 0.20)), Vector3.ZERO],
 			[Make.slab(Make.scaled(skin, 0.27), 0.065, 0.01), Make.mat(Color(0.68, 0.44, 0.26)), Vector3.ZERO]])
+	elif item.ends_with("_seed"):
+		var cloth := Make.mat(Color(0.86, 0.72, 0.48))
+		Make.part(self, Make.sphere(0.17, 10), cloth, Vector3(0, 0.13, 0), Vector3.ZERO, Vector3(1.0, 0.9, 1.0))
+		Make.part(self, Make.cylinder(0.1, 0.05, 0.12, 9), cloth, Vector3(0, 0.32, 0))
+		Make.part(self, Make.cylinder(0.065, 0.065, 0.035, 9), Make.mat(Color(0.70, 0.24, 0.18)), Vector3(0, 0.265, 0))
+	elif item == "coin":
+		for i in 4:
+			Make.part(self, Make.cylinder(0.11, 0.11, 0.03, 14), Make.mat(Color(1.0, 0.78, 0.25), 0.3), Vector3([0.0, 0.02, 0.2, -0.12][i], [0.02, 0.05, 0.02, 0.02][i], [0.0, 0.02, 0.06, 0.18][i]))
+	elif item == "feather":
+		for i in 3:
+			Make.part(self, Make.sphere(0.1, 8), Make.mat([Color(0.62, 0.42, 0.28), Color(0.96, 0.90, 0.78), Color(0.45, 0.30, 0.20)][i]), Vector3(i * 0.12 - 0.12, 0.05, (i % 2) * 0.12), Vector3(0, i * 0.7, 0), Vector3(0.45, 0.15, 2.0))
 	elif Items.is_structure(item) and item != "tent":
 		# A tied bundle of boards.
 		for i in 3:
@@ -138,6 +149,9 @@ func regrow() -> void:
 	for s: Structure in get_tree().get_nodes_in_group("structures"):
 		if s.over(position):
 			return  # something is built here; tries again next moment
+	for plot: Node3D in get_tree().get_nodes_in_group("soil"):
+		if plot.position.distance_to(position) < 0.9:
+			return
 	set_process(false)
 	ready_to_take = true
 	visible = true

@@ -90,6 +90,9 @@ func regrow() -> void:
 	for s: Structure in get_tree().get_nodes_in_group("structures"):
 		if s.position.distance_to(position) < s.footprint + reach - 0.6:
 			return
+	for plot: Node3D in get_tree().get_nodes_in_group("soil"):
+		if plot.position.distance_to(position) < 1.1 + reach - 0.9:
+			return
 	set_process(false)
 	alive = true
 	_hits = 0
