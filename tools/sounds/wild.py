@@ -1,6 +1,7 @@
 """Torch, loom, healing, clothes and weather: cuts the ElevenLabs recordings (recordings/el_*.mp3) and makes a page to pick from.
      blender -b --factory-startup -P tools/sounds/wild.py -- wild_page    (cuts them all and writes samples/more.html)
      blender -b --factory-startup -P tools/sounds/wild.py -- wild_use     (puts the user's PICKED in the game; then import)
+     blender -b --factory-startup -P tools/sounds/wild.py -- wild_music   (puts recordings/el_music_full.mp3 in the game as music_1)
 It only cuts, evens out the loudness and takes the edge off the highs. Nothing is layered."""
 import json, os, sys
 
@@ -11,7 +12,8 @@ import numpy as np
 import breaks, more
 from hits import GAME, HERE, OUT, RATE, add, as_wav, band
 
-PICKED = {}  # what the user chose, such as {"rain": "A"}; nothing is in the game until it's here
+PICKED = {"cauldron": "A", "tanning_rack": "A", "fish_splash": "B", "backpack": "A", "rain": "A", "wind": "A", "music": "C", "torch": "B", "loom": "A", "step_snow": "A", "bandage": "A",
+          "potion": "A", "pick_herb": "A", "torch_out": "A", "clothes": "B", "cloth_tear": "A", "heartbeat": "A", "bleed": "B"}  # what the user chose, such as {"rain": "A"}; nothing is in the game until it's here
 CRISP, SOFT = 9000, 3000
 RAW = ("As recorded", "Crisp and full.", CRISP)
 SOFTER = ("Softer", "The same sound with the sharp highs turned down.", SOFT)
@@ -58,7 +60,8 @@ KINDS = {
         "A": (("Full rustle", "Thick cloth, close by.", 5000), "el_clothes2", [(0, 1.6)]), "B": (("Light rustle", "Thinner and quicker.", 4000), "el_clothes", [(.6, 1.9)])}),
     "cloth_tear": ("Clothes wearing out", "When a piece is torn to rags.", "pick_berries", 1.1, {
         "A": (("Quick rip", "One short tear.", 5000), "el_cloth_tear", [(.95, 1.7)]), "B": (("Softer rip", "The same with the sharpness taken off.", 2200), "el_cloth_tear", [(.95, 1.7)])}),
-    "bleed": ("Starting to bleed", "One dull drop when a bite makes you bleed.", "step_dirt", 1.0, {
+    "bleed": ("Starting to bleed", "When a bite makes you bleed.", "body_hit", 1.0, {
+        "B": (("Hurt", "Hurt_woman_3 from the user's own sound pack.", 6000), "hurt_woman_3", [(0, .46)]),
         "A": (("Dull drop", "One low, soft drop.", 3000), "el_bleed", [(.75, 1.4)])}),
     "heartbeat": ("Heartbeat", "Beats while your health is very low.", "", 1.0, {
         "A": (("Deep heartbeat", "Lub-dub, low and muffled. A phone or tablet speaker may hardly play it.", 3000), "el_heartbeat", [(.25, 1.0)])}),
@@ -68,7 +71,8 @@ TIMES = {"music": (1, 14), "step_snow": (10, .51), "heartbeat": (5, 1.0), "bleed
 
 
 def recording(name):
-    s = aud.Sound(os.path.join(HERE, "recordings", name + ".mp3"))
+    path = os.path.join(HERE, "recordings", name)
+    s = aud.Sound(path + (".mp3" if os.path.exists(path + ".mp3") else ".wav"))
     if int(s.specs[0]) != RATE:
         s = s.resample(RATE, 2)
     x = s.data().astype(float).mean(axis=1)
@@ -165,7 +169,12 @@ def page():
 
 
 def use():
+    only = sys.argv[sys.argv.index("--") + 2:]  # names after "wild_use" do just those
     for key, letter in PICKED.items():
+        if only and key not in only:
+            continue
+        if key == "music":  # the full piece is made by "wild_music"
+            continue
         made = cuts(key, letter)
         if KINDS[key][4][letter][2] is None:
             more.write_loop(key, made[0])
@@ -176,5 +185,20 @@ def use():
         print("USED", key, letter, len(made))
 
 
+def music():
+    """The full piece, whole and in stereo: quiet ends cut off, gentle highs, an even background loudness."""
+    s = aud.Sound(os.path.join(HERE, "recordings", "el_music_full.mp3")).resample(RATE, 1)
+    x = s.data().astype(float)
+    x = np.stack([band(c, 40, 7000) for c in x.T], axis=1)
+    on = np.flatnonzero(abs(x).max(axis=1) > .004 * abs(x).max())
+    x = x[max(0, on[0] - RATE // 20):on[-1] + RATE // 10]
+    x[:RATE // 50] *= np.linspace(0, 1, RATE // 50)[:, None]
+    x[-2 * RATE:] *= np.linspace(1, 0, 2 * RATE)[:, None]
+    x *= min(.062 / np.sqrt((x ** 2).mean()), .85 / abs(x).max())
+    aud.Sound.buffer(x.astype(np.float32).copy(order="C"), RATE).write(os.path.abspath(os.path.join(GAME, "music_1.ogg")), RATE, 2, aud.FORMAT_FLOAT32, aud.CONTAINER_OGG, aud.CODEC_VORBIS, 160000)
+    w = 5 * RATE
+    print("MUSIC %.1fs peak %.2f" % (len(x) / RATE, abs(x).max()), "every 5s:", " ".join("%.3f" % np.sqrt((x[i:i + w] ** 2).mean()) for i in range(0, len(x), w)))
+
+
 os.makedirs(OUT, exist_ok=True)
-{"wild_page": page, "wild_use": use}[more.WHAT]()
+{"wild_page": page, "wild_use": use, "wild_music": music}[more.WHAT]()

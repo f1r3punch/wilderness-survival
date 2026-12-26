@@ -99,13 +99,13 @@ Look to aim for: the "Split-Level Lives" concept set, https://opengame.io/gui?se
 
 ## Sound
 
-Birds, wind, waterfall, river, pond, campfire, faint crickets, footsteps for each kind of ground, and every action. Music is ready to go in once the user picks a style. Volumes are in the F1 menu. The recordings are free ones from OpenGameArt; `sounds/CREDITS.md` lists them. The waterfall one legally needs its credit if the game is ever shared.
+Birds, wind, waterfall, river, pond, campfire, faint crickets, footsteps for each kind of ground, and every action. One quiet clarinet piece plays now and then, with long gaps, and fades away in danger. Volumes are in the F1 menu. The recordings are free ones from OpenGameArt; `sounds/CREDITS.md` lists them. The waterfall one legally needs its credit if the game is ever shared.
 
 ## Next
 
-**Waiting for the user: picking the new sounds and the music.** 18 kinds are in `tools/sounds/samples/more.html`, music first. When they answer, put the picks in `PICKED` in `tools/sounds/wild.py` (not music), run it with `-- wild_use`, import, and test. Until then those moments use an older sound or are silent.
+**All sounds are picked and in the game (2026-12-26).** The picks are in `PICKED` in `tools/sounds/wild.py`; `-- wild_use <name>` makes one again. The bleeding sound is Hurt_woman_3 from the user's own pack, MyCustomSoundPack in their Downloads folder, which has more sounds (sharpening, shovel, whoosh, men and women hurt) for later.
 
-**Music:** the samples are 14 second tastes. The picked style has to be made into full pieces, saved as `sounds/music_1.ogg`, `music_2.ogg` and so on; `scripts/music.gd` then plays them by itself with long quiet gaps, and the music slider appears. Full pieces cost 15 credits a second (90 seconds is 1,350), so ask the user for more credits first. About 2,341 of the agreed 2,500 are used.
+**Music:** one 90 second clarinet piece, `sounds/music_1.ogg`; the user chose a single piece to save credits. A second would only need to be saved as `music_2.ogg`. About 3,690 ElevenLabs credits are used in all; ask before spending more.
 
 Built on 2026-12-26 and saved on this PC only, not yet uploaded: everything since the torch, up to the main menu.
 

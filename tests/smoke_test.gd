@@ -783,8 +783,22 @@ func _sound() -> void:
 	_check(s.loops["sizzle"].stream_paused, "the sizzle stops when it's done")
 	_game.hud.close_menus()
 
-	for name_ in ["craft", "hammer", "owl", "step_bunny", "step_deer", "step_turkey", "step_wolf", "step_bear"]:
+	for name_ in ["craft", "hammer", "owl", "step_bunny", "step_deer", "step_turkey", "step_wolf", "step_bear", "bleed", "heartbeat", "bandage", "potion", "pick_herb", "torch_out", "clothes", "cloth_tear", "backpack", "fish_splash", "step_snow"]:
 		_check(s.has(name_), "the game has the sound " + name_)
+	for name_ in ["rain", "wind", "torch", "loom", "tanning_rack", "cauldron"]:
+		_check(s.loops.has(name_) and s.loops[name_].stream.loop and ResourceLoader.exists("res://sounds/%s.ogg" % name_), "%s goes round and round" % name_)
+	_game.start_bleeding()
+	_check(_heard("bleed") == 1, "she cries out when she starts to bleed")
+	_game.bleeding = 0.0
+	var tune: Music = _game.music
+	_check(tune.first >= 20.0, "the forest starts without music")
+	tune.stop()
+	tune._wait = 0.0
+	await _wait(0.5)
+	_check(tune.playing and not tune.stream.loop and tune.stream.get_length() > 80.0, "a whole piece of music plays, once")
+	tune.stop()
+	await _wait(0.3)
+	_check(not tune.playing and tune._wait > 60.0, "then it's quiet for more than a minute")
 	await _go(_ground(3.0, 6.0))
 	s.hoot()
 	_check(_heard("owl") == 1, "an owl hoots from a tree")

@@ -31,9 +31,10 @@ If the game is ever shared, this credit has to go with it.
 
 - Drinking, wolf howl, wolf growl, crow and turkey gobble.
 - Footsteps on dirt, stone, sand, wood and in water, chopping, mining, falling tree, breaking rock, digging, doors, eating, picking berries, bow, spear landing, collapsing, float landing, fish pulled out, wings, waterfall, furnace, arrow hits, being bitten, crafting, hammering, owl, night crickets, and the steps of bunnies, deer, turkeys, wolves and the bear: cut by `tools/sounds/eleven.py`.
+- Music (`music_1`), rain, winter wind, torch, loom, tanning rack, cauldron, jumping fish, backpack, snow steps, bandage, potion, herb, torch going out, clothes, clothes tearing and heartbeat: cut by `tools/sounds/wild.py`.
 
 ## From the user's own sound folder
 
-- Reeling in: `fishing_pole_reel.mp3`. Where it first came from is not known here, so check before sharing or selling the game.
+- Starting to bleed: `Hurt_woman_3.wav`. Reeling in: `fishing_pole_reel.mp3`. Where they first came from is not known here, so check before sharing or selling the game.
 
 Check ElevenLabs' current terms before sharing or selling the game: free plan sounds normally need a credit and are not for commercial use.
