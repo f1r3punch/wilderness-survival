@@ -64,6 +64,7 @@ static func write(game: Node3D) -> void:
 		data["bear_gone"] = game.hunting.bear._gone
 	data["dropped"] = dropped
 	data["bags"] = bags
+	data["time"] = game.day.time
 	data["explored"] = game.map.explored
 
 	# Written beside the old one first, so a crash half-way never ruins a good save.
@@ -114,6 +115,7 @@ static func restore(game: Node3D) -> bool:
 	game.campfire.fuel = data["fuel"]
 	game.campfire.pot.restore(data.get("pot", {}))
 	game._spear_slot = data["spear_slot"]
+	game.day.set_time(data.get("time", DayNight.START))
 	var slots: Array = data["slots"]
 	for i in mini(slots.size(), Inventory.SIZE):
 		if Items.INFO.has(slots[i].get("id", "")):

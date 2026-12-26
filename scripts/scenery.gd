@@ -4,6 +4,8 @@ extends Node3D
 ## The first forest (about 28 metres around camp) is planted by the functions near the top. The outer
 ## woods are added afterwards by _outer_woods(), so nothing in the first forest moves.
 
+const NEEDLE_TREES: Array[String] = ["fir3", "fir1", "pine1", "fir2", "fir1", "pine1"]
+const LEAFY_TREES: Array[String] = ["birch1", "birch2", "oak1", "oak2", "snag1", "maple1", "oak1"]
 const CELL := 4.0
 const FLOWER_TALL := 0.22
 const DEN := Vector2(22.0, -25.0)  # the bear's cave
@@ -22,27 +24,23 @@ var _taken := {}  # square of the map -> [x, z, radius] of everything planted ne
 var bare: Callable  # is (x, z) dug soil, where no grass grows; set by the game
 var surface: Callable  # how high a built floor is at (x, z), or -INF; set by the game
 var _faded: Array[Harvestable] = []
-var _pines: Array[ArrayMesh] = []
-var _rounds: Array[ArrayMesh] = []
 var harvestables: Array[Harvestable] = []
 var pickups: Array[Pickup] = []
 var cleared := {}  # where trees, boulders and bushes were removed for good
 var _meadows: Array[MultiMesh] = []  # all the grass
 var _hidden := {}  # grass and flowers under a floor -> their size, to put back later
 var _grid := {}  # square of the map -> the trees and boulders in it
-var _trunk_mat := Make.mat(Color(0.40, 0.25, 0.15))
-var _pine_mats: Array[Material] = [
-	Make.leaves(Color(0.11, 0.31, 0.22), 0.012),
-	Make.leaves(Color(0.16, 0.39, 0.22), 0.012),
-	Make.leaves(Color(0.22, 0.42, 0.18), 0.012)]
-var _round_mats: Array[Material] = [
-	Make.leaves(Color(0.34, 0.52, 0.17), 0.016),
-	Make.leaves(Color(0.62, 0.48, 0.14), 0.016),
-	Make.leaves(Color(0.24, 0.46, 0.20), 0.016)]
+var _groves := FastNoiseLite.new()  # where each kind of tree keeps together
+
+static var _trees_made := {}  # kind -> its shape
+static var _bark: StandardMaterial3D
+static var _leaves: ShaderMaterial
 
 
 func _ready() -> void:
 	_rng.seed = 1234
+	_groves.seed = 8
+	_groves.frequency = 0.035
 	_boulders()
 	_trees()
 	_clear_river()
@@ -142,26 +140,41 @@ func _tree(x: float, z: float) -> void:
 	var tree := node.visual
 	tree.rotation.y = _rng.randf() * TAU
 	tree.scale = Vector3.ONE * _rng.randf_range(0.8, 1.35)
-	if _pines.is_empty():
-		_tree_shapes()
-	var kinds := _pines if _rng.randf() < 0.68 else _rounds
+	var needles := _rng.randf() < 0.68
+	_rng.randi()  # used to choose the tree; still rolled, so nothing after it moves
 	node.tree = MeshInstance3D.new()
-	node.tree.mesh = kinds[_rng.randi() % kinds.size()]
+	node.tree.mesh = tree_mesh(_kind_of_tree(x, z, needles))
 	node.tree.visibility_range_end = 85.0  # the fog has swallowed it by then
 	tree.add_child(node.tree)
 
 
-## The six kinds of tree. Every tree in the forest shares one of these, which keeps a big forest quick to draw.
-func _tree_shapes() -> void:
-	for m in _pine_mats:
-		var pieces: Array = [[Make.cylinder(0.14, 0.24, 1.3), _trunk_mat, Vector3(0, 0.6, 0)]]
-		for i in 3:
-			pieces.append([Make.cylinder(0.0, 1.35 - i * 0.3, 1.5 - i * 0.15), m, Vector3(0, 1.6 + i * 0.8, 0), Vector3(0, i * 0.6, 0)])
-		_pines.append(Make.merged(pieces))
-	for m in _round_mats:
-		_rounds.append(Make.merged([[Make.cylinder(0.16, 0.28, 2.0), _trunk_mat, Vector3(0, 0.95, 0)],
-			[Make.sphere(1.15), m, Vector3(0, 2.7, 0)], [Make.sphere(0.8), m, Vector3(0.75, 2.3, 0.2)],
-			[Make.sphere(0.75), m, Vector3(-0.65, 2.4, -0.35)], [Make.sphere(0.65), m, Vector3(0.1, 3.5, 0.15)]]))
+## Which kind of tree grows here. The same kinds keep together a little, so there are birch groves and
+## stands of pine, and willows grow by the water. Worked out from the spot itself, so it never changes.
+func _kind_of_tree(x: float, z: float, needles: bool) -> String:
+	var luck := fposmod(sin(x * 12.9898 + z * 78.233) * 43758.5453, 1.0)
+	if (terrain.pond_distance(x, z) < Terrain.POND_RADIUS + 4.5 or terrain.in_river(x, z, 2.2)) and luck < 0.5:
+		return "willow1"
+	var place := clampf((_groves.get_noise_2d(x, z) * 1.6 + 1.0) * 0.5 + (luck - 0.5) * 0.7, 0.0, 0.999)
+	var kinds: Array[String] = NEEDLE_TREES if needles else LEAFY_TREES
+	return kinds[int(place * kinds.size())]
+
+
+## A tree made by tools/blender/make_trees.py, in the game's own materials. Every tree of a kind shares
+## one, which keeps a big forest quick to draw.
+static func tree_mesh(kind: String) -> ArrayMesh:
+	if _trees_made.has(kind):
+		return _trees_made[kind]
+	if _bark == null:
+		_bark = Make.mat(Color.WHITE)
+		_bark.vertex_color_use_as_albedo = true
+		_leaves = Make.leaves(Color(1.2, 1.2, 1.15), 0.014)
+	var model: Node = (load("res://models/trees/%s.glb" % kind) as PackedScene).instantiate()
+	var mesh: ArrayMesh = (model.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh
+	model.free()
+	for i in mesh.get_surface_count():
+		mesh.surface_set_material(i, _leaves if mesh.surface_get_material(i).resource_name == "leaves" else _bark)
+	_trees_made[kind] = mesh
+	return mesh
 
 
 ## Everything beyond the first forest: more woods, a meadow for the deer and the bear's cave.

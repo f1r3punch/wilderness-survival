@@ -1,7 +1,7 @@
 extends SceneTree
 ## Automatic check: plays through gathering, crafting, chopping, mining, fishing,
 ## cooking and eating, saving screenshots along the way.
-## Run with:  godot --path . -s res://tests/smoke_test.gd -- <folder for screenshots> [gather|camp|world|moves|sound|survive|discard|wild|bear|house|save|farm|trader|birds|wolves|iron]
+## Run with:  godot --path . -s res://tests/smoke_test.gd -- <folder for screenshots> [gather|camp|world|moves|sound|survive|discard|wild|bear|house|save|farm|trader|birds|wolves|iron|night]
 ## Leave the last word off to run everything, or run the parts side by side to save time.
 
 var _failures := 0
@@ -422,6 +422,8 @@ func _run() -> void:
 		await _wolves()
 	if part in ["all", "iron"]:
 		await _iron_age(inv)
+	if part in ["all", "night"]:
+		await _night(inv)
 	if part == "irontouch":
 		await _iron_touch(inv)
 	if part == "farmtouch":
@@ -2540,6 +2542,68 @@ func _iron_age(inv) -> void:
 		await _hold(id)
 		await _wait(0.35)
 		await _pose_shot("i9_" + id)
+
+
+## A whole day going by: the light, the fireflies, the night sounds, and sleeping till morning.
+func _night(inv) -> void:
+	inv = _game.inventory
+	_empty(inv)
+	var day = _game.day
+	await _go(Vector3(2.0, 0.2, 5.0))
+	_check(not day.is_night() and not _game.fireflies.visible, "a new game starts by day, without fireflies")
+	day.stopped = true
+	for at in [["01dawn", 0.02], ["10morning", 0.12], ["30noon", 0.32], ["57evening", 0.57], ["67sunset", 0.67], ["72dusk", 0.725], ["85night", 0.85]]:
+		day.set_time(at[1])
+		await _wait(0.35)
+		await _shot("n1_%s.png" % at[0])
+	await _wait(5.0)
+	await _shot("n2_camp.png")
+	_check(day.is_night() and day.darkness() > 0.95, "it's dark at night")
+	_check(_game.fireflies.visible and _game.fireflies.lit > 8, "fireflies glow at night (%d lit)" % _game.fireflies.lit)
+	_check(_game.sounds.loops["crickets"].volume_db > 6.0 and _game.sounds.loops["birds_far"].volume_db < -40.0, "crickets take over from the birds")
+	await _go(_ground(-2.6, 4.2))
+	await _wait(3.0)
+	await _shot("n3_pond.png")
+	await _go(_ground(16.0, 10.0))
+	await _wait(3.0)
+	await _shot("n4_woods.png")
+
+	inv.add("tent", 1)
+	var up := false
+	for spot in [Vector2(3.0, 9.0), Vector2(1.0, 9.5), Vector2(4.5, 12.0), Vector2(-1.0, 10.0)]:  # the first with room for it
+		await _go(_ground(spot.x, spot.y - 2.5))
+		if await _build("tent", _ground(spot.x, spot.y)):
+			up = true
+			break
+	_check(up, "a tent goes up at night")
+	if not up:
+		return
+	var tent = _game.builder.structures.back()
+	await _go(_game.builder.wake_spot(tent))
+	await _wait(0.4)
+	_check(_game._action == "sleep", "you can sleep at a tent at night (%s)" % _game._action)
+	await _shot("n5_sleep.png")
+	_game.hunger = 80.0
+	_game.thirst = 80.0
+	var before: float = day.time
+	_game.save_game()
+	day.stopped = false
+	await _press(KEY_F)
+	await _wait(1.5)
+	await _shot("n6_dark.png")
+	await _wait(3.0)
+	_check(not day.is_night() and day.time < 0.1 and not _game.dead and not _game.player.frozen, "sleeping brings the morning (%.2f to %.2f)" % [before, day.time])
+	_check(_game.hunger < 70.0 and _game.thirst < 67.0, "a night's sleep makes you hungry and thirsty")
+	await _shot("n7_morning.png")
+	_check(_game._action != "sleep", "no sleeping by day")
+	Tuning.values["day_length"] = 60.0
+	day.set_time(0.695)
+	await _wait(1.0)
+	_check(day.is_night(), "night falls by itself")
+	Tuning.values["day_length"] = 1200.0
+	_game.save_game()
+	var data: Dictionary = SaveGame._read(SaveGame.path)
+	_check(absf(data["time"] - day.time) < 0.01, "the time of day is saved")
 
 
 ## The workshop with the big iPad button.

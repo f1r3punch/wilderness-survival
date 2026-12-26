@@ -104,6 +104,20 @@ func _run() -> void:
 					her._glance_wait = 9.0
 					her.animate(0.016, speed, row == 1, 0.0)
 		ids = []
+	if not ids.is_empty() and ids[0] == "trees":
+		var all := ["fir1", "fir2", "fir3", "pine1", "oak1", "oak2", "maple1", "birch1", "birch2", "willow1", "snag1"]
+		view.size = Vector2i(1800, 1200)
+		camera.size = 13.0
+		camera.position = Vector3(0, 7.7, 14)
+		camera.rotation.x = -0.45
+		Make.part(_stand(view), Make.box(Vector3(60, 0.02, 60)), Make.mat(Color(0.36, 0.50, 0.22)), Vector3.ZERO)
+		for i in all.size():
+			var tree := MeshInstance3D.new()
+			tree.mesh = Scenery.tree_mesh(all[i])
+			tree.position = Vector3(-7.2 + (i % 4) * 4.7 + (i / 4) * 0.4, 0, -5.5 + (i / 4) * 5.6)
+			tree.rotation.y = deg_to_rad(float(args[1]))
+			view.add_child(tree)
+		ids = []
 	for i in ids.size():
 		var it := HeldTool.build(ids[i])
 		it.position.x = (i - (ids.size() - 1) / 2.0) * 0.83

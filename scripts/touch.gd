@@ -128,6 +128,8 @@ func _plan() -> Array:
 					return ["Water", "can", "can", "interact"]
 		"pickup":
 			return ["Pick up", (_game._target as Pickup).item, "", "interact"]
+		"sleep":
+			return ["Sleep", (_game._target as Structure).kind, "", "interact"]
 		"door":
 			return ["Close" if (_game._target as Structure).open else "Open", "door", "", "interact"]
 		"chest":

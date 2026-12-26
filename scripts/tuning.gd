@@ -37,6 +37,7 @@ const SLIDERS: Array[Array] = [
 	["nature_volume", "Nature volume", 0.0, 200.0, 5.0, "%", 30.0],
 	["cricket_volume", "Crickets volume", 0.0, 200.0, 5.0, "%", 25.0],
 	["effects_volume", "Action volume", 0.0, 200.0, 5.0, "%", 60.0],
+	["day_length", "One whole day lasts", 60.0, 3600.0, 60.0, "s", 1200.0],
 	["game_speed", "Whole game speed", 0.2, 5.0, 0.1, "x", 1.0],
 ]
 

@@ -624,6 +624,14 @@ func spawn_point() -> Structure:
 	return null
 
 
+## The tent or bed close enough to climb into, or null.
+func bed_near(here: Vector3) -> Structure:
+	for s in structures:
+		if s.is_spawn() and _flat(s.position, here) < (2.5 if s.kind == "tent" else 1.9) and absf(s.position.y - here.y) < 1.2:
+			return s
+	return null
+
+
 ## A clear spot to stand beside a tent or bed.
 func wake_spot(s: Structure) -> Vector3:
 	var home := floor_under(s.position)

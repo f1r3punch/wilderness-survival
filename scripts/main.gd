@@ -38,8 +38,12 @@ var debug := DebugMenu.new()
 var settings := SettingsMenu.new()
 var sounds := Sounds.new()
 var _terrain := Terrain.new()
+var day := DayNight.new()
+var fireflies := Fireflies.new()
 var _camera := Camera3D.new()
 const TURN_SPEED := 2.2  # radians a second
+const SLEEP_HUNGER := 12.0  # what a night in bed costs
+const SLEEP_THIRST := 15.0
 const CHEST_RANGE := 15.0  # crafting can use what is in chests this close
 var _zoom := 1.0
 var _yaw := CAMERA_YAW  # turned with Q and E, or fingers on the iPad
@@ -61,7 +65,7 @@ var _leaving := false  # starting over: this game must not be saved again
 
 func _ready() -> void:
 	_setup_input()
-	_setup_sky_and_sun()
+	add_child(day)
 	add_child(_terrain)
 
 	scenery.terrain = _terrain
@@ -138,7 +142,19 @@ func _ready() -> void:
 	sounds.campfire = campfire
 	sounds.player = player
 	sounds.scenery = scenery
+	sounds.day = day
 	add_child(sounds)
+	fireflies.terrain = _terrain
+	fireflies.player = player
+	fireflies.builder = builder
+	fireflies.day = day
+	add_child(fireflies)
+	day.night_fell.connect(func() -> void:
+		if not dead:
+			hud.message("Night is falling. You can sleep in a tent or a bed." if builder.spawn_point() else "Night is falling. Make a tent and you can sleep till morning."))
+	day.day_broke.connect(func() -> void:
+		if not dead:
+			hud.message("Good morning!"))
 	player.stepped.connect(sounds.footstep)
 	player.jumped.connect(func() -> void: sounds.play("jump", player.position, -15.0))
 	player.landed.connect(sounds.landing)
@@ -214,45 +230,6 @@ func _setup_input() -> void:
 			var event := InputEventKey.new()
 			event.physical_keycode = code
 			InputMap.action_add_event(action, event)
-
-
-func _setup_sky_and_sun() -> void:
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.22, 0.24, 0.48)
-	sky_mat.sky_horizon_color = Color(0.95, 0.60, 0.42)
-	sky_mat.ground_horizon_color = Color(0.55, 0.40, 0.38)
-	sky_mat.ground_bottom_color = Color(0.12, 0.12, 0.16)
-	var sky := Sky.new()
-	sky.sky_material = sky_mat
-
-	var env := Environment.new()
-	env.background_mode = Environment.BG_SKY
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.52, 0.52, 0.76)
-	env.ambient_light_energy = 0.65
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.glow_enabled = true
-	env.glow_intensity = 0.7
-	env.glow_bloom = 0.05
-	env.ssao_enabled = true
-	env.fog_enabled = true
-	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_depth_begin = 30.0
-	env.fog_depth_end = 80.0
-	env.fog_light_color = Color(0.55, 0.42, 0.50)
-	var world := WorldEnvironment.new()
-	world.environment = env
-	add_child(world)
-
-	var sun := DirectionalLight3D.new()
-	sun.light_color = Color(1.0, 0.72, 0.46)
-	sun.light_energy = 1.25
-	sun.rotation = Vector3(deg_to_rad(-34.0), deg_to_rad(-48.0), 0)
-	sun.shadow_enabled = true
-	sun.shadow_blur = 1.5
-	sun.directional_shadow_max_distance = 55.0
-	add_child(sun)
 
 
 func _camera_offset() -> Vector3:
@@ -518,6 +495,39 @@ func _pass_out(knocked_by := "") -> void:
 	hud.fade(false)
 	hud.message("You woke up %s.%s" % ["at your %s" % tent.kind if tent else "by the campfire",
 			"" if stacks.is_empty() else " Your things are on the map!"])
+
+
+## Lies down in a tent or bed at night: the screen goes dark and it's morning, a bit hungrier and thirstier.
+func _sleep(where: Structure) -> void:
+	if dead or _busy > 0.0:
+		return
+	if hunting.chased():
+		hud.message("You can't sleep with danger so close!")
+		return
+	dead = true  # nothing can hurt or hunt someone who's asleep, and nothing else can be done
+	hud.close_menus()
+	hud.show_prompt("")
+	builder.preview("", Vector3.ZERO)
+	farm.preview(false, Vector3.ZERO)
+	player.frozen = true
+	player.running = false
+	hud.fade(true, "Good night...")
+	await get_tree().create_timer(2.6).timeout
+	day.set_time(DayNight.START * 0.4)
+	hunger = maxf(hunger - SLEEP_HUNGER, minf(hunger, 15.0))
+	thirst = maxf(thirst - SLEEP_THIRST, minf(thirst, 15.0))
+	hud.set_hunger(hunger)
+	hud.set_thirst(thirst)
+	player.velocity = Vector3.ZERO
+	if is_instance_valid(where):
+		player.position = builder.wake_spot(where)
+		player.body.rotation.y = where.rotation.y
+	_place_camera(1.0)
+	player.frozen = false
+	dead = false
+	save_game()
+	hud.fade(false)
+	hud.message("Good morning! You slept well.")
 
 
 func terrain_wet(at: Vector3) -> bool:
@@ -1030,6 +1040,11 @@ func _find_action() -> void:
 		if s:
 			_target = s
 			_action = s.kind
+	if _action == "" and day.is_night():
+		var bed := builder.bed_near(here)
+		if bed:
+			_target = bed
+			_action = "sleep"
 	if _action == "" and trader.at_counter(here):
 		_action = "trade"
 	if _action == "" and _flat_distance(here, campfire.position) < FIRE_RANGE:
@@ -1083,6 +1098,8 @@ func _find_action() -> void:
 			hud.show_prompt("X  Pack up %s" % Items.title(builder.nearest(here).kind).to_lower())
 		"remove":
 			hud.show_prompt("X  Remove %s" % ("bush" if _target is BerryBush else "stump"))
+		"sleep":
+			hud.show_prompt("F  Sleep until morning")
 		"door":
 			hud.show_prompt("F  %s the door" % ("Close" if (_target as Structure).open else "Open"))
 		"chest":
@@ -1157,6 +1174,8 @@ func interact() -> void:
 				bush.harvest()
 		"build":
 			_place_structure()
+		"sleep":
+			_sleep(_target as Structure)
 		"door":
 			if _busy <= 0.0:
 				_busy = 0.35

@@ -10,6 +10,7 @@ var terrain: Terrain
 var player: Player
 var scenery: Scenery
 var campfire: Campfire
+var day: DayNight
 var played := {}  # name -> how many times it has been heard (used by the automatic test)
 var loops := {}  # name -> its player
 
@@ -23,6 +24,7 @@ var _next_voice := 0
 var _ears := AudioListener3D.new()
 var _bird_wait := 2.0
 var _ember_wait := 1.0
+var _owl_wait := 12.0
 
 
 func _ready() -> void:
@@ -74,7 +76,18 @@ func _process(delta: float) -> void:
 	_bird_wait -= delta
 	if _bird_wait <= 0.0:
 		_bird_wait = randf_range(2.5, 8.0)
-		_sing()
+		if day.darkness() < 0.3:
+			_sing()
+	# At night the birds go quiet, the wind drops and the crickets take over, with an owl now and then.
+	var dark := day.darkness()
+	loops["birds_far"].volume_db = -5.0 + linear_to_db(maxf(1.0 - dark, 0.0001))
+	loops["forest"].volume_db = lerpf(-3.0, -9.0, dark)
+	loops["crickets"].volume_db = lerpf(0.0, 8.0, dark)
+	_owl_wait -= delta
+	if _owl_wait <= 0.0:
+		_owl_wait = randf_range(25.0, 65.0)
+		if dark > 0.8:
+			hoot()
 	_ember_wait -= delta
 	if _ember_wait <= 0.0 and campfire.lit():
 		_ember_wait = randf_range(0.3, 2.2)
@@ -141,6 +154,19 @@ func _sing() -> void:
 		return h.kind == "tree" and h.alive and d > 5.0 and d < 22.0)
 	if not perches.is_empty():
 		play("bird", perches.pick_random().position + Vector3(0, 4.0, 0), randf_range(-13.0, -6.0), 0.08, "Birds", 9.0)
+
+
+## An owl, further off than the birds.
+func hoot() -> void:
+	var perches := scenery.harvestables.filter(func(h: Harvestable) -> bool:
+		var d := h.position.distance_to(player.position)
+		return h.kind == "tree" and h.alive and d > 12.0 and d < 30.0)
+	if has("owl") and not perches.is_empty():
+		play("owl", perches.pick_random().position + Vector3(0, 4.0, 0), randf_range(-12.0, -7.0), 0.05, "Birds", 12.0)
+
+
+func has(name_: String) -> bool:
+	return _library.has(name_)
 
 
 func _load_library() -> void:

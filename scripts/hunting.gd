@@ -118,6 +118,14 @@ func is_wild(p: Vector2, extra := 0.0) -> bool:
 	return true
 
 
+## Is the bear or a wolf after the player right now?
+func chased() -> bool:
+	if bear.alive and bear.state in [Bear.State.WARN, Bear.State.CHASE, Bear.State.BITE]:
+		return true
+	return packs.any(func(p: WolfPack) -> bool: return p.wolves.any(func(w: Wolf) -> bool:
+		return w.alive and w.state in [Wolf.State.WARN, Wolf.State.CHASE, Wolf.State.BITE]))
+
+
 ## After the player collapses, everything that was chasing goes home.
 func forget() -> void:
 	bear.forget()
