@@ -24,15 +24,14 @@ If the game is ever shared, this credit has to go with it.
 
 ## Made for this game (no credit needed)
 
-- Footsteps on wood (the touch of the sole comes from the dirt footsteps above), and the hotbar click were generated from scratch.
-- Chopping, mining, falling tree and breaking rock: layered by `tools/sounds/hits.py` and `breaks.py` from the recordings by rubberduck and Independent.nu above, plus generated wood and rock tones.
+- The hotbar click was generated from scratch.
 - Digging, watering and doors: layered by `tools/sounds/garden.py` from the footsteps, splashes, river and wood recordings above.
 - Waterfall, furnace, wings, eating, bow, hits, swings, splashes, landing, and berries: remade by `tools/sounds/more.py` from the recordings above (the waterfall still needs its credit).
 
 ## Made with ElevenLabs (elevenlabs.io), free plan
 
 - Drinking, wolf howl, wolf growl, crow and turkey gobble.
-- Footsteps on dirt, stone, sand and in water: cut by `tools/sounds/eleven.py`.
+- Footsteps on dirt, stone, sand, wood and in water, chopping, mining, falling tree and breaking rock: cut by `tools/sounds/eleven.py`.
 
 ## From the user's own sound folder
 
