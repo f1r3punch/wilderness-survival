@@ -70,7 +70,7 @@ Waiting for the user:
 3. Do the bear's roar and the bow sound right, and is the angry bear too scary or too easy for the kids?
 4. Is the game still smooth on the iPads? The map is now twice as wide again (80 metres from camp each way), but simpler to draw than before.
 
-Saving, bow, deer, bear, bigger map and houses were built on 2026-12-25 and are not on GitHub or the iPads yet.
+Saving, bow, deer, bear, bigger map, houses, camera turning and crafting from chests were built on 2026-12-25 and uploaded to GitHub the same day. The iPads still need this version installed.
 
 ## iPad version (started 2026-12-25)
 
