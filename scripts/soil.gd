@@ -18,6 +18,7 @@ const PLANTS := {
 static var _shapes := {}
 static var _dry: Material
 static var _wet: Material
+static var winter := false  # nothing grows then; set by Weather
 
 var plant := ""  # "" when nothing is planted
 var growth := 0.0  # 1 = ripe
@@ -56,7 +57,7 @@ func ripe() -> bool:
 
 
 func thirsty() -> bool:
-	return plant != "" and growth < 1.0 and wet <= 0.0
+	return plant != "" and growth < 1.0 and wet <= 0.0 and not winter
 
 
 func sow(kind: String) -> void:
@@ -79,7 +80,9 @@ func clear() -> void:
 
 func grow(delta: float) -> void:
 	_time += delta
-	if wet > 0.0:
+	if _drop.visible != thirsty():
+		_drop.visible = thirsty()
+	if wet > 0.0 and not winter:
 		var all := Tuning.num("crop_grow")
 		if plant != "" and growth < 1.0:
 			growth = minf(growth + delta / all, 1.0)

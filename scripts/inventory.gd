@@ -1,15 +1,17 @@
 class_name Inventory
 extends RefCounted
-## What the camper is carrying: slots 0-7 are the hotbar, up to 31 the backpack, and the last three what she's wearing.
+## What the camper is carrying: slots 0-7 are the hotbar, up to 31 the backpack, and the last four what she's wearing.
+## How much of the backpack part can be used depends on which backpack is on her back: none, no room.
 
 signal changed
 
 const HOTBAR := 8
 const SIZE := 32
-const WORN := {"body": 32, "legs": 33, "feet": 34}  # part of the body -> its slot
-const ALL := 35
+const WORN := {"body": 32, "legs": 33, "feet": 34, "back": 35}  # part of the body -> its slot
+const ALL := 36
+const BACK := 35
 const STACK := 99
-const MATERIALS: Array[String] = ["stick", "stone", "wood", "arrow", "iron_arrow", "iron_ore", "iron", "fur", "hide", "pelt", "feather", "coin", "carrot_seed", "potato_seed", "pumpkin_seed", "cotton_seed", "cotton", "linen", "herb"]
+const MATERIALS: Array[String] = ["stick", "stone", "wood", "arrow", "iron_arrow", "iron_ore", "iron", "fur", "hide", "pelt", "feather", "coin", "carrot_seed", "potato_seed", "pumpkin_seed", "cotton_seed", "cotton", "linen", "herb", "leather"]
 
 var nearby: Callable  # gives the contents of chests close enough to craft from; set by the game
 var slots: Array[Dictionary] = []  # {} when empty, else {"id", "count"}, and for a used tool "wear"
@@ -20,9 +22,39 @@ func _init() -> void:
 		slots.append({})
 
 
+## How many slots there are to carry things in: the hotbar, and more with a backpack on.
+func room() -> int:
+	return HOTBAR + int(Items.INFO.get(id_at(BACK), {}).get("space", 0))
+
+
+## Puts on the backpack from a slot, swapping it with the one being worn, or with -1 takes that one off.
+## What no longer has a place is moved to one. Changes nothing and gives false if there isn't enough room.
+func change_pack(from: int) -> bool:
+	var before := slots.duplicate(true)
+	var old := slots[BACK]
+	slots[BACK] = {}
+	if from >= 0:
+		slots[BACK] = slots[from]
+		slots[from] = {}
+	var homeless: Array[Dictionary] = []
+	for i in range(room(), SIZE):
+		if not slots[i].is_empty():
+			homeless.append(slots[i])
+			slots[i] = {}
+	if not old.is_empty():
+		homeless.append(old)
+	for thing in homeless:
+		if not add(thing["id"], int(thing["count"]), int(thing.get("wear", 0))):
+			slots = before
+			changed.emit()
+			return false
+	changed.emit()
+	return true
+
+
 ## Whether something may go in a slot: only the right sort of clothes can be worn.
-static func fits(index: int, id: String) -> bool:
-	return index < SIZE or index >= ALL or id == "" or WORN.get(Items.clothes_part(id), -1) == index
+func fits(index: int, id: String) -> bool:
+	return index < room() or index >= ALL or id == "" or WORN.get(Items.clothes_part(id), -1) == index
 
 
 ## What's being worn: part of the body -> item.
@@ -39,6 +71,16 @@ func covered() -> float:
 	var much := 0.0
 	for part: String in outfit():
 		much += Items.SHARE[part]
+	return much
+
+
+## What her clothes do for her: "warm", "guard" (bites hurt less) or "bleed" (they bleed less).
+func clothes_give(what: String) -> float:
+	var much := 0.0
+	var on := outfit()
+	for part: String in on:
+		if part != "back":
+			much += Items.SHARE[part] * Tuning.num("%s_%s" % [Items.made_of(on[part]), what])
 	return much
 
 
@@ -98,13 +140,13 @@ func id_at(index: int) -> String:
 
 func _room_for(id: String) -> int:
 	var limit := 1 if Items.wears(id) else STACK
-	var room := 0
-	for s in slots.slice(0, SIZE):
+	var space := 0
+	for s in slots.slice(0, room()):
 		if s.is_empty():
-			room += limit
+			space += limit
 		elif s["id"] == id:
-			room += limit - int(s["count"])
-	return room
+			space += limit - int(s["count"])
+	return space
 
 
 ## Adds items; returns false (and adds nothing) if there isn't room for all of them.
@@ -112,15 +154,15 @@ func add(id: String, amount: int, wear := 0) -> bool:
 	if _room_for(id) < amount:
 		return false
 	var limit := 1 if Items.wears(id) else STACK
-	for s in slots:
+	for s in slots.slice(0, SIZE):
 		if amount > 0 and s.get("id", "") == id:
 			var take := mini(limit - int(s["count"]), amount)
 			s["count"] += take
 			amount -= take
 	# Raw materials go to the backpack first, leaving the hotbar for tools and food.
-	var order: Array = range(SIZE)
+	var order: Array = range(room())
 	if id in MATERIALS:
-		order = range(HOTBAR, SIZE) + range(HOTBAR)
+		order = range(HOTBAR, room()) + range(HOTBAR)
 	for i: int in order:
 		if amount > 0 and slots[i].is_empty():
 			var take := mini(limit, amount)

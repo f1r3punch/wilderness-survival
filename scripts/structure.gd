@@ -12,7 +12,7 @@ const RISE := 1.3  # how much a sloped roof climbs over one square
 const CHEST_SLOTS := 16
 
 ## slot = how it's placed: "free" anywhere, "floor" next to other floors, "edge" on the side of a floor,
-## "roof" above a floor, "furniture" on a floor or the ground.
+## "roof" above a floor, "furniture" on a floor or the ground, "rug" flat on a floor, under everything else.
 ## footprint = how much room it needs (metres from its middle). half = half its width and length.
 const KINDS := {
 	"tent": {"slot": "free", "footprint": 1.45, "spawn": true},
@@ -22,6 +22,9 @@ const KINDS := {
 	"furnace": {"slot": "furniture", "footprint": 0.95, "half": Vector2(0.6, 0.55)},
 	"bench": {"slot": "furniture", "footprint": 1.0, "half": Vector2(0.75, 0.42)},
 	"loom": {"slot": "furniture", "footprint": 1.05, "half": Vector2(0.8, 0.45)},
+	"tanning_rack": {"slot": "furniture", "footprint": 1.05, "half": Vector2(0.85, 0.62)},
+	"cauldron": {"slot": "furniture", "footprint": 0.85, "half": Vector2(0.64, 0.64)},
+	"carpet": {"slot": "rug", "footprint": 1.0, "half": Vector2(1.13, 0.71)},
 	"scarecrow": {"slot": "free", "footprint": 0.5},
 	"floor": {"slot": "floor", "footprint": 1.75},
 	"wall": {"slot": "edge", "footprint": 1.3},
@@ -34,6 +37,10 @@ const KINDS := {
 	"roof_point": {"slot": "roof", "footprint": 1.6},
 	"roof_flat": {"slot": "roof", "footprint": 1.6},
 }
+
+const POTS: Array[String] = ["furnace", "loom", "tanning_rack", "cauldron"]  # these take a while and hold what's ready
+const STATIONS: Array[String] = ["worktable", "furnace", "bench", "loom", "tanning_rack", "cauldron"]  # these open a panel
+const SCULPTED: Array[String] = ["loom", "tanning_rack", "cauldron", "carpet"]  # whole models from Blender
 
 static var _shapes := {}  # kind -> its mesh, shared by every one of them
 static var _stubs := {}  # kind -> just its lowest log, shown while the rest is hidden
@@ -55,6 +62,10 @@ var _door: MeshInstance3D
 var _door_block: CollisionShape3D
 var _work := 0.0
 var _work_time := 0.0
+var _brew: StandardMaterial3D  # what's in a cauldron
+var _embers: StandardMaterial3D
+var _puffs: Array[GPUParticles3D] = []
+var _glow: OmniLight3D
 
 
 static func slot_of(what: String) -> String:
@@ -69,7 +80,7 @@ static func create(new_kind: String, as_ghost := false) -> Structure:
 	if new_kind == "chest":
 		for i in CHEST_SLOTS:
 			s.items.append({})
-	elif new_kind in ["furnace", "loom"]:
+	elif new_kind in POTS:
 		s.pot = Cooker.new()
 	return s
 
@@ -130,7 +141,7 @@ func stops(p: Vector3) -> bool:
 
 
 func _ready() -> void:
-	set_process(kind == "loom" and not ghost)
+	set_process(kind in ["loom", "tanning_rack", "cauldron"] and not ghost)
 	if kind == "tent":
 		_tent()
 	else:
@@ -205,16 +216,77 @@ func swing_door(now := false) -> void:
 
 ## A loom at work: the comb swings and packs the threads tight.
 func _process(delta: float) -> void:
-	if kind != "loom" or _hinge == null or pot == null:
+	if pot == null:
 		return
 	_work = lerpf(_work, 0.0 if pot.waiting.is_empty() else 1.0, 1.0 - exp(-6.0 * delta))
 	_work_time += delta
+	if kind == "tanning_rack":
+		_door.visible = not pot.is_empty()
+		return
+	if kind == "cauldron":
+		_simmer(delta)
+		return
+	if _hinge == null:
+		return
 	_hinge.rotation.x = _work * (0.10 - 0.42 * pow(0.5 + 0.5 * sin(_work_time * 5.0), 1.6))
+
+
+## What's in the cauldron, the fire under it, bubbles and steam.
+func _fill_pot() -> void:
+	_brew = Make.mat(Color(0.16, 0.24, 0.26), 0.12)
+	_door = Make.part(self, Make.cylinder(0.275, 0.275, 0.02, 24), _brew, Vector3(0, 0.80, 0))
+	if ghost:
+		return
+	_embers = Make.mat(Color(0.10, 0.06, 0.05))
+	_embers.emission_enabled = true
+	_embers.emission = Color(1.0, 0.34, 0.06)
+	_embers.emission_energy_multiplier = 0.0
+	for i in 5:
+		Make.part(self, Make.rock(i + 2, 0.07), _embers, Vector3(cos(i * 1.3) * 0.11, 0.05, sin(i * 1.3) * 0.11))
+	var flame := Make.particles(16, 0.55, 0.34, PackedColorArray([Color(1.0, 0.62, 0.16, 0.0), Color(1.0, 0.52, 0.10, 0.7), Color(1.0, 0.26, 0.03, 0.45), Color(0.6, 0.05, 0.0, 0.0)]))
+	_rise(flame, 0.13, 0.45, Vector3(0, 0.10, 0))
+	var bubbles := Make.particles(14, 0.7, 0.085, PackedColorArray([Color(0.75, 1.0, 0.7, 0.0), Color(0.80, 1.0, 0.72, 0.9), Color(0.9, 1.0, 0.8, 0.0)]), false)
+	_rise(bubbles, 0.20, 0.10, Vector3(0, 0.82, 0))
+	var steam := Make.particles(12, 2.2, 0.42, PackedColorArray([Color(0.9, 1.0, 0.92, 0.0), Color(0.9, 1.0, 0.92, 0.22), Color(1, 1, 1, 0.0)]), false)
+	_rise(steam, 0.16, 0.42, Vector3(0, 0.90, 0))
+	_puffs = [flame, bubbles, steam]
+	_glow = OmniLight3D.new()
+	_glow.light_color = Color(1.0, 0.55, 0.24)
+	_glow.omni_range = 5.0
+	_glow.light_energy = 0.0
+	_glow.position = Vector3(0, 0.25, 0.0)
+	add_child(_glow)
+
+
+func _rise(p: GPUParticles3D, wide: float, speed: float, at: Vector3) -> void:
+	var proc: ParticleProcessMaterial = p.process_material
+	proc.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	proc.emission_sphere_radius = wide
+	proc.direction = Vector3.UP
+	proc.spread = 12.0
+	proc.gravity = Vector3.ZERO
+	proc.initial_velocity_min = speed * 0.6
+	proc.initial_velocity_max = speed * 1.2
+	p.emitting = false
+	p.position = at
+	add_child(p)
+
+
+## The brew is green and bubbling while it works, and still green while bottles wait in it.
+func _simmer(_delta: float) -> void:
+	var busy := not pot.waiting.is_empty()
+	for p in _puffs:
+		if p.emitting != busy:
+			p.emitting = busy
+	_glow.visible = _work > 0.02
+	_glow.light_energy = _work * (1.6 + 0.35 * sin(_work_time * 11.0) + 0.25 * sin(_work_time * 17.3))
+	_embers.emission_energy_multiplier = _work * 2.6
+	_brew.albedo_color = _brew.albedo_color.lerp(Color(0.16, 0.24, 0.26) if pot.is_empty() else Color(0.30, 0.72, 0.34), 0.05)
 
 
 func _build() -> void:
 	if not _shapes.has(kind):
-		_shapes[kind] = HeldTool.mesh("loom") if kind == "loom" else Make.merged(_pieces())
+		_shapes[kind] = HeldTool.mesh(kind) if kind in SCULPTED else Make.merged(_pieces())
 	_body = MeshInstance3D.new()
 	_body.mesh = _shapes[kind]
 	add_child(_body)
@@ -234,6 +306,12 @@ func _build() -> void:
 		_door = MeshInstance3D.new()
 		_door.mesh = HeldTool.mesh("loom_beater")
 		_hinge.add_child(_door)
+	if kind == "tanning_rack":  # the hide, there while something is being tanned
+		_door = MeshInstance3D.new()
+		_door.mesh = HeldTool.mesh("tanning_hide")
+		add_child(_door)
+	if kind == "cauldron":
+		_fill_pot()
 	if ghost:
 		var paint := _mat(Color.WHITE)
 		_body.material_override = paint
@@ -256,6 +334,11 @@ func _build() -> void:
 			_block(Vector3(1.45, 0.86, 0.75), Vector3(0, 0.43, 0))
 		"loom":
 			_block(Vector3(1.55, 1.4, 0.8), Vector3(0, 0.7, 0))
+		"tanning_rack":
+			_block(Vector3(1.6, 1.6, 0.6), Vector3(0, 0.8, -0.18))
+			_block(Vector3(0.36, 0.3, 0.36), Vector3(0.50, 0.15, 0.34))
+		"cauldron":
+			_block(Vector3(0.95, 1.2, 0.95), Vector3(0, 0.6, 0))
 		"furnace":
 			_block(Vector3(1.15, 1.5, 1.0), Vector3(0, 0.75, 0))
 		"scarecrow":

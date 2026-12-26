@@ -49,6 +49,10 @@ season_leaf={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }
+ice={
+"type": "float",
+"value": 0.0
+}
 shelter={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)

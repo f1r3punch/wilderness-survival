@@ -40,9 +40,14 @@ func setup(game: Node3D, hud: Hud) -> void:
 
 	var row := hud._row(column, 8)
 	_button(row, "Give materials", func() -> void:
-		for id in ["stick", "stone", "wood", "coin", "fur", "feather", "hide", "pelt", "iron_ore", "iron", "herb", "cotton_seed", "cotton", "linen"]:
+		if _game.inventory.room() < Inventory.SIZE:  # a big backpack first, or it wouldn't fit
+			var old: Dictionary = _game.inventory.slots[Inventory.BACK]
+			_game.inventory.slots[Inventory.BACK] = {"id": "leather_backpack", "count": 1}
+			if not old.is_empty():
+				_game.inventory.add(old["id"], 1)
+		for id in ["stick", "stone", "wood", "coin", "fur", "feather", "hide", "pelt", "iron_ore", "iron", "herb", "cotton_seed", "cotton", "linen", "leather"]:
 			_game.inventory.add(id, 20)
-		for id in ["potion", "bandage", "linen_shirt", "linen_trousers", "linen_shoes"]:
+		for id in ["potion", "bandage", "linen_shirt", "linen_trousers", "linen_shoes", "leather_jacket", "leather_trousers", "leather_boots"]:
 			_game.inventory.add(id, 1))
 	var sky := hud._row(column, 8)
 	_button(sky, "Next season", func() -> void: _game.weather.skip_season())

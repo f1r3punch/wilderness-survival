@@ -33,6 +33,8 @@ var _wrap: Node3D  # and the bandage on her arm afterwards
 var _wrapped := 0.0  # seconds it stays there
 var _held_id := ""
 var _on_boards := false
+var _on_ice := false  # out on the frozen pond
+var ice := false  # the pond is hard enough to walk on; set by Weather
 var _dust: GPUParticles3D
 var _splash: GPUParticles3D
 
@@ -103,12 +105,13 @@ func _physics_process(delta: float) -> void:
 		jumped.emit()
 	body.rising = velocity.y
 	body.airborne = _leapt or _air > 0.2
+	floor_snap_length = 0.0 if _on_boards else 0.1  # or the ground below would hold her down as she steps up
 	move_and_slide()
 
 	# Stay out of the deep water and inside the forest.
 	var flat := Vector2(position.x, position.z)
 	var from_pond := flat - Terrain.POND
-	if from_pond.length() < Terrain.POND_RADIUS - 0.7:
+	if from_pond.length() < Terrain.POND_RADIUS - 0.7 and not ice:
 		flat = Terrain.POND + from_pond.normalized() * (Terrain.POND_RADIUS - 0.7)
 	flat = flat.limit_length(LIMIT)
 	position.x = flat.x
@@ -118,6 +121,9 @@ func _physics_process(delta: float) -> void:
 	_on_boards = false
 	if floor_height.is_valid():
 		var boards: float = floor_height.call(position.x, position.z)
+		_on_ice = ice and terrain.pond_distance(position.x, position.z) < Terrain.POND_RADIUS + 0.2
+		if _on_ice:
+			boards = maxf(boards, Terrain.WATER_LEVEL + 0.02)
 		if position.y < boards + 0.03 and boards - position.y < 1.6 and velocity.y <= 0.0:
 			_on_boards = true
 			position.y = move_toward(position.y, boards, 7.0 * delta)
@@ -134,10 +140,14 @@ func jump() -> void:
 		_wants_jump = 0.12
 
 
+func indoors() -> bool:
+	return _on_boards and not _on_ice
+
+
 ## What's underfoot: "water", "sand", "stone", "wood", "dirt" or "grass".
 func ground_kind() -> String:
 	if _on_boards:
-		return "wood"
+		return "stone" if _on_ice else "wood"
 	return "grass" if terrain == null else terrain.ground_kind(position)
 
 
@@ -222,7 +232,7 @@ func bandage() -> void:
 	_drop_props()
 	unwrap()
 	body.play("bandage")
-	_roll = HeldTool.build("bandage")
+	_roll = HeldTool.build("bandage_roll")
 	_roll.scale = Vector3.ONE * 0.9
 	body.hand.get_parent().add_child(_roll)
 	_wrap = HeldTool.build("wrap")

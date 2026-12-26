@@ -381,6 +381,10 @@ func _run() -> void:
 	var player: CharacterBody3D = _game.player
 	var inv = _game.inventory
 
+	_check(inv.room() == inv.HOTBAR, "a new game begins without a backpack")
+	inv.slots[inv.BACK] = {"id": "leather_backpack", "count": 1}  # the rest of the test carries a lot
+	inv.changed.emit()
+
 	var start := player.position
 	Input.action_press("move_right")
 	await _wait(0.8)
@@ -435,10 +439,15 @@ func _run() -> void:
 		await _healing(inv)
 	if part in ["all", "cotton"]:
 		await _cotton(inv)
+	if part in ["all", "packs"]:
+		await _packs(inv)
 	if part in ["all", "clothes"]:
 		await _clothes(inv)
 	if part in ["all", "weather"]:
 		await _weather(inv)
+	if part in ["all", "winter"]:
+		_game.day.stopped = true
+		await _winter_water(inv, Tuning.num("season_days"))
 	if part in ["all", "stuck"]:
 		await _stuck()
 	if part == "irontouch":
@@ -2903,14 +2912,170 @@ func _weather(inv) -> void:
 	_game._zoom = 1.0
 
 
-## Sewing, wearing, wearing out and mending clothes.
+## No backpack to begin with, a small one, a leather one, and what a tanning rack, a cauldron and a carpet do.
+func _packs(inv) -> void:
+	inv = _game.inventory
+	var player = _game.player
+	var hud = _game.hud
+	var seen := func() -> Array: return player.body._woman._bones.find_children("*", "MeshInstance3D", true, false).filter(func(m): return m.visible).map(func(m): return String(m.name))
+	_empty(inv)
+	inv.slots[inv.BACK] = {}
+	inv.changed.emit()
+	_check(inv.room() == 8 and not "straps" in seen.call(), "no backpack: eight places, and nothing on her back")
+	for i in 8:
+		inv.slots[i] = {"id": "axe", "count": 1, "wear": 0}
+	_check(not inv.add("fur", 1), "with those full nothing more can be carried")
+	_game._say_full()
+	_check("backpack" in hud._toast.text, "and she's told to make a backpack")
+	await _press(KEY_TAB)
+	await _wait(0.5)
+	await _shot("p1_no_backpack.png")
+	_check(hud._slots.filter(func(s): return s.index >= 8 and s.index < 32 and s.visible).is_empty(), "no backpack places are shown")
+	await _press(KEY_TAB)
+	_empty(inv)
+	inv.add("fur", 3)
+	inv.add("stick", 2)
+	await _press(KEY_C)
+	await _click(hud._tabs["Tools"])
+	await _wait(0.2)
+	await _shot("p2_make_backpack.png")
+	await _click_recipe("small_backpack")
+	await _press(KEY_C)
+	_check(inv.id_at(inv.BACK) == "small_backpack" and inv.count("fur") == 0 and inv.room() == 20, "a small backpack of fur goes straight on, with 12 more places")
+	_check("small_backpack" in seen.call() and "straps" in seen.call(), "and can be seen on her back")
+	await _go(_ground(3.0, 6.0))
+	player.body.rotation.y = player.camera_yaw + PI - 0.5
+	_game._zoom = 0.24
+	await _wait(1.0)
+	await _shot("p3_small_backpack.png")
+
+	# Taking it off only works when everything fits without it.
+	for i in 12:
+		inv.slots[i] = {"id": "axe", "count": 1, "wear": 0}
+	inv.changed.emit()
+	await _press(KEY_TAB)
+	await _wait(0.5)
+	await _shot("p4_backpack_open.png")
+	var back: Control = hud._slots.filter(func(s): return s.part == "back")[0]
+	await _click(back)
+	_check(inv.id_at(inv.BACK) == "small_backpack" and inv.count("axe") == 12 and "fit" in hud._toast.text, "a full backpack can't be taken off, and nothing is lost")
+	for i in range(3, 12):
+		inv.slots[i] = {}
+	inv.slots[15] = {"id": "stone", "count": 7}
+	inv.changed.emit()
+	await _click(back)
+	_check(inv.id_at(inv.BACK) == "" and inv.count("small_backpack") == 1 and inv.count("stone") == 7 and range(8, 32).all(func(i): return inv.id_at(i) == ""), "an emptier one can, and its things move to the eight places")
+	await _right_click_on(hud._slots.filter(func(s): return s.item == "small_backpack")[0])
+	_check(inv.id_at(inv.BACK) == "small_backpack", "right-clicking it puts it back on")
+	await _press(KEY_TAB)
+	_empty(inv)
+
+	# The tanning rack: hides to leather, leather to clothes and a bigger backpack.
+	Tuning.values["cook_time"] = 1.5
+	_check(await _build("tanning_rack", _ground(3.0, 9.0)), "tanning rack put down")
+	var rack = _game.builder.structures[-1]
+	hud.select(7)
+	await _go(rack.position + rack.basis.z * 1.3 + Vector3(0, 0.2, 0))
+	player.face(rack.position)
+	inv.add("hide", 2)
+	inv.add("wood", 2)
+	await _wait(0.4)
+	await _open_station("tanning_rack")
+	await _click_recipe("leather")
+	await _wait(0.4)
+	await _shot("p5_tanning.png")
+	_check(inv.count("hide") == 1 and inv.count("wood") == 1 and rack._door.visible, "a hide hangs on the rack")
+	await _wait(1.8)
+	_check(inv.count("leather") == 1 and not rack._door.visible, "and becomes leather")
+	inv.add("leather", 11)
+	inv.add("linen", 5)
+	for id in ["leather_jacket", "leather_trousers", "leather_boots"]:
+		await _click_recipe(id)
+	_check(inv.outfit().size() == 4 and inv.outfit().get("body", "") == "leather_jacket" and inv.count("leather") == 4, "a jacket, trousers and boots are sewn from it")
+	_check(is_equal_approx(inv.clothes_give("warm"), Tuning.num("leather_warm")) and Tuning.num("leather_warm") > Tuning.num("linen_warm"), "a full leather outfit is warmer than linen")
+	inv.slots[17] = {"id": "stone", "count": 5}
+	await _click_recipe("leather_backpack")
+	_check(inv.count("leather_backpack") == 1 and inv.id_at(inv.BACK) == "small_backpack", "a leather backpack too")
+	await _press(KEY_ESCAPE)
+	for i in 32:
+		if inv.id_at(i) == "leather_backpack":
+			_game.change_clothes(i)
+			break
+	_check(inv.id_at(inv.BACK) == "leather_backpack" and inv.count("small_backpack") == 1 and inv.room() == 32 and inv.count("stone") == 5, "it swaps with the small one, and holds 24")
+	await _go(_ground(3.0, 6.0))
+	for each in [["front", 0.4], ["back", PI - 0.5]]:
+		player.body.rotation.y = player.camera_yaw + each[1]
+		await _wait(0.8)
+		await _shot("p6_leather_%s.png" % each[0])
+	Tuning.values["leather_uses"] = 2.0
+	_game.health = 100.0
+	_game._bitten(_game.hunting.packs[0].wolves[0], "wolf_bite", "wolves")
+	_check(_game.health > 80.5, "bites hurt less than in linen (%.1f)" % _game.health)
+	_check(Items.repair_cost("leather_jacket").has("leather") and inv.id_at(inv.BACK) == "leather_backpack" and not inv.slots[inv.BACK].get("wear", 0), "leather is mended with leather, and backpacks don't wear out")
+	Tuning.values["leather_uses"] = 30.0
+	_game.health = 100.0
+	_game.save_game()
+	_check(SaveGame._read(SaveGame.path)["slots"][35]["id"] == "leather_backpack", "the backpack is saved")
+
+	# The cauldron.
+	_empty(inv)
+	_check(await _build("cauldron", _ground(0.5, 9.0)), "cauldron put down")
+	var pot = _game.builder.structures[-1]
+	hud.select(7)
+	await _go(pot.position + Vector3(0, 0.2, 1.5))
+	player.face(pot.position)
+	inv.add("herb", 3)
+	inv.add("berries", 2)
+	await _wait(0.4)
+	await _open_station("cauldron")
+	await _click_recipe("potion")
+	await _wait(0.9)
+	await _shot("p7_brewing.png")
+	_check(pot._glow.visible and pot._puffs[1].emitting, "it bubbles over its own fire")
+	await _wait(1.2)
+	_check(inv.count("potion") == 1 and inv.count("berries") == 0, "and makes a potion")
+	await _press(KEY_ESCAPE)
+	await _wait(0.5)
+	Tuning.values["cook_time"] = 6.0
+
+	# The carpet lies flat in a house, with furniture on it.
+	_check(not await _build("carpet", _ground(7.0, 7.0)), "a carpet doesn't go on the grass")
+	inv.remove("carpet", 1)
+	var home := _ground(6.0, 11.0)
+	_check(await _build("floor", home), "a floor for it")
+	var boards = _game.builder.structures[-1]
+	_check(await _build("carpet", boards.position + Vector3(0.9, 0, 0)), "a carpet goes on the boards")
+	var rug = _game.builder.structures[-1]
+	_check(await _build("worktable", rug.position), "furniture stands on it")
+	_check(absf(_game.builder.structures[-1].position.x - rug.position.x) < 0.6, "right where it lies")
+	_check(not await _build("carpet", rug.position + Vector3(0.3, 0, 0)), "two carpets don't overlap")
+	inv.remove("carpet", 1)
+	await _go(rug.position + Vector3(-0.8, 0.3, 1.6))
+	_game._zoom = 0.4
+	await _wait(1.0)
+	await _shot("p8_carpet.png")
+	_empty(inv)
+	_game._zoom = 1.0
+
+
+func _open_station(kind: String) -> void:
+	for i in 5:
+		if _game._action == "pickup":  # loose sticks beside it come first
+			await _press(KEY_F)
+			await _wait(0.4)
+	_check(_game._action == kind, "standing at the %s (%s)" % [kind, _game._action])
+	await _press(KEY_F)
+	await _wait(0.3)
+
+
+## Sewing, wearing, wearing out and mending clothes (the backpack counts as one of the four things worn).
 func _clothes(inv) -> void:
 	inv = _game.inventory
 	var player = _game.player
 	var hud = _game.hud
 	var seen := func() -> Array: return player.body._woman._bones.find_children("*", "MeshInstance3D", true, false).filter(func(m): return m.visible).map(func(m): return String(m.name))
 	_empty(inv)
-	_check(inv.outfit().is_empty() and "undershirt" in seen.call() and "shorts" in seen.call() and "feet" in seen.call() and not "linen_shirt" in seen.call(), "everyone starts in their underwear")
+	_check(inv.outfit().size() == 1 and "undershirt" in seen.call() and "shorts" in seen.call() and "feet" in seen.call() and not "linen_shirt" in seen.call(), "everyone starts in their underwear")
 	await _go(_ground(3.0, 6.0))
 	player.body.rotation.y = player.camera_yaw + 0.4
 	_game._zoom = 0.24
@@ -2935,7 +3100,7 @@ func _clothes(inv) -> void:
 	_check(inv.outfit().get("body", "") == "linen_shirt" and inv.count("linen") == 6, "a linen shirt can be sewn, and goes straight on")
 	await _click_recipe("linen_trousers")
 	await _click_recipe("linen_shoes")
-	_check(inv.outfit().size() == 3 and "linen_trousers" in seen.call() and "linen_shoes" in seen.call() and not "shorts" in seen.call() and not "feet" in seen.call(), "trousers and shoes too")
+	_check(inv.outfit().size() == 4 and "linen_trousers" in seen.call() and "linen_shoes" in seen.call() and not "shorts" in seen.call() and not "feet" in seen.call(), "trousers and shoes too")
 	await _press(KEY_ESCAPE)
 	await _go(_ground(3.0, 5.0))
 	player.body.rotation.y = player.camera_yaw + 0.4
@@ -2958,7 +3123,7 @@ func _clothes(inv) -> void:
 	await _wait(0.4)
 	await _shot("w5_half_dressed.png")
 	await _right_click_on(hud._slots.filter(func(s): return s.item == "linen_trousers")[0])
-	_check(inv.outfit().size() == 3, "right-clicking clothes puts them on")
+	_check(inv.outfit().size() == 4, "right-clicking clothes puts them on")
 	await _press(KEY_TAB)
 
 	# Bites hurt less, and wear the clothes out.
@@ -2979,7 +3144,7 @@ func _clothes(inv) -> void:
 	_check(not inv.outfit().has("feet") and "feet" in seen.call() and "torn" in hud._toast.text, "worn-out shoes fall apart")
 	Tuning.values["linen_uses"] = 12.0
 	inv.take_loot()
-	_check(inv.outfit().size() == 2, "clothes stay on when you're knocked out")
+	_check(inv.outfit().size() == 3, "clothes stay on when you're knocked out")
 	_game.discard(inv.WORN["body"])
 	_game.discard(inv.WORN["legs"])
 	inv.add("linen_shoes", 1)
@@ -3027,10 +3192,11 @@ func _healing(inv) -> void:
 	await _click(hud._tabs["Medicine"])
 	await _wait(0.2)
 	await _shot("h2_medicine.png")
-	await _click_recipe("potion")
 	await _click_recipe("bandage")
 	await _press(KEY_C)
-	_check(inv.count("potion") == 1 and inv.count("bandage") == 2 and inv.count("herb") == 0 and inv.count("linen") == 0, "herbs and berries make a potion, linen makes 2 bandages")
+	_check(inv.count("bandage") == 2 and inv.count("linen") == 0, "linen makes 2 bandages")
+	_check(not hud._recipe_buttons.any(func(e): return e["recipe"]["makes"] == "potion" and not e.has("kind") and e["button"].is_visible_in_tree()) and not Items.CRAFT.any(func(r): return r["makes"] == "potion"), "potions aren't made by hand any more")
+	inv.add("potion", 1)
 
 	# A bite that bleeds.
 	await _go(_ground(3.0, 6.0))
@@ -3084,7 +3250,7 @@ func _healing(inv) -> void:
 		await _wait(0.3)
 		await _shot("h9_drinking%d.png" % i)
 	await _wait(1.6)
-	_check(_game.health > 68.0 and _game.health < 76.0 and inv.count("potion") == 0, "a potion gives back a lot of health (%d)" % _game.health)
+	_check(_game.health > 57.0 and _game.health < 66.0 and inv.count("potion") == 0, "a potion gives back a lot of health (%d)" % _game.health)
 	await _wait(0.6)
 	_check(hud.vitals.strength < 0.1, "and the red goes away")
 	await _shot("h10_better.png")
@@ -3253,3 +3419,120 @@ func _stuck() -> void:
 	_check(tried > 10 and past >= tried * 0.9, "deer walk round trees and boulders (%d of %d)" % [past, tried])
 	for a in put:
 		a.set_process(true)
+
+
+## The pond freezes over in winter: no fishing or drinking there, but the river runs. Nothing grows.
+func _winter_water(inv, each: float) -> void:
+	var w = _game.weather
+	var day = _game.day
+	var fishing = _game.fishing
+	var P := Terrain.POND
+	var player = _game.player
+	inv.changed.emit()
+	day.days = int(2 * each + 1)
+	w.ice = 0.0
+	w.change("")
+	w.strength = 0.0
+	day.set_time(0.35)
+	Tuning.values["cold_drain"] = 0.0
+	_game._zoom = 0.75
+	await _go(_ground(P.x + 5.2, P.y + 1.0))
+	_game.thirst = 40.0
+	await _wait(0.6)
+	_check(_game._action == "drink", "in autumn the pond is water to drink")
+	var splashes := []
+	fishing.splashed.connect(func(at: Vector3, _loud: float) -> void: splashes.append(at))
+	fishing.leap()
+	var highest := 0.0
+	for i in 9:
+		await _wait(0.1)
+		highest = maxf(highest, fishing._leaper.position.y - Terrain.WATER_LEVEL)
+		if i == 3 or i == 4:
+			await _shot("s13_fish_%d.png" % i)
+	for i in 12:  # another one may have jumped meanwhile
+		await _wait(0.1)
+		if splashes.size() >= 2 and not fishing._leaper.visible:
+			break
+	_check(highest > 0.4 and splashes.size() >= 2 and not fishing._leaper.visible, "a fish leaps out of the pond and falls back in (%.2f m)" % highest)
+	fishing.leap(true)
+	await _wait(0.4)
+	_check(Vector2(fishing._leaper.position.x, fishing._leaper.position.z).distance_to(Terrain.FALLS) < 3.5, "and one by the waterfall")
+	# Winter.
+	var bush: BerryBush = _game.bushes[1]
+	bush.regrow()
+	var plot = _game.farm.add_plot(Vector2i(-6, 10))
+	plot.sow("carrot")
+	plot.growth = 0.5
+	plot.water()
+	day.days = int(3 * each + 1)
+	w.ice = 1.0
+	w.snow = 1.0
+	await _wait(0.5)
+	var grown: float = plot.growth
+	_check(not _game._near_water(_game.player.position) and w.frozen(), "in winter the pond is frozen")
+	inv.slots[0] = {"id": "rod", "count": 1}
+	inv.changed.emit()
+	await _press(KEY_1)
+	await _wait(0.4)
+	_check(_game._action != "fish", "no fishing through the ice")
+	await _shot("s14_frozen_pond.png")
+	await _press(KEY_F)
+	_check(fishing.state == Fishing.State.IDLE, "and casting does nothing")
+	inv.slots[0] = {}
+	inv.changed.emit()
+	# Walking and running onto the ice from the shore, all the way round, without a jump.
+	var under := 0
+	var tried := 0
+	for i in 12:
+		var way := Vector2.from_angle(i * TAU / 12.0)
+		var from: Vector2 = P + way * (Terrain.POND_RADIUS + 1.6)
+		if _game._terrain.in_river(from.x, from.y, 0.8) or not _game.scenery.near(from.x, from.y).filter(func(h): return h.alive and Vector2(h.position.x, h.position.z).distance_to(from) < 0.9).is_empty():
+			continue
+		tried += 1
+		await _go(_ground(from.x, from.y) + Vector3(0, 0.1, 0))
+		await _wait(0.15)
+		var turn := Vector3(-way.x, 0, -way.y).rotated(Vector3.UP, -player.camera_yaw)
+		for key in [["move_left", -turn.x], ["move_right", turn.x], ["move_up", -turn.z], ["move_down", turn.z]]:
+			if key[1] > 0.0:
+				Input.action_press(key[0], key[1])
+		if i % 2:
+			Input.action_press("run")
+		await _wait(0.75)
+		for key in ["move_left", "move_right", "move_up", "move_down", "run"]:
+			Input.action_release(key)
+		if Vector2(player.position.x, player.position.z).distance_to(P) > Terrain.POND_RADIUS:
+			tried -= 1  # a rock was in the way
+		elif player.position.y < Terrain.WATER_LEVEL - 0.06:
+			under += 1
+			print("      from ", i, " at ", player.position)
+	_check(tried >= 6 and under == 0, "walking in from the shore steps up onto the ice (%d of %d)" % [tried - under, tried])
+	await _go(Vector3(P.x + 1.0, 0.4, P.y))
+	await _wait(0.8)
+	_check(_game._terrain.pond_distance(_game.player.position.x, _game.player.position.z) < 2.0 and _game.player.position.y > Terrain.WATER_LEVEL - 0.05, "she can walk on the ice")
+	await _shot("s15_on_the_ice.png")
+	_check(not bush.can_pick() and bush.harvest() == 0 and not bush._berries.visible, "bushes have no berries")
+	_check(absf(plot.growth - grown) < 0.001 and not plot.thirsty(), "plants wait")
+	# On the bank a little way downstream.
+	var path: PackedVector2Array = _game._terrain.outflow
+	for i in range(1, path.size() - 1):
+		var side := (path[i + 1] - path[i]).normalized().orthogonal()
+		var width: float = _game._terrain.river_at(path[i].x, path[i].y).z
+		var q: Vector2 = path[i] + side * (width + 0.35)
+		var kinds: Array = _game.scenery.near(q.x, q.y).filter(func(h): return h.alive)
+		if _game._terrain.pond_distance(q.x, q.y) > 8.0 and kinds.is_empty():
+			await _go(_ground(q.x, q.y))
+			await _wait(0.4)
+			if _game._action == "drink":
+				break
+	_check(_game._action == "drink", "but the river still runs, to drink from")
+	await _shot("s16_river_in_winter.png")
+	day.days = 1
+	w.snow = 0.0
+	await _wait(0.4)
+	w.ice = 0.0
+	await _wait(0.4)
+	_check(bush.can_pick() and bush._berries.visible and plot.growth > grown and not w.frozen(), "and in spring it all comes back")
+	_game.farm.remove_plot(plot)
+	_game.thirst = 100.0
+	_game._zoom = 1.0
+	Tuning.values["cold_drain"] = 1.0

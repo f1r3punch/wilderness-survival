@@ -60,6 +60,8 @@ func wear(outfit: Dictionary) -> void:
 			shown.append(outfit[part])
 		else:
 			shown.append_array(BARE[part])
+	if outfit.has("back"):  # its straps lie closer over thin clothes than over a jacket
+		shown.append_array([outfit["back"], "thick_straps" if outfit.get("body", "") == "leather_jacket" else "straps"])
 	for mesh: Node3D in _bones.find_children("*", "MeshInstance3D", true, false):
 		mesh.visible = String(mesh.name) in shown
 

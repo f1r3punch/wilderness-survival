@@ -3,6 +3,8 @@ render_mode cull_disabled, specular_schlick_ggx;
 
 #include "seasons.gdshaderinc"
 
+global uniform float ice;  // how frozen the pond is, 0 to 1
+
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 uniform vec3 shallow_color : source_color = vec3(0.30, 0.72, 0.68);
 uniform vec3 deep_color : source_color = vec3(0.05, 0.24, 0.40);
@@ -16,13 +18,33 @@ float wave(vec2 p) {
 		+ sin((p.x + p.y) * 4.3 + TIME * 2.0) * 0.15;
 }
 
+// Thin bright lines where big plates of ice have cracked: how near the edge between two of them this is.
+float cracks(vec2 p) {
+	vec2 cell = floor(p);
+	float a = 9.0;
+	float b = 9.0;
+	for (int x = -1; x <= 1; x++) {
+		for (int y = -1; y <= 1; y++) {
+			vec2 c = cell + vec2(float(x), float(y));
+			float d = distance(p, c + 0.5 + 0.42 * (vec2(season_hash(c), season_hash(c + 19.0)) * 2.0 - 1.0));
+			if (d < a) {
+				b = a;
+				a = d;
+			} else if (d < b) {
+				b = d;
+			}
+		}
+	}
+	return b - a;
+}
+
 float hash(vec2 c) {
 	return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453);
 }
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	VERTEX.y += wave(world_pos.xz) * 0.025;
+	VERTEX.y += wave(world_pos.xz) * 0.025 * (1.0 - smoothstep(0.1, 0.6, ice));
 }
 
 void fragment() {
@@ -61,4 +83,24 @@ void fragment() {
 	METALLIC = 0.1;
 	EMISSION = vec3(1.0, 0.85, 0.55) * glint * 3.0 + foam_color * foam * 0.08;
 	ALPHA = clamp(smoothstep(0.0, 0.9, depth) * 0.35 + 0.55 + foam, 0.0, 1.0);
+
+	// The pond freezes from the shore inward.
+	if (ice > 0.0) {
+		float rough = season_noise(p * 1.4) * 0.6 + season_noise(p * 5.0) * 0.4;
+		float hard = smoothstep(0.0, 0.18, ice * 1.9 - smoothstep(0.0, 1.4, depth) * 0.7 - rough * 0.35);
+		vec3 sheet = mix(vec3(0.42, 0.66, 0.78), vec3(0.24, 0.48, 0.64), smoothstep(0.2, 1.5, depth));
+		sheet = mix(sheet, vec3(0.70, 0.85, 0.92), smoothstep(0.45, 0.85, rough) * 0.55);
+		float big = cracks(p * 0.62 + (season_noise(p * 2.0) - 0.5) * 0.35);
+		float small = cracks(p * 1.7 + 4.0);
+		sheet = mix(sheet, vec3(0.93, 0.98, 1.0), smoothstep(0.045, 0.0, big) * 0.85);
+		sheet = mix(sheet, vec3(0.85, 0.95, 1.0), smoothstep(0.03, 0.0, small) * step(0.55, season_noise(p * 0.8 + 7.0)) * 0.45);
+		// Powder blown into drifts on top.
+		float drift = smoothstep(0.52, 0.80, season_noise(p * vec2(0.55, 0.9) + 3.0) * 0.75 + rough * 0.3) * smoothstep(0.1, 0.8, snow);
+		sheet = mix(sheet, vec3(0.90, 0.94, 0.99), drift * 0.9);
+		ALBEDO = mix(ALBEDO, sheet, hard);
+		EMISSION *= 1.0 - hard;
+		ROUGHNESS = mix(ROUGHNESS, mix(0.22, 0.85, drift), hard);
+		ALPHA = mix(ALPHA, 0.97, hard);
+		NORMAL = normalize(mix(NORMAL, normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz), hard));
+	}
 }

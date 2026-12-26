@@ -73,7 +73,7 @@ func buttons() -> Dictionary:
 		out["pack"] = {"at": side, "r": 54.0, "text": "Remove", "icon": ""}
 	elif _game._action in ["remove", "bush"] and _game._removable():
 		out["pack"] = {"at": side, "r": 54.0, "text": "Remove", "icon": ""}
-	elif _game._action in ["structure", "door", "chest", "worktable", "furnace", "bench", "loom"]:
+	elif _game._action in ["structure", "door", "chest"] + Structure.STATIONS:
 		out["pack"] = {"at": side, "r": 54.0, "text": "Pack up", "icon": ""}
 	out["jump"] = {"at": big + Vector2(-150, 105), "r": 54.0, "text": "Jump", "icon": ""}
 	return out
@@ -106,7 +106,7 @@ func _plan() -> Array:
 			and _game.hunting.nearest(_game.player.position, Hunting.STAB_REACH):
 		return ["Stab", "spear", "spear", "interact"]
 	var here: Vector3 = _game.player.position
-	if action == "drink" and _game.thirst > 85.0 and _game.inventory.best_of("rod") >= 0 \
+	if action == "drink" and _game.thirst > 85.0 and not _game.weather.frozen() and _game.inventory.best_of("rod") >= 0 \
 			and Vector2(here.x, here.z).distance_to(Terrain.POND) < Terrain.POND_RADIUS + 1.4:
 		return ["Fish", "rod", "rod", "interact"]
 	# Thirsty plants somewhere, an empty can and water right here.
@@ -148,6 +148,10 @@ func _plan() -> Array:
 			return ["Repair", "bench", "", "interact"]
 		"loom":
 			return ["Weave" if (_game._target as Structure).pot.ready.is_empty() else "Take", "loom", "", "interact"]
+		"tanning_rack":
+			return ["Tan" if (_game._target as Structure).pot.ready.is_empty() else "Take", "tanning_rack", "", "interact"]
+		"cauldron":
+			return ["Brew" if (_game._target as Structure).pot.ready.is_empty() else "Take", "cauldron", "", "interact"]
 		"bush":
 			return ["Pick", "berries", "", "interact"]
 		"fire":

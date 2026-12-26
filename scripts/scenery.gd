@@ -533,9 +533,9 @@ func _pond_details() -> void:
 		var d := _rng.randf_range(1.0, 3.0)
 		var p := Vector3(Terrain.POND.x + cos(a) * d, Terrain.WATER_LEVEL + 0.04, Terrain.POND.y + sin(a) * d)
 		var r := _rng.randf_range(0.22, 0.42)
-		Make.part(self, Make.cylinder(r, r, 0.02, 12), pad, p)
+		Make.part(self, Make.cylinder(r, r, 0.02, 12), pad, p).add_to_group("lilies")
 		if i % 3 == 0:
-			Make.part(self, Make.sphere(0.13, 8), petal, p + Vector3(0, 0.07, 0), Vector3.ZERO, Vector3(1, 0.65, 1))
+			Make.part(self, Make.sphere(0.13, 8), petal, p + Vector3(0, 0.07, 0), Vector3.ZERO, Vector3(1, 0.65, 1)).add_to_group("lilies")
 	var reed := Make.leaves(Color(0.45, 0.55, 0.20), 0.08)
 	var cattail := Make.mat(Color(0.38, 0.22, 0.10))
 	var stone := Make.mat(Color(0.52, 0.50, 0.47))

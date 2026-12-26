@@ -1,7 +1,7 @@
 """The camper: a woman with a ponytail and a backpack, as models/camper.glb, with every set of clothes she can
 wear as a mesh of its own on the same bones; scripts/woman.gd shows the ones she has on.
 She stands with her arms straight down; scripts/camper.gd moves her bones.
-Her rust-red jacket, jeans and boots (PIECES) are kept for level 2 clothes: add RED to what's made at the bottom.
+Her first jacket, trousers and boots (PIECES) are the level 2 clothes, dyed like leather.
 Run:  blender -b --factory-startup -P tools/blender/make_camper.py
 then: godot --path . --headless --import"""
 import sys, os
@@ -543,8 +543,8 @@ thin_straps = mirror(lambda P: np.maximum(thin_f(P) - 0.0190, np.abs(near_skin(P
 
 BY_NAME = {p[9]: p for p in PIECES}
 OUTFITS = {  # mesh -> its pieces
-    "her": [BY_NAME[n] for n in ("skin", "eyes", "lids", "hair", "brows", "tail", "tie", "hands", "pack", "bands", "clips", "roll", "ties")]
-            + [(thin_straps, (-0.20, 1.05, -0.15), (0.20, 1.48, 0.17), 0.0040, 700, plain(STRAP, 90, 0.18), 0.65, 0, one("chest"), "straps")],
+    "her": [BY_NAME[n] for n in ("skin", "eyes", "lids", "hair", "brows", "tail", "tie", "hands")],
+    "straps": [(thin_straps, (-0.20, 1.05, -0.15), (0.20, 1.48, 0.17), 0.0040, 700, plain(STRAP, 90, 0.18), 0.65, 0, one("chest"), "straps")],
     "arms": [(mirror(bare_arm), (-0.24, 0.86, -0.08), (0.24, 1.43, 0.06), 0.0042, 900, limb_paint, 0.62, 0, arm_w, "sleeves")],
     "legs": [(mirror(bare_leg), (-0.19, 0.08, -0.10), (0.19, 1.0, 0.10), 0.0050, 1300, limb_paint, 0.62, 0, leg_w, "legs")],
     "feet": [(mirror(bare_foot), (-0.16, -0.01, -0.09), (0.16, 0.15, 0.14), 0.0028, 1500, limb_paint, 0.62, 0, boot_w, "feet")],
@@ -562,10 +562,44 @@ OUTFITS = {  # mesh -> its pieces
                     (mirror(rope_sole), (-0.16, -0.01, -0.10), (0.16, 0.035, 0.15), 0.0032, 700, plain(ROPE, 39, 0.22, 0.010), 0.95, 0, boot_w, "soles"),
                     (mirror(ties), (-0.16, 0.05, -0.07), (0.16, 0.13, 0.07), 0.0028, 620, plain(INDIGO, 40), 0.9, 0, boot_w, "ties")],
 }
-RED = {  # level 2, one day
-    "red_jacket": [BY_NAME[n] for n in ("shirt", "coat", "belt", "buckle", "pouch", "scarf", "sleeves", "straps")],
-    "jeans": [BY_NAME["pants"]], "boots": [BY_NAME[n] for n in ("boots", "soles", "socks", "laces")],
-}
+
+
+def dyed(name, new, to=None, was=None, rough=None):
+    """One of the PIECES under a new name, dyed from one colour to another."""
+    p = list(BY_NAME[name]); p[9] = new
+    if to is not None:
+        paint = p[5]; ratio = np.array(to, np.float32) / np.array(was, np.float32)
+        p[5] = lambda P, N: np.clip(paint(P, N) * ratio * (1 + 0.10 * noise(P, 0.022, 77))[:, None], 0, 1)
+    if rough:
+        p[6] = rough
+    return tuple(p)
+
+
+# Level 2: her first outfit, in tanned leather.
+OUTFITS["leather_jacket"] = [dyed("coat", "coat", (0.66, 0.30, 0.16), JACKET, 0.50), dyed("sleeves", "sleeves", (0.66, 0.30, 0.16), JACKET, 0.50)] + [BY_NAME[n] for n in ("shirt", "belt", "buckle", "pouch", "scarf")]
+OUTFITS["leather_trousers"] = [dyed("pants", "pants", (0.38, 0.245, 0.15), PANTS, 0.55)]
+OUTFITS["leather_boots"] = [BY_NAME[n] for n in ("boots", "soles", "socks", "laces")]
+
+# Backpacks. The big leather one is the one she used to start with; the small one is a linen sack with a drawstring.
+OUTFITS["leather_backpack"] = [dyed("pack", "pack", (0.50, 0.29, 0.15), PACK, 0.60)] + [BY_NAME[n] for n in ("bands", "clips", "roll", "ties")]
+OUTFITS["thick_straps"] = [BY_NAME["straps"]]
+S = -0.142
+sack = blend(0.022, ball((0, 1.150, S), (0.098, 0.088, 0.058)), box((0, 1.205, S + 0.004), (0.082, 0.085, 0.046), 0.040))
+sack_neck = lambda P: np.maximum(np.hypot(P[:, 0] / 1.25, P[:, 2] - S - 0.006) - np.interp(P[:, 1], [1.27, 1.302, 1.330], [0.052, 0.030, 0.044]) + 0.0045 * np.sin(np.arctan2(P[:, 0], P[:, 2] - S) * 11), np.maximum(1.255 - P[:, 1], P[:, 1] - 1.332)) * 0.7
+sack = blend(0.016, sack, sack_neck)
+small_f = lambda P, g=sack: g(P) + 0.0034 * noise(P, 0.075, 72)
+small_flap = both(grow(small_f, 0.0065), lambda P: np.maximum(1.205 + 0.9 * P[:, 0] ** 2 * 6 - P[:, 1], np.maximum(P[:, 1] - 1.272, P[:, 2] - S)), 0.005)
+small_band = both(grow(small_f, 0.0035), lambda P: np.maximum(np.abs(P[:, 1] - 1.105) - 0.010, P[:, 2] - S - 0.03), 0.003)
+cord = union(ring((0, 1.300, S + 0.006), 1, 0.037, 0.0052), path([(0.012, 1.300, S - 0.034), (0.026, 1.262, S - 0.068), (0.022, 1.222, S - 0.076)], 0.0036), path([(-0.012, 1.300, S - 0.034), (-0.020, 1.255, S - 0.068), (-0.026, 1.208, S - 0.076)], 0.0036))
+toggle = limb((-0.013, 1.196, S - 0.0705), (0.013, 1.196, S - 0.0705), 0.0058, 0.0058)
+def small_paint(P, N):
+    c = cloth(FLAX, 74, 0.05, 1.10, 0.80)(P, N)
+    return mix(c, np.array(FLAX) * 0.62, step(0.003, 0.0, np.abs(small_flap(P))) * (P[:, 1] < 1.225) * 0.5)
+OUTFITS["small_backpack"] = [
+    (blend(0.002, small_f, small_flap), (-0.13, 1.03, -0.24), (0.13, 1.35, -0.06), 0.0044, 1500, small_paint, 0.95, 0, one("chest"), "sack"),
+    (small_band, (-0.13, 1.08, -0.24), (0.13, 1.13, -0.06), 0.0034, 420, cloth(INDIGO, 43, 0.04, 1.12, 0.86), 0.95, 0, one("chest"), "band"),
+    (cord, (-0.06, 1.19, -0.24), (0.06, 1.32, -0.08), 0.0026, 420, plain(ROPE, 44), 0.9, 0, one("chest"), "cord"),
+    (toggle, (-0.025, 1.18, -0.23), (0.025, 1.21, -0.20), 0.0022, 90, plain(HAIR, 45), 0.6, 0, one("chest"), "toggle")]
 
 
 def armature():
@@ -618,6 +652,6 @@ if __name__ == "__main__":
     clear()
     rig = armature()
     skin = [OUTFITS["her"][0]]
-    for name, pieces in OUTFITS.items():  # add **RED for the level 2 clothes
+    for name, pieces in OUTFITS.items():
         dress(pieces, name, rig, skin if name != "her" else ())
     export(OUT, export_skins=True)

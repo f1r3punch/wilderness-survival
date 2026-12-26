@@ -76,6 +76,15 @@ const INFO := {
 	"linen_shirt": {"name": "Linen shirt", "clothes": "body"},
 	"linen_trousers": {"name": "Linen trousers", "clothes": "legs", "pair": true},
 	"linen_shoes": {"name": "Linen shoes", "clothes": "feet", "pair": true},
+	"small_backpack": {"name": "Small backpack", "clothes": "back", "space": 12},
+	"leather_backpack": {"name": "Leather backpack", "clothes": "back", "space": 24},
+	"leather": {"name": "Leather"},
+	"leather_jacket": {"name": "Leather jacket", "clothes": "body", "leather": true},
+	"leather_trousers": {"name": "Leather trousers", "clothes": "legs", "leather": true, "pair": true},
+	"leather_boots": {"name": "Leather boots", "clothes": "feet", "leather": true, "pair": true},
+	"tanning_rack": {"name": "Tanning rack", "structure": true},
+	"cauldron": {"name": "Cauldron", "structure": true},
+	"carpet": {"name": "Cozy carpet", "structure": true},
 	"coin": {"name": "Coin", "keep": true},
 	"bag": {"name": "Your things"},
 }
@@ -106,17 +115,22 @@ const CRAFT: Array[Dictionary] = [
 	{"makes": "furnace", "category": "Workshop", "needs": {"stone": 14, "wood": 2}},
 	{"makes": "bench", "category": "Workshop", "needs": {"wood": 5, "stone": 3}},
 	{"makes": "loom", "category": "Workshop", "needs": {"wood": 6, "stick": 6}},
+	{"makes": "tanning_rack", "category": "Workshop", "needs": {"stick": 6, "wood": 4}},
+	{"makes": "cauldron", "category": "Workshop", "needs": {"iron": 2, "stone": 6, "stick": 3}},
 	{"makes": "axe", "category": "Tools", "needs": {"stick": 3, "stone": 2}},
 	{"makes": "pickaxe", "category": "Tools", "needs": {"stick": 3, "stone": 3}},
 	{"makes": "spear", "category": "Weapons", "needs": {"stick": 4, "stone": 1}},
 	{"makes": "rod", "category": "Tools", "needs": {"stick": 4, "wood": 1}},
 	{"makes": "torch", "category": "Tools", "needs": {"stick": 2, "fur": 1}},
 	{"makes": "torch", "category": "Tools", "needs": {"stick": 2, "cotton": 1}},
+	{"makes": "small_backpack", "category": "Tools", "needs": {"fur": 3, "stick": 2}},
+	{"makes": "small_backpack", "category": "Tools", "needs": {"linen": 3}},
 	{"makes": "tent", "category": "Structures", "needs": {"stick": 6, "wood": 8}},
 	{"makes": "bow", "category": "Weapons", "needs": {"stick": 5, "wood": 1}},
 	{"makes": "arrow", "category": "Weapons", "needs": {"stick": 2, "stone": 1, "feather": 1}, "count": 4},
 	{"makes": "bed", "category": "Structures", "needs": {"wood": 4, "hide": 2, "fur": 2}},
 	{"makes": "chest", "category": "Structures", "needs": {"wood": 5, "stone": 1}},
+	{"makes": "carpet", "category": "Structures", "needs": {"linen": 4}},
 	{"makes": "floor", "category": "House", "needs": {"wood": 2}},
 	{"makes": "wall", "category": "House", "needs": {"wood": 3}},
 	{"makes": "window", "category": "House", "needs": {"wood": 2, "stick": 2}},
@@ -130,7 +144,6 @@ const CRAFT: Array[Dictionary] = [
 	{"makes": "hoe", "category": "Tools", "needs": {"stick": 4, "stone": 2}},
 	{"makes": "can", "category": "Tools", "needs": {"wood": 3, "stone": 1}},
 	{"makes": "scarecrow", "category": "Structures", "needs": {"stick": 5, "wood": 2, "fur": 2}},
-	{"makes": "potion", "category": "Medicine", "needs": {"herb": 3, "berries": 2}},
 	{"makes": "bandage", "category": "Medicine", "needs": {"linen": 1}, "count": 2},
 ]
 
@@ -163,8 +176,26 @@ const SEW: Array[Dictionary] = [
 	{"makes": "linen_shoes", "needs": {"linen": 2}},
 ]
 
+## Tanned on a rack: bark from the wood is what turns a hide into leather.
+const TAN: Array[Dictionary] = [
+	{"makes": "leather", "needs": {"hide": 1, "wood": 1}},
+]
+
+## Sewn at a tanning rack, right away: warmer and tougher than linen.
+const STITCH: Array[Dictionary] = [
+	{"makes": "leather_jacket", "needs": {"leather": 3, "linen": 1}},
+	{"makes": "leather_trousers", "needs": {"leather": 3, "linen": 1}},
+	{"makes": "leather_boots", "needs": {"leather": 2, "linen": 1}},
+	{"makes": "leather_backpack", "needs": {"leather": 4, "linen": 2}},
+]
+
+## Brewed in a cauldron, a bottle at a time.
+const BREW: Array[Dictionary] = [
+	{"makes": "potion", "needs": {"herb": 3, "berries": 2}},
+]
+
 ## How much of an outfit's good each piece does.
-const SHARE := {"body": 0.5, "legs": 0.35, "feet": 0.15}
+const SHARE := {"body": 0.5, "legs": 0.35, "feet": 0.15, "back": 0.0}
 
 const COOK: Array[Dictionary] = [
 	{"makes": "cooked_fish", "category": "Food", "needs": {"fish": 1}},
@@ -201,12 +232,22 @@ static func is_tool_item(id: String) -> bool:
 	return INFO.has(id) and INFO[id].has("tool")
 
 
-## Where it's worn: "body", "legs" or "feet", or "" for anything that isn't clothes.
+## Where it's worn: "body", "legs", "feet" or "back", or "" for anything that isn't clothes.
 static func clothes_part(id: String) -> String:
 	return INFO[id].get("clothes", "") if INFO.has(id) else ""
 
 
-## Things that wear out, one to a slot: tools and clothes.
+## A backpack: worn like clothes, but it never wears out.
+static func is_pack(id: String) -> bool:
+	return clothes_part(id) == "back"
+
+
+## "linen" or "leather", for clothes.
+static func made_of(id: String) -> String:
+	return "leather" if INFO[id].has("leather") else "linen"
+
+
+## Things that take a slot each: tools and clothes, which wear out, and backpacks.
 static func wears(id: String) -> bool:
 	return is_tool_item(id) or clothes_part(id) != ""
 
@@ -230,7 +271,7 @@ static func uses(id: String) -> int:
 	if kind_of(id) == "torch":
 		return int(Tuning.num("torch_life"))
 	if clothes_part(id) != "":
-		return int(Tuning.num("linen_uses"))
+		return int(Tuning.num(made_of(id) + "_uses"))
 	return int(Tuning.num("iron_uses" if is_iron(id) else "stone_uses"))
 
 
@@ -240,7 +281,7 @@ static func repair_cost(id: String) -> Dictionary:
 	var cost := {}
 	if kind_of(id) == "torch":
 		return cost
-	for recipe: Dictionary in CRAFT + TABLE + SEW:
+	for recipe: Dictionary in CRAFT + TABLE + SEW + STITCH:
 		if recipe["makes"] == id:
 			for what: String in recipe["needs"]:
 				if int(recipe["needs"][what]) >= 2:

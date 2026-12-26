@@ -55,9 +55,10 @@ func _ready() -> void:
 	loops["furnace"].stream_paused = true
 	_place("torch", Vector3.ZERO, -7.0, 1.2, 9.0, "torch" if ResourceLoader.exists(FOLDER + "torch.ogg") else "campfire")
 	loops["torch"].stream_paused = true
-	if ResourceLoader.exists(FOLDER + "loom.ogg"):
-		_place("loom", Vector3.ZERO, -4.0, 2.0, 14.0)
-		loops["loom"].stream_paused = true
+	for name_: String in ["loom", "tanning_rack", "cauldron"]:
+		if ResourceLoader.exists(FOLDER + name_ + ".ogg"):
+			_place(name_, Vector3.ZERO, -4.0, 2.0, 14.0)
+			loops[name_].stream_paused = true
 
 
 ## Ears stand where the camper is, facing the way the camera does.
@@ -81,6 +82,7 @@ func _process(delta: float) -> void:
 	var shore := Terrain.POND + (flat - Terrain.POND).limit_length(Terrain.POND_RADIUS)
 	loops["lapping"].position = Vector3(shore.x, -0.2, shore.y)
 
+	loops["lapping"].volume_db = -9.0 + linear_to_db(maxf(1.0 - weather.ice, 0.0001))
 	loops["campfire"].volume_db = 2.0 + linear_to_db(maxf(campfire.strength(), 0.0001))
 
 	_bird_wait -= delta
@@ -95,9 +97,9 @@ func _process(delta: float) -> void:
 	loops["birds_far"].volume_db = -5.0 + linear_to_db(maxf((1.0 - dark) * (1.0 - 0.85 * wild), 0.0001))
 	var raining: float = wild if weather._last == "rain" else 0.0
 	if loops.has("rain"):
-		loops["rain"].volume_db = linear_to_db(maxf(raining, 0.0001)) + (-7.0 if player._on_boards else 0.0)
+		loops["rain"].volume_db = linear_to_db(maxf(raining, 0.0001)) + (-7.0 if player.indoors() else 0.0)
 	if loops.has("wind"):
-		loops["wind"].volume_db = linear_to_db(maxf(maxf(wild - raining, day.chill * 0.35), 0.0001)) + (-6.0 if player._on_boards else 0.0)
+		loops["wind"].volume_db = linear_to_db(maxf(maxf(wild - raining, day.chill * 0.35), 0.0001)) + (-6.0 if player.indoors() else 0.0)
 	loops["forest"].volume_db = lerpf(-3.0, -9.0, dark)
 	loops["crickets"].volume_db = lerpf(0.0, 8.0, dark) + linear_to_db(maxf((1.0 - wild) * (1.0 - day.chill), 0.0001))
 	_owl_wait -= delta

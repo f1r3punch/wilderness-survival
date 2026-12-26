@@ -4,15 +4,16 @@ extends Node3D
 
 const BERRIES_PER_PICK := 3
 
+static var winter := false  # bushes are bare all winter, and nothing grows on them; set by Weather
+
 var berry_color := Color(0.90, 0.10, 0.18)
-var ripe := true
+var ripe := true  # has berries, or will again as soon as winter is over
 var _waited := 0.0
 var _berries := Node3D.new()
 var _leaves := Node3D.new()
 
 
 func _ready() -> void:
-	set_process(false)
 	var leaf := Make.leaves(Color(0.20, 0.46, 0.18), 0.04)
 	var berry := Make.mat(berry_color, 0.25)
 	berry.emission_enabled = true
@@ -37,9 +38,13 @@ func _ready() -> void:
 	Make.solid(self, shape, Vector3(0, 0.4, 0))
 
 
+func can_pick() -> bool:
+	return ripe and not winter
+
+
 ## Returns how many berries were picked (0 if the bush is bare).
 func harvest() -> int:
-	if not ripe:
+	if not can_pick():
 		return 0
 	ripe = false
 	_berries.visible = false
@@ -47,7 +52,6 @@ func harvest() -> int:
 	shake.tween_property(_leaves, "scale", Vector3(1.18, 0.82, 1.18), 0.08)
 	shake.tween_property(_leaves, "scale", Vector3.ONE, 0.4).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 	_waited = 0.0
-	set_process(true)
 	return BERRIES_PER_PICK
 
 
@@ -56,16 +60,17 @@ func restore_picked(waited: float) -> void:
 	ripe = false
 	_berries.visible = false
 	_waited = waited
-	set_process(true)
 
 
 func _process(delta: float) -> void:
+	_berries.visible = can_pick()
+	if ripe or winter:
+		return
 	_waited += delta
 	if _waited >= Tuning.num("berry_regrow"):
 		regrow()
 
 
 func regrow() -> void:
-	set_process(false)
 	ripe = true
-	_berries.visible = true
+	_berries.visible = can_pick()

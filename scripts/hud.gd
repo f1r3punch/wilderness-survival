@@ -31,6 +31,7 @@ var help_button := Button.new()
 var _menu_button := Button.new()
 var _hotbar: PanelContainer
 var _bag_hint: Label
+var _no_pack: Label  # says how to get a backpack
 var _cook_hint: Label
 var _help: PanelContainer
 var _help_keys := {}  # the key shown in the help list -> its cap
@@ -50,11 +51,13 @@ var _prompt_label: Label
 var _prompt_key: Label
 var _toast: Label
 var _toast_time := 0.0
+const NO_ROOM_BACK := "Your things won't fit without it. Put some in a chest first."
 const METER_SIZE := 0.8
 const CHEST := 100  # slots from this number up belong to the open chest
 var _slots: Array[ItemSlot] = []
 var _slot_size := Vector2.ZERO
 var _bag: PanelContainer
+var _bag_title: Label
 var _wardrobe: VBoxContainer  # what she's wearing, beside the backpack
 var _mirror := Camper.new()  # her, in the wardrobe
 var _mirror_view: SubViewportContainer
@@ -365,7 +368,8 @@ func _build_bag() -> void:
 	var sides := _row(_bag, 24)
 	var left := _column(sides, 10)
 	var top := _row(left, 10)
-	_label(top, "Backpack", 30).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bag_title = _label(top, "Backpack", 30)
+	_bag_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	# The coin balance, in the corner.
 	var tab := PanelContainer.new()
 	var style := Look.box(Look.INSET, Look.FRAME, 3, 16)
@@ -388,6 +392,9 @@ func _build_bag() -> void:
 	left.add_child(grid)
 	for i in range(Inventory.HOTBAR, Inventory.SIZE):
 		_slot(grid, i)
+	_no_pack = _label(left, "You can only carry what fits in the eight places below.\n\nMake a small backpack in the Make menu, from fur and sticks or from linen. A leather one from a tanning rack holds twice as much.", 19)
+	_no_pack.custom_minimum_size = Vector2(470, 200)
+	_no_pack.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_bag_hint = _label(left, "", 17)
 	_bag_hint.custom_minimum_size = Vector2(470, 0)
 	_bag_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -452,7 +459,7 @@ func _build_wardrobe(parent: Node) -> void:
 	for part: String in Inventory.WORN:
 		var slot := _slot(places, Inventory.WORN[part])
 		slot.part = part
-		slot.takes = func(from: int) -> bool: return Inventory.fits(slot.index, stack(from).get("id", ""))
+		slot.takes = func(from: int) -> bool: return inventory.fits(slot.index, stack(from).get("id", ""))
 	_clothes_note = _label(_wardrobe, "", 17)
 	_clothes_note.custom_minimum_size = Vector2(290, 0)
 	_clothes_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -461,11 +468,12 @@ func _build_wardrobe(parent: Node) -> void:
 func _say_clothes() -> void:
 	var on := inventory.outfit()
 	_mirror.wear(on)
+	on = on.duplicate()
+	on.erase("back")
 	if on.is_empty():
 		_clothes_note.text = "Just your underwear! Weave linen on a loom, then sew clothes there too."
 		return
-	var much := inventory.covered()
-	_clothes_note.text = "Warmth +%d. Bites hurt %d%% less, with %d%% less bleeding." % [roundi(much * Tuning.num("linen_warm")), roundi(much * Tuning.num("linen_guard")), roundi(much * Tuning.num("linen_bleed"))]
+	_clothes_note.text = "Warmth +%d. Bites hurt %d%% less, with %d%% less bleeding." % [roundi(inventory.clothes_give("warm")), roundi(inventory.clothes_give("guard")), roundi(inventory.clothes_give("bleed"))]
 
 
 ## A storage chest, shown beside the backpack.
@@ -527,7 +535,10 @@ func _move(from: int, to: int) -> void:
 	var b := stack(to)
 	if from == to or a.is_empty():
 		return
-	if not Inventory.fits(to, a["id"]) or not Inventory.fits(from, b.get("id", "")):
+	if from == Inventory.BACK or to == Inventory.BACK:
+		_change_pack(from, to)
+		return
+	if (to < CHEST and not inventory.fits(to, a["id"])) or (from < CHEST and not inventory.fits(from, b.get("id", ""))):
 		return
 	if (from in Inventory.WORN.values()) or (to in Inventory.WORN.values()):
 		dressed.emit()
@@ -542,13 +553,24 @@ func _move(from: int, to: int) -> void:
 	inventory.changed.emit()
 
 
+## Dragging a backpack on or off.
+func _change_pack(from: int, to: int) -> void:
+	var on := to == Inventory.BACK
+	if (on and (from >= CHEST or not Items.is_pack(stack(from).get("id", "")))) or to >= CHEST:
+		return
+	if inventory.change_pack(from if on else -1):
+		dressed.emit()
+	else:
+		message(NO_ROOM_BACK)
+
+
 ## Moves a whole slot between the backpack and the open chest, onto matching items first.
 func send_across(from: int) -> void:
 	var id: String = stack(from).get("id", "")
 	if id == "":
 		return
 	var targets: Array = range(CHEST, CHEST + _chest_items.size()) if from < CHEST \
-			else range(Inventory.HOTBAR, Inventory.SIZE) + range(Inventory.HOTBAR)
+			else range(Inventory.HOTBAR, inventory.room()) + range(Inventory.HOTBAR)
 	if not Items.wears(id):
 		for to: int in targets:
 			if stack(to).get("id", "") == id and not stack(from).is_empty() and int(stack(to)["count"]) < Inventory.STACK:
@@ -690,7 +712,11 @@ func _build_stations() -> void:
 	var words := {"worktable": ["Crafting table", "Iron is twice as strong as stone and lasts three times as long."],
 			"furnace": ["Furnace", "Melts iron ore into bars. Look for ore where the wolves and the bear live."],
 			"bench": ["Repair bench", "Mend tools and clothes before they fall apart. It costs half of what making them did."],
-			"loom": ["Loom", "Weave cotton into linen, then sew it into clothes. The trader sells cotton seeds."]}
+			"loom": ["Loom", "Weave cotton into linen, then sew it into clothes. The trader sells cotton seeds."],
+			"tanning_rack": ["Tanning rack", "Turn hides into leather, then sew it into tougher, warmer clothes and a bigger backpack."],
+			"cauldron": ["Cauldron", "Brew healing potions from herbs and berries. A bottle gives back half your health."]}
+	var uses := {"worktable": Items.TABLE, "furnace": Items.SMELT, "loom": Items.WEAVE, "tanning_rack": Items.TAN, "cauldron": Items.BREW}
+	var sews := {"loom": Items.SEW, "tanning_rack": Items.STITCH}
 	for kind: String in words:
 		var panel := _bubble(Control.PRESET_CENTER, Vector2(0, -10))
 		var column := _column(panel, 12)
@@ -698,23 +724,23 @@ func _build_stations() -> void:
 		_label(column, words[kind][1], 18)
 		stations[kind] = panel
 		match kind:
-			"worktable", "furnace", "loom":
+			"worktable", "furnace", "loom", "tanning_rack", "cauldron":
 				var grid := GridContainer.new()
 				grid.columns = 2 if kind == "worktable" else 1
 				grid.add_theme_constant_override("h_separation", 12)
 				grid.add_theme_constant_override("v_separation", 10)
 				column.add_child(grid)
-				for recipe: Dictionary in {"worktable": Items.TABLE, "furnace": Items.SMELT, "loom": Items.WEAVE}[kind]:
+				for recipe: Dictionary in uses[kind]:
 					if kind == "worktable":
 						_recipe(grid, recipe, craft_pressed)
 					else:
 						_recipe_with_all(grid, recipe, smelt_pressed)
-				if kind == "loom":
+				if sews.has(kind):
 					grid.columns = 2
-					for recipe in Items.SEW:
+					for recipe: Dictionary in sews[kind]:
 						_recipe(grid, recipe, craft_pressed)
 				if kind != "worktable":
-					_pot_row(column, "In the furnace" if kind == "furnace" else "On the loom")
+					_pot_row(column, {"furnace": "In the furnace", "loom": "On the loom", "tanning_rack": "On the rack", "cauldron": "In the cauldron"}[kind])
 			"bench":
 				var scroll := ScrollContainer.new()
 				scroll.custom_minimum_size = Vector2(620, 310)
@@ -998,8 +1024,14 @@ func refresh() -> void:
 			many = inventory.count("arrow") + inventory.count("iron_arrow")
 		elif tool == "can" and can_water.is_valid():
 			many = can_water.call()
-		slot.show_item(id, many, Inventory.left_in(data) if Items.wears(id) else -1.0)
+		slot.show_item(id, many, Inventory.left_in(data) if Items.wears(id) and not Items.is_pack(id) else -1.0)
+		if index >= Inventory.HOTBAR and index < Inventory.SIZE:
+			slot.visible = index < inventory.room()
 	_say_clothes()
+	var pack := inventory.id_at(Inventory.BACK)
+	_bag_title.text = "No backpack yet" if pack == "" else Items.title(pack)
+	_no_pack.visible = pack == ""
+	_bag.reset_size()
 	_trade_coins.text = "%d" % inventory.count("coin")
 	_purse.text = _trade_coins.text
 	for entry in _offers:
@@ -1151,7 +1183,7 @@ func show_prompt(text: String) -> void:
 
 func message(text: String) -> void:
 	_toast.text = text
-	_toast_time = 2.5
+	_toast_time = 2.5 + maxf(text.length() - 45, 0.0) * 0.05  # longer ones stay up longer
 
 
 func _process(delta: float) -> void:

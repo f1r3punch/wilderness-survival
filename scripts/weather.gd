@@ -30,12 +30,16 @@ var falling := ""  # "rain", "snow" or "" for dry
 var strength := 0.0  # how hard it's coming down now, 0 to 1
 var snow := 0.0  # how much lies on the ground, 0 to 1
 var wet := 0.0  # how damp everything is
+var ice := 0.0  # how frozen the pond is: it's hard enough to stand on from a half
 var _most := 1.0  # how hard this shower gets
 var _left := 200.0  # seconds until the weather changes
 var _last := ""  # what is still dying down
 var _season := -1
 var _rain: GPUParticles3D
 var _snow: GPUParticles3D
+var _flurry: GPUParticles3D  # finer flakes, further off
+var _near: GPUParticles3D  # big ones close to the camera
+var _near_paint: ShaderMaterial
 var _rain_paint: ShaderMaterial
 var _snow_paint: ShaderMaterial
 var _white: Array[GeometryInstance3D] = []  # stones and logs that snow lies on
@@ -54,21 +58,13 @@ func _ready() -> void:
 	falls.gravity = Vector3.ZERO
 	_rain.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Z_BILLBOARD_Y_TO_VELOCITY
 	_snow_paint = _paint(Color(1, 1, 1, 0.95), 1.0)
-	_snow = _shower(1800, 8.0, Vector2(0.10, 0.10), _snow_paint)
-	var drifts: ParticleProcessMaterial = _snow.process_material
-	drifts.direction = Vector3(0.25, -1, 0.1)
-	drifts.spread = 14.0
-	drifts.initial_velocity_min = 1.3
-	drifts.initial_velocity_max = 2.0
-	drifts.gravity = Vector3.ZERO
-	drifts.scale_min = 0.5
-	drifts.scale_max = 1.35
-	drifts.turbulence_enabled = true
-	drifts.turbulence_noise_strength = 0.5
-	drifts.turbulence_noise_scale = 3.0
-	drifts.turbulence_influence_min = 0.03
-	drifts.turbulence_influence_max = 0.08
-	_snow.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Z_BILLBOARD
+	# Snow in three depths: a curtain of ordinary flakes, a fine flurry behind them, and a few big soft ones
+	# that sweep past close to you.
+	_snow = _flakes(2600, 5.8, 0.13, _snow_paint, Vector3(17, 2.0, 17), Vector2(1.9, 3.1), 0.55)
+	_flurry = _flakes(1800, 5.2, 0.07, _snow_paint, Vector3(19, 2.0, 19), Vector2(2.2, 3.4), 0.30)
+	_near_paint = _paint(Color(1, 1, 1, 0.55), 1.0)
+	_near_paint.set_shader_parameter("close", 1.0)
+	_near = _flakes(120, 3.4, 0.21, _near_paint, Vector3(9, 1.5, 9), Vector2(2.3, 3.4), 0.8)
 	_season = int(year())
 	_show()
 
@@ -101,6 +97,19 @@ func _shower(many: int, lasts: float, size: Vector2, paint: Material) -> GPUPart
 	return p
 
 
+func _flakes(many: int, lasts: float, size: float, paint: Material, area: Vector3, falls: Vector2, swing: float) -> GPUParticles3D:
+	var p := _shower(many, lasts, Vector2(size, size), paint)
+	var how := ShaderMaterial.new()
+	how.shader = preload("res://shaders/snowfall.gdshader")
+	how.set_shader_parameter("area", area)
+	how.set_shader_parameter("fall_low", falls.x)
+	how.set_shader_parameter("fall_high", falls.y)
+	how.set_shader_parameter("swing", swing)
+	p.process_material = how
+	p.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Z_BILLBOARD
+	return p
+
+
 ## Where in the year it is: 0 is the start of spring, 1 summer, 2 autumn, 3 winter.
 func year() -> float:
 	return fposmod((day.days + day.time) / Tuning.num("season_days"), 4.0)
@@ -124,6 +133,15 @@ func cold() -> float:
 ## 0 to 1: how much sky is covered.
 func clouds() -> float:
 	return strength
+
+
+## Is the pond frozen over? The river keeps running.
+func frozen() -> bool:
+	return ice >= 0.5
+
+
+func winter() -> bool:
+	return season() == "Winter"
 
 
 ## Straight to the next season, or another sort of weather (from the debug menu).
@@ -168,6 +186,7 @@ func _process(delta: float) -> void:
 	else:
 		snow = maxf(snow - delta * (0.012 + 0.02 * raining), 0.0)
 	wet = move_toward(wet, 1.0 if raining > 0.2 else 0.0, delta * (0.08 if raining > 0.2 else 0.02))
+	ice = move_toward(ice, 1.0 if winter() else 0.0, delta / 40.0)
 	_check -= delta
 	if _check <= 0.0:
 		_check = 1.0
@@ -190,20 +209,31 @@ func cold_enough() -> bool:
 func _show() -> void:
 	var snowing := strength if _last == "snow" else 0.0
 	var raining := strength if _last == "rain" else 0.0
-	for each: Array in [["snow", snow], ["rain", raining], ["wet", wet], ["season_grass", _linear(_now("grass"))], ["season_leaf", _linear(_now("leaf"))]]:
+	for each: Array in [["snow", snow], ["rain", raining], ["wet", wet], ["ice", ice], ["season_grass", _linear(_now("grass"))], ["season_leaf", _linear(_now("leaf"))]]:
 		RenderingServer.global_shader_parameter_set(each[0], each[1])
+	player.ice = frozen()
+	BerryBush.winter = winter()
+	Soil.winter = winter()
+	for pad: Node3D in get_tree().get_nodes_in_group("lilies"):
+		pad.visible = ice < 0.3
 	var here := player.position
 	var inside := builder.indoors(here)
 	RenderingServer.global_shader_parameter_set("shelter", Vector4(here.x, here.y, here.z, 3.4 if inside else 0.0))
 	var light := lerpf(1.0, 0.30, day.darkness())
 	_rain_paint.set_shader_parameter("light", light)
 	_snow_paint.set_shader_parameter("light", light)
+	_near_paint.set_shader_parameter("light", light)
 	_rain.position = here + Vector3(-0.6, HIGH, 0)
 	_rain.emitting = raining > 0.02
 	_rain.amount_ratio = clampf(raining, 0.05, 1.0)
-	_snow.position = here + Vector3(-1.5, HIGH * 0.72, -0.5)
-	_snow.emitting = snowing > 0.02
-	_snow.amount_ratio = clampf(snowing, 0.05, 1.0)
+	for each: GPUParticles3D in [_snow, _flurry, _near]:
+		each.position = here + Vector3(-2.2, HIGH * 0.85, -0.8)
+		each.emitting = snowing > 0.02
+		each.amount_ratio = clampf(snowing, 0.05, 1.0)
+	# The close ones pass between her and the camera.
+	var camera := get_viewport().get_camera_3d()
+	if camera:
+		_near.position = here.lerp(camera.global_position, 0.55) + Vector3(-1.5, 6.0, -0.5)
 	day.clouds = strength
 	day.chill = clampf((_now("day") - 20.0) / 32.0, 0.0, 1.0)
 
@@ -257,7 +287,7 @@ func _still(mi: MeshInstance3D) -> bool:
 
 
 func save() -> Dictionary:
-	return {"days": day.days, "falling": falling, "strength": strength, "most": _most, "left": _left, "last": _last, "snow": snow, "wet": wet}
+	return {"days": day.days, "falling": falling, "strength": strength, "most": _most, "left": _left, "last": _last, "snow": snow, "wet": wet, "ice": ice}
 
 
 func restore(from: Dictionary) -> void:
@@ -269,5 +299,15 @@ func restore(from: Dictionary) -> void:
 	_last = from.get("last", "")
 	snow = from.get("snow", 0.0)
 	wet = from.get("wet", 0.0)
+	ice = from.get("ice", 1.0 if winter() else 0.0)
+	_season = int(year())
+	_show()
+
+
+## A new game that begins in this season: "Winter" is already white and frozen.
+func begin(name_: String) -> void:
+	day.days = roundi(maxi(SEASONS.find(name_), 0) * Tuning.num("season_days"))
+	ice = 1.0 if winter() else 0.0
+	snow = 0.75 if winter() else 0.0
 	_season = int(year())
 	_show()

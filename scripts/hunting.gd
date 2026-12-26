@@ -208,7 +208,8 @@ func how_deep(x: float, z: float, room := 0.3) -> float:
 		for b in farm.bushes:
 			deep = maxf(deep, room + 0.6 - p.distance_to(Vector2(b.position.x, b.position.z)))
 	for s in builder.structures:
-		deep = maxf(deep, room + s.footprint - 0.3 - p.distance_to(Vector2(s.position.x, s.position.z)))
+		if s.kind != "carpet":
+			deep = maxf(deep, room + s.footprint - 0.3 - p.distance_to(Vector2(s.position.x, s.position.z)))
 	return maxf(deep, 0.0)
 
 

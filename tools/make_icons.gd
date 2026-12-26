@@ -233,7 +233,7 @@ func _model(id: String) -> Node3D:
 		var s := Structure.create(id)
 		m.add_child(s)
 		m.rotation.y = -0.6
-		m.set_meta("tilt", 0.62 if id in ["bed", "chest"] else 0.45)
+		m.set_meta("tilt", 0.62 if id in ["bed", "chest"] else 0.8 if id == "carpet" else 0.45)
 		return m
 	if id == "torch":
 		var g := _group(m, Vector3.ZERO, Vector3(0, 0, -0.5))
@@ -245,15 +245,15 @@ func _model(id: String) -> Node3D:
 		return m
 	if Items.clothes_part(id) != "":
 		var garment := Woman.garment(id)
-		garment.rotation.y = 0.75 if id == "linen_shoes" else 0.25
+		garment.rotation.y = PI + 0.45 if Items.is_pack(id) else 0.75 if id in ["linen_shoes", "leather_boots"] else 0.25
 		m.add_child(garment)
-		m.set_meta("tilt", 0.5 if id == "linen_shoes" else 0.1)
+		m.set_meta("tilt", 0.5 if id in ["linen_shoes", "leather_boots"] else 0.2 if Items.is_pack(id) else 0.1)
 		return m
-	if id in ["herb", "potion", "bandage", "cotton", "linen"]:
+	if id in ["herb", "potion", "bandage", "cotton", "linen", "leather"]:
 		var thing := HeldTool.build(id)
-		thing.rotation = {"herb": Vector3(0, 0.3, -0.25), "potion": Vector3(0, 0.0, -0.2), "bandage": Vector3(0, 0.75, 0), "cotton": Vector3(0, 0.3, 0), "linen": Vector3(0, 0.6, 0)}[id]
+		thing.rotation = {"herb": Vector3(0, 0.3, -0.25), "potion": Vector3(0, 0.0, -0.2), "bandage": Vector3(0, 0.5, 0), "cotton": Vector3(0, 0.0, 0), "linen": Vector3(0, 0.6, 0), "leather": Vector3(0, 0.6, 0)}[id]
 		m.add_child(thing)
-		m.set_meta("tilt", 0.55 if id == "linen" else 0.25)
+		m.set_meta("tilt", {"linen": 0.55, "leather": 0.6, "bandage": 0.85, "cotton": 0.35}.get(id, 0.25))
 		return m
 	if Items.kind_of(id) != "" or id in ["arrow", "iron_arrow"]:
 		return _tool(id)

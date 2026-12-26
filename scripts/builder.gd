@@ -51,6 +51,8 @@ func preview(kind: String, aim: Vector3) -> void:
 			problem = _aim_roof(aim)
 		"furniture":
 			problem = _aim_furniture(aim)
+		"rug":
+			problem = _aim_rug(aim)
 		_:
 			problem = _aim_free(aim)
 	_ghost.tint(problem == "")
@@ -262,6 +264,33 @@ func _aim_furniture(aim: Vector3) -> String:
 	return ""
 
 
+## Flat on the boards of a house, out from under the walls. Furniture can stand on it.
+func _aim_rug(aim: Vector3) -> String:
+	var home := floor_under(aim)
+	if home == null:
+		_put_ghost(aim, 0.0)
+		return "A carpet goes on a wooden floor."
+	_ghost.position = Vector3(aim.x, home.position.y, aim.z)
+	_ghost.rotation.y = home.rotation.y + _twist
+	var solids := _solids(home).filter(func(solid: Dictionary) -> bool: return solid.has("wall") or solid.has("edge"))
+	for i in 12:
+		var clear := true
+		for solid: Dictionary in solids:
+			var push := _overlap(_box(_ghost), solid, true)
+			if push != Vector2.ZERO:
+				_ghost.position += Vector3(push.x, 0, push.y)
+				clear = false
+		if clear:
+			break
+	var mine := _box(_ghost)
+	if floor_under(_ghost.position) == null or solids.any(func(solid: Dictionary) -> bool: return _overlap(mine, solid).length() > 0.01):
+		return "There isn't enough room here."
+	for s in _of("rug"):
+		if _overlap(mine, _box(s)) != Vector2.ZERO:
+			return "There's a carpet here already."
+	return ""
+
+
 ## Everything furniture can't go through around a square of floor: walls, the edge of the house and
 ## other furniture. Each is a box seen from above: middle, half its size, and which way it's turned.
 func _solids(home: Structure) -> Array[Dictionary]:
@@ -301,7 +330,7 @@ func _wall_box(s: Structure) -> Dictionary:
 
 
 func _square(at: Vector3, turned: float) -> Dictionary:
-	return {"at": Vector2(at.x, at.z), "half": Vector2.ONE * Structure.CELL / 2.0, "turn": turned}
+	return {"at": Vector2(at.x, at.z), "half": Vector2.ONE * Structure.CELL / 2.0, "turn": turned, "edge": true}
 
 
 ## Is the middle of the preview straight across from one of this box's sides?
@@ -461,7 +490,7 @@ func restore(kind: String, at: Vector3, turned: float, extra: Dictionary) -> voi
 ## Why this can't be packed up right now, or "".
 func stuck(s: Structure) -> String:
 	if not s.is_empty():
-		return "Empty the chest first." if s.kind == "chest" else "Take out your iron first."
+		return "Empty the chest first." if s.kind == "chest" else "Take out what's in it first."
 	if s.kind == "floor":
 		for other in structures:
 			if other == s or other.slot() in ["floor", "free"]:
@@ -471,7 +500,7 @@ func stuck(s: Structure) -> String:
 				var shared := _of("floor").any(func(f: Structure) -> bool: return f != s and f.covers(other.position, 0.1))
 				if not s.covers(other.position, 0.1) or shared:
 					continue
-			elif other.slot() == "furniture":
+			elif other.slot() in ["furniture", "rug"]:
 				# It may stand across two squares of floor.
 				if floor_under(other.position) == null or _overlap(_box(other), _square(s.position, s.rotation.y)) == Vector2.ZERO:
 					continue
@@ -515,6 +544,12 @@ func nearest(here: Vector3) -> Structure:
 				d = Vector2(maxf(absf(at.x) - Structure.CELL / 2.0, 0.0), at.y).length()
 				if d > 0.9:
 					continue
+			"rug":
+				var on := s.inside(ahead).abs()
+				var half: Vector2 = Structure.KINDS[s.kind]["half"]
+				if on.x > half.x or on.y > half.y or absf(s.position.y - here.y) > 1.2:
+					continue
+				d = 1.5
 			"roof", "floor":
 				if not s.covers(ahead):
 					continue
@@ -530,7 +565,7 @@ func usable(here: Vector3) -> Structure:
 	var best: Structure = null
 	var closest := 1.7
 	for s in structures:
-		if s.kind in ["door", "chest", "worktable", "furnace", "bench", "loom"]:
+		if s.kind in ["door", "chest"] or s.kind in Structure.STATIONS:
 			var d := _flat(s.position, here)
 			if d < closest:
 				closest = d

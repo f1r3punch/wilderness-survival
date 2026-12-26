@@ -1,4 +1,4 @@
-"""Plants, medicine, cotton, linen and the loom, as models/<name>.glb.
+"""Plants, medicine, cotton, linen, leather, the loom and other workshop things, as models/<name>.glb.
 Run:  blender -b --factory-startup -P tools/blender/make_items.py [-- potion loom]
 then: godot --path . --headless --import"""
 import sys, os
@@ -114,18 +114,399 @@ def weave(base=LINEN, seed=0, stripes=None):
 
 
 def bandage():
-    """A roll of linen lying on its side, with the loose end hanging."""
+    """A dressing: linen folded into a flat pad, tied round with a strip, and a red patch with a pale cross.
+    Flat and tied up on purpose: a roll of white cloth looks like something else entirely."""
+    layers = [box((0.0015 * (-1) ** i, -0.024 + i * 0.016, 0.001 * (i % 2)), (0.082 - 0.0018 * i, 0.0076, 0.058 - 0.001 * i), 0.007) for i in range(4)]
+    pad = blend(0.003, *layers)
+    f = lambda P: pad(P) + noise(P, 0.05, 12) * 0.0016
+    skin = lambda P: f(P) - 0.0024
+    c, s = np.cos(0.42), np.sin(0.42)
+    along = lambda P, k: np.abs(P[:, 0] * c + k * P[:, 2] * s + 0.004) - 0.0155
+    strap = lambda P: np.maximum(np.abs(skin(P)) - 0.0022, along(P, 1.0)) * 0.85
+    # The loose end of the strip, with its threads coming undone.
+    def tail(P):
+        t = np.clip((P[:, 0] - 0.060) / 0.075, 0, 1)
+        y = np.interp(P[:, 0], [0.060, 0.085, 0.110, 0.135], [-0.020, -0.030, -0.036, -0.033]); z = 0.028 + t * 0.022
+        gap = np.where(P[:, 0] > 0.118, 0.0020 - np.abs(np.mod((P[:, 2] - z) / 0.0065, 1.0) - 0.5) * 0.0065, -1.0)
+        return np.maximum(np.maximum(np.maximum(np.abs(P[:, 1] - y) - 0.0024, np.abs(P[:, 2] - z) - 0.0155), np.maximum(0.058 - P[:, 0], P[:, 0] - 0.135)), gap) * 0.75
+    patch = lambda P: np.maximum(np.maximum(np.abs(skin(P) - 0.0032) - 0.0022, box((-0.004, 0.034, 0.002), (0.034, 0.03, 0.034), 0.006, ry(0.12))(P)), 0.012 - P[:, 1])
+    def red(P, N):
+        p = (P - V(-0.004, 0, 0.002)) @ ry(0.12)
+        x, z = np.abs(p[:, 0]), np.abs(p[:, 2])
+        c = mix((0.68, 0.12, 0.10), (0.84, 0.20, 0.16), 0.5 + 0.5 * noise(P, 0.012, 4))
+        return mix(c, (0.50, 0.07, 0.07), step(0.027, 0.033, np.maximum(x, z)))
+    def plus(P):
+        p = (P - V(-0.004, 0, 0.002)) @ ry(0.12)
+        x, z = np.abs(p[:, 0]), np.abs(p[:, 2])
+        shape = np.minimum(np.maximum(x - 0.0068, z - 0.0205), np.maximum(z - 0.0068, x - 0.0205))
+        return np.maximum(np.maximum(np.abs(skin(P) - 0.0060) - 0.0018, shape), 0.012 - P[:, 1]) * 0.8
+    lo, hi = (-0.092, -0.045, -0.068), (0.092, 0.045, 0.068)
+    return [piece(f, lo, hi, 900, weave((0.95, 0.90, 0.78), 2), 0.95, voxel=0.0032, sharp=0.8, shade=0.014),
+            piece(blend(0.003, strap, tail), (-0.092, -0.045, -0.068), (0.145, 0.045, 0.068), 900, weave((0.80, 0.68, 0.48), 5), 0.95, voxel=0.0027, sharp=0.8, shade=0.012),
+            piece(patch, (-0.05, 0.010, -0.044), (0.042, 0.046, 0.048), 420, red, 0.9, voxel=0.0022, sharp=0.8, shade=0.008),
+            piece(plus, (-0.034, 0.012, -0.028), (0.026, 0.048, 0.032), 420, flat((0.99, 0.96, 0.88), 3, 0.03), 0.9, voxel=0.0014, sharp=0.8, shade=0.004)]
+
+
+def bandage_roll():
+    """What's left of the strip in her hand while she winds it on."""
     def roll(P):
         r = np.sqrt(P[:, 1] ** 2 + P[:, 2] ** 2); a = np.arctan2(P[:, 1], P[:, 2])
-        lines = 0.0022 * np.cos((r / 0.0105 - a / 6.2832) * 6.2832)
-        return np.maximum(r - 0.054, np.abs(P[:, 0]) - 0.045 - lines) * 0.8
-    tail = box((0, -0.060, 0.049), (0.0445, 0.052, 0.0045), 0.004, rx(0.10))
+        return np.maximum(r - 0.026, np.abs(P[:, 0]) - 0.030 - 0.0018 * np.cos((r / 0.0085 - a / 6.2832) * 6.2832)) * 0.8
+    tail = box((0, -0.036, 0.024), (0.0295, 0.036, 0.003), 0.0025, rx(0.12))
+    return [piece(blend(0.003, roll, tail), (-0.04, -0.085, -0.035), (0.04, 0.035, 0.045), 600, weave((0.88, 0.80, 0.64), 2), 0.95, voxel=0.0027, sharp=0.8, shade=0.012)]
+
+
+def facing(lean, spin, turn=0.0):
+    """Axes for a boll that points up, then leans `lean` toward `spin`."""
+    return ry(spin) @ rx(lean) @ ry(turn - spin)
+
+
+def boll(at, size, m, seed=0):
+    """Ripe cotton: five plump locks with deep creases between them, bulging out of an open husk."""
+    at = V(*at); m = np.asarray(m, np.float32)
+    def f(P):
+        p = (P - at) @ m / size
+        a = np.arctan2(p[:, 0], p[:, 2]); k = 6.2832 / 5
+        b = (np.mod(a / k + 0.5, 1.0) - 0.5) * k  # every lock is the same one, five times round
+        r = np.sqrt(p[:, 0] ** 2 + p[:, 2] ** 2)
+        x, z, y = r * np.sin(b), r * np.cos(b), p[:, 1]
+        q = np.stack([x / 0.44, (y - 0.10 + 0.10 * (z - 0.5)) / 0.66, (z - 0.50) / 0.50], axis=1)
+        d = (np.linalg.norm(q, axis=1) - 1.0) * 0.44
+        return (d + noise(p, 0.26, seed) * 0.028) * size * 0.8
+    return f
+
+
+def crease(spots):
+    """Whiter where a lock bulges, greyer down in the creases."""
     def paint(P, N):
-        r = np.sqrt(P[:, 1] ** 2 + P[:, 2] ** 2); a = np.arctan2(P[:, 1], P[:, 2])
-        c = weave((0.97, 0.94, 0.86), 2)(P, N)
-        spiral = (np.abs(P[:, 0]) > 0.040) * (np.cos((r / 0.0105 - a / 6.2832) * 6.2832) < -0.1) * (r < 0.055)
-        return mix(c, (0.66, 0.58, 0.46), spiral * 0.8)
-    return [piece(blend(0.004, roll, tail), (-0.06, -0.125, -0.065), (0.06, 0.065, 0.075), 1100, paint, 0.95, voxel=0.0032, sharp=0.8, shade=0.015)]
+        best = np.full(len(P), 1e9, np.float32); deep = np.zeros(len(P), np.float32)
+        for at, size, m in spots:
+            p = (P - V(*at)) @ np.asarray(m, np.float32) / size
+            d = np.linalg.norm(p, axis=1); a = np.arctan2(p[:, 0], p[:, 2]) / (6.2832 / 5)
+            edge = np.abs(np.mod(a + 0.5, 1.0) - 0.5) * 2 * np.clip(np.hypot(p[:, 0], p[:, 2]) * 1.6, 0.0, 1)
+            edge = np.maximum(edge, 1 - np.clip(np.hypot(p[:, 0], p[:, 2]) / 0.22, 0, 1))
+            deep = np.where(d < best, edge, deep); best = np.minimum(best, d)
+        return mix((1.0, 0.995, 0.965), (0.70, 0.65, 0.60), step(0.55, 1.0, deep) * 0.75)
+    return paint
+
+
+def husk(at, size, m, seed=0):
+    """The dried case it burst out of: five stiff brown points, one up each crease and curling out at the tip."""
+    at = V(*at); m = np.asarray(m, np.float32)
+    def f(P):
+        p = (P - at) @ m / size
+        k = 6.2832 / 5
+        b = (np.mod(np.arctan2(p[:, 0], p[:, 2]) / k, 1.0) - 0.5) * k
+        r = np.hypot(p[:, 0], p[:, 2]); q = np.sqrt(r * r + (p[:, 1] - 0.02) ** 2)
+        th = np.arctan2(r, -(p[:, 1] - 0.02))  # 0 underneath, half a turn on top
+        out = 0.86 + 0.42 * np.clip(th - 1.0, 0, 1) ** 1.6
+        wide = np.interp(th, [0.0, 0.5, 1.0, 1.95], [0.60, 0.40, 0.30, 0.0])
+        return np.maximum(np.maximum(np.abs(q - out) - 0.052, np.abs(b) * r * 0.95 - wide), th - 1.95) * size * 0.6
+    return f
+
+
+def lobed(at, yaw, pitch, size):
+    """A cotton leaf: three pointed lobes, like a maple's."""
+    return blend(0.004, leaf(at, yaw, pitch, size, size * 0.30, 0.0045, 0.35), leaf(at, yaw + 0.80, pitch * 0.8, size * 0.74, size * 0.24, 0.0045, 0.35),
+                 leaf(at, yaw - 0.80, pitch * 0.8, size * 0.74, size * 0.24, 0.0045, 0.35))
+
+
+HUSK = (0.45, 0.27, 0.14)
+
+
+def cotton():
+    """A cut sprig: three open bolls on a woody twig with its leaves still on."""
+    spots = [((-0.062, 0.030, 0.045), 0.082, facing(0.75, -0.35, 0.2)), ((0.078, 0.052, 0.010), 0.070, facing(0.85, 0.75, 0.9)), ((-0.004, 0.142, -0.020), 0.072, facing(0.55, 0.1, 0.5))]
+    base = [np.array(at) - np.array(m)[:, 1] * s * 0.80 for at, s, m in spots]
+    twig = [path(curve([b, (b[0] * 0.55, b[1] - 0.045, b[2] * 0.5 - 0.02), (0.004, -0.100 + 0.02 * i, -0.02), (0.0, -0.175, -0.01)], 5), [0.0062] * 5 + [0.0070] * 5 + [0.0085] * 6) for i, b in enumerate(base)]
+    leaves = union(lobed((0.004, -0.085, -0.01), 1.45, 0.25, 0.135), lobed((0.0, -0.110, -0.01), -1.35, 0.10, 0.125))
+    lo, hi = (-0.17, -0.20, -0.13), (0.18, 0.24, 0.15)
+    return [piece(union(*[boll(at, s, m, i) for i, (at, s, m) in enumerate(spots)]), (-0.16, -0.07, -0.11), (0.17, 0.23, 0.14), 2000, crease(spots), 1.0, voxel=0.0040, sharp=None, shade=0.022),
+            piece(union(*twig, *[husk(at, s, m) for at, s, m in spots]), lo, hi, 1500, flat(HUSK, 5, 0.28), 0.9, voxel=0.0036, sharp=0.9),
+            piece(leaves, lo, hi, 420, greens((0.36, 0.55, 0.23), 7), 0.85, voxel=0.0042, sharp=0.9)]
+
+
+COTTON_SPOTS = [(-0.33, -0.30, 0.0), (0.31, -0.33, 1.1), (-0.30, 0.32, 2.2), (0.34, 0.29, 3.4)]
+
+
+def _bolls():
+    """Four to a bush, each as (where, how big, which way it faces, the bush it's on)."""
+    out = []
+    for x, z, a in COTTON_SPOTS:
+        for k in range(4):
+            b = a + k * 1.571; r = 0.155 if k else 0.03
+            out.append(((x + np.sin(b) * r, 0.70 if k == 0 else 0.60 - 0.075 * k, z + np.cos(b) * r), 0.074 - 0.003 * k, facing(0.15 if k == 0 else 0.55, b, k), (x, z)))
+    return out
+
+
+def cotton_plant():
+    """The bushes, one square of soil's worth: woody stems, side branches and pointed three-lobed leaves."""
+    stems, leaves = [], []
+    for x, z, a in COTTON_SPOTS:
+        stems.append(path([(x, 0, z), (x + 0.012, 0.3, z), (x, 0.62, z)], [0.015, 0.012, 0.007]))
+        for k in range(8):
+            b = a + 0.8 + k * 2.4; y = 0.13 + k * 0.055
+            leaves.append(lobed((x + np.sin(b) * 0.03, y, z + np.cos(b) * 0.03), b, 0.40, 0.215 - 0.010 * k))
+    for at, s, m, (x, z) in _bolls():
+        under = np.array(at) - m[:, 1] * s * 0.8
+        stems.append(path(curve([(x, at[1] - 0.20, z), ((x + under[0]) / 2, under[1] - 0.05, (z + under[2]) / 2), under], 4), 0.0075))
+    lo, hi = (-0.62, 0.0, -0.62), (0.62, 0.72, 0.62)
+    return [piece(union(*leaves), lo, hi, 3200, greens((0.33, 0.52, 0.22), 7), 0.85, voxel=0.0080, sharp=0.9, shade=0.05),
+            piece(union(*stems), lo, hi, 900, flat((0.44, 0.30, 0.17), 5, 0.25), 0.9, voxel=0.0072, sharp=0.9)]
+
+
+def cotton_bolls():
+    b = _bolls()
+    lo, hi = (-0.64, 0.24, -0.64), (0.64, 0.84, 0.64)
+    return [piece(union(*[boll(at, s, m, i) for i, (at, s, m, _) in enumerate(b)]), lo, hi, 4200, crease([q[:3] for q in b]), 1.0, voxel=0.0078, sharp=None, shade=0.022),
+            piece(union(*[husk(at, s, m) for at, s, m, _ in b]), lo, hi, 2000, flat(HUSK, 5, 0.28), 0.9, voxel=0.0068, sharp=0.9)]
+
+
+def leaping_fish():
+    """A trout, nose along +z, bent as if it's thrashing."""
+    bend = lambda P: np.column_stack([P[:, 0] - 0.05 * np.clip(-P[:, 2] / 0.17, 0, 1.4) ** 2, P[:, 1], P[:, 2]])
+    def body(P):
+        q = bend(P); t = np.clip((q[:, 2] + 0.15) / 0.33, 0, 1)
+        r = 0.056 * np.sin(np.pi * np.clip(t, 0.001, 0.999) ** 0.62) ** 0.72 + 0.010
+        return np.maximum(np.hypot(q[:, 0] / 0.60, q[:, 1]) - r, np.maximum(-0.155 - q[:, 2], q[:, 2] - 0.182)) * 0.6
+    def fins(P):
+        q = bend(P); y, z = q[:, 1], q[:, 2]
+        tail = poly2([(-0.135, 0.012), (-0.225, 0.070), (-0.195, 0.0), (-0.225, -0.066), (-0.135, -0.012)], z, y)
+        back = poly2([(0.050, 0.045), (0.010, 0.092), (-0.035, 0.078), (-0.030, 0.040)], z, y)
+        under = poly2([(-0.030, -0.035), (-0.075, -0.075), (-0.080, -0.030)], z, y)
+        side = np.maximum(poly2([(0.075, -0.018), (0.015, -0.062), (0.020, -0.022)], z, y), 0.022 - np.abs(P[:, 0]))
+        return np.minimum(np.maximum(np.minimum(np.minimum(tail, back), under), np.abs(q[:, 0]) - 0.0042), np.maximum(side, np.abs(np.abs(P[:, 0]) - 0.034) - 0.0042)) * 0.8
+    eyes = union(ball((0.0235, 0.012, 0.112), 0.0085), ball((-0.0235, 0.012, 0.112), 0.0085))
+    body = blend(0.012, body, ball((0, -0.002, 0.172), (0.012, 0.016, 0.022)))
+    def paint(P, N):
+        c = mix((0.93, 0.93, 0.88), (0.29, 0.45, 0.42), step(-0.004, 0.030, P[:, 1]))
+        c = mix(c, (0.93, 0.50, 0.47), np.exp(-((P[:, 1] - 0.004) / 0.011) ** 2) * 0.75 * step(0.15, 0.08, P[:, 2]))
+        return mix(c, (0.13, 0.20, 0.20), step(0.45, 0.8, noise(P, 0.013, 8)) * step(0.0, 0.02, P[:, 1]) * 0.8)
+    return [piece(body, (-0.06, -0.075, -0.17), (0.12, 0.075, 0.205), 900, paint, 0.25, voxel=0.0036, sharp=None, shade=0.004),
+            piece(fins, (-0.06, -0.085, -0.24), (0.16, 0.10, 0.13), 480, flat((0.55, 0.52, 0.40), 3), 0.4, voxel=0.0036, sharp=0.7, shade=0.008),
+            piece(eyes, (-0.036, 0.000, 0.100), (0.036, 0.024, 0.124), 120, flat((0.04, 0.04, 0.05), 1), 0.15, voxel=0.0024, sharp=None, shade=0.004)]
+
+
+TAN = (0.66, 0.38, 0.18)
+
+
+def grain(base=TAN, seed=0):
+    def paint(P, N):
+        c = mix(np.array(base) * 0.76, np.array(base) * 1.16, 0.5 + 0.35 * noise(P, 0.07, seed) + 0.15 * noise(P, 0.012, seed + 1))
+        return mix(c, np.array(base) * V(1.35, 1.35, 1.35), step(0.5, 1.0, N[:, 1]) * 0.2)
+    return paint
+
+
+def leather():
+    """A tanned hide folded over on itself, with a coil of lace lying on top."""
+    def fold(P):
+        w = noise(P * V(1, 0.3, 1), 0.10, 4) * 0.006
+        a = box((0, -0.036, 0), (0.150, 0.0085, 0.108), 0.008)(P + np.column_stack([0 * w, w, 0 * w]))
+        b = box((0.004, -0.010, 0.002), (0.146, 0.0085, 0.104), 0.008)(P + np.column_stack([0 * w, w, 0 * w]))
+        c = box((-0.004, 0.016, -0.004), (0.140, 0.0085, 0.100), 0.008)(P + np.column_stack([0 * w, w, 0 * w]))
+        turn = lambda y: np.maximum(np.abs(np.hypot(P[:, 0] + 0.142 * np.sign(y + 0.02) * 1.0, P[:, 1] + w - y) - 0.013) - 0.0085, np.abs(P[:, 2]) - 0.102)
+        left = np.maximum(np.abs(np.hypot(P[:, 0] + 0.146, P[:, 1] + w + 0.023) - 0.013) - 0.0082, np.maximum(np.abs(P[:, 2]) - 0.104, P[:, 0] + 0.146))
+        right = np.maximum(np.abs(np.hypot(P[:, 0] - 0.140, P[:, 1] + w - 0.003) - 0.013) - 0.0082, np.maximum(np.abs(P[:, 2]) - 0.102, 0.140 - P[:, 0]))
+        return np.minimum(smin(np.minimum(a, b), c, 0.002), np.minimum(left, right)) * 0.8
+    coil = path([(np.cos(t) * (0.030 + 0.0016 * t) - 0.055, 0.030 + 0.0008 * t + 0.003 * np.sin(t * 1.7), np.sin(t) * (0.026 + 0.0014 * t) - 0.022) for t in np.linspace(0, 19.2, 70)] + [(0.035, 0.033, 0.030), (0.065, 0.031, 0.048), (0.090, 0.030, 0.040)], 0.0046)
+    lo, hi = (-0.19, -0.065, -0.13), (0.19, 0.07, 0.13)
+    return [piece(fold, lo, hi, 1500, grain(TAN, 3), 0.55, voxel=0.0042, sharp=0.8, shade=0.018),
+            piece(coil, (-0.14, 0.012, -0.10), (0.11, 0.062, 0.10), 1000, flat((0.36, 0.20, 0.10), 2), 0.7, voxel=0.0030, sharp=None, shade=0.008)]
+
+
+LEAN = 0.20  # how far the frame leans back
+
+
+def _leaned(f):
+    return turned(f, rx(-LEAN), (0, 0.12, 0.10))
+
+
+def tanning_rack():
+    """A frame of lashed poles for stretching a hide, leaning back on two props, with a tub of bark water and
+    a scraper. Its front, where you stand, faces z."""
+    out = []; n = 0
+    bark = (0.55, 0.37, 0.22)
+    def pole(a, b, r, seed, base=bark, tris=300):
+        rod = limb(a, b, r, r * 0.86); a_, b_ = V(*a), V(*b)
+        f = lambda P: rod(P) + noise(P, 0.10, seed) * 0.004
+        pad = r + 0.03
+        return Part(_leaned(f) if base is bark else f, np.minimum(a_, b_) - V(pad, pad, 0.42), np.maximum(a_, b_) + V(pad, pad, 0.42), 0.0105, tris, wood(base, seed, True), 0.85, name="pole", shade=0.04)
+    out += [pole((-0.66, 0.0, 0.10), (-0.60, 1.72, 0.10), 0.047, 1), pole((0.66, 0.0, 0.10), (0.60, 1.76, 0.10), 0.047, 2),
+            pole((-0.80, 1.55, 0.135), (0.80, 1.52, 0.135), 0.042, 3), pole((-0.78, 0.30, 0.135), (0.78, 0.27, 0.135), 0.040, 4)]
+    for x in (-0.60, 0.60):  # the props behind
+        rod = limb((x * 1.04, 1.36, -0.16), (x * 1.12, 0.0, -0.58), 0.036, 0.040); lo = V(min(x * 1.04, x * 1.12) - 0.07, -0.05, -0.66); hi = V(max(x * 1.04, x * 1.12) + 0.07, 1.46, -0.08)
+        out.append(Part(rod, lo, hi, 0.0105, 220, wood(DARK, 7 + int(x > 0), True), 0.85, name="prop", shade=0.04))
+    knots = []
+    for x, y in ((-0.606, 1.545), (0.606, 1.525), (-0.65, 0.297), (0.65, 0.272)):
+        for s in (1, -1):
+            knots.append(_leaned(turned(ring((x, y, 0.118), 0, 0.066, 0.0085, 1.0), rz(0.78 * s), (x, y, 0.118))))
+            knots.append(_leaned(turned(ring((x, y, 0.118), 0, 0.066, 0.0085, 1.0), rz(0.78 * s) @ np.eye(3, dtype=np.float32), (x + 0.012, y, 0.118))))
+    out.append(piece(union(*knots), (-0.80, 0.18, -0.32), (0.80, 1.68, 0.30), 1500, flat(ROPE, 3), 0.95, voxel=0.0066, sharp=None))
+    # The tub: staves and two bands, half full of brown bark water.
+    tub = lambda P: np.maximum(np.abs(np.hypot(P[:, 0] - 0.50, P[:, 2] - 0.34) - np.interp(P[:, 1], [0, 0.26], [0.150, 0.180])) - 0.014, np.maximum(-P[:, 1], P[:, 1] - 0.26)) * 0.85
+    def staves(P, N):
+        a = np.arctan2(P[:, 0] - 0.50, P[:, 2] - 0.34) / 6.2832 * 12
+        c = mix(np.array(PALE) * 0.85, np.array(PALE) * 1.1, 0.5 + 0.5 * np.sin(np.floor(a) * 5.0))
+        c = mix(c, (0.26, 0.15, 0.08), (np.abs(np.mod(a, 1.0) - 0.5) > 0.43) * 0.8)
+        band = (np.abs(P[:, 1] - 0.065) < 0.016) | (np.abs(P[:, 1] - 0.195) < 0.016)
+        return mix(c, (0.40, 0.26, 0.14), band * 0.9)
+    out.append(piece(tub, (0.28, -0.01, 0.12), (0.72, 0.28, 0.56), 1100, staves, 0.85, voxel=0.0072, sharp=0.7))
+    out.append(piece(lambda P: np.maximum(np.hypot(P[:, 0] - 0.50, P[:, 2] - 0.34) - 0.166, np.abs(P[:, 1] - 0.185) - 0.012), (0.30, 0.16, 0.14), (0.70, 0.21, 0.54), 120, flat((0.34, 0.17, 0.07), 3, 0.2), 0.15, voxel=0.0085))
+    # A scraper with two handles, left leaning on the tub, and strips of bark.
+    out.append(shaft([(0.20, 0.022, 0.42), (0.27, 0.10, 0.46), (0.345, 0.205, 0.44)], 0.014, PALE, 180, 5))
+    out.append(piece(turned(blade([(0.225, 0.045), (0.265, 0.030), (0.335, 0.130), (0.300, 0.150)], 0.005, 0.25, 2, 0.455), np.eye(3, dtype=np.float32)), (0.20, 0.01, 0.43), (0.36, 0.17, 0.48), 90, flat((0.60, 0.62, 0.66), 2), 0.35, 0.6, voxel=0.0042))
+    return out
+
+
+def _hide_outline():
+    """Half of a stretched hide, and its mirror image: neck at the top, four legs, tail end at the bottom."""
+    half = [(0.00, 0.565), (0.085, 0.555), (0.120, 0.470), (0.235, 0.455), (0.375, 0.545), (0.455, 0.470), (0.360, 0.330), (0.300, 0.140), (0.300, -0.090),
+            (0.345, -0.290), (0.470, -0.430), (0.400, -0.520), (0.260, -0.455), (0.120, -0.470), (0.050, -0.560), (0.00, -0.570)]
+    return half + [(-x, y) for x, y in half[-2:0:-1]]
+
+
+def tanning_hide():
+    """The hide itself, laced into the frame. Only there while something is being tanned."""
+    out = _hide_outline(); mid = 0.905
+    lace = [(0.0, 0.555), (0.365, 0.530), (0.445, 0.465), (0.300, 0.05), (0.330, -0.26), (0.455, -0.435), (0.390, -0.505), (0.0, -0.560), (0.165, -0.455)]
+    ends = [(0.0, 0.640), (0.42, 0.635), (0.605, 0.56), (0.615, 0.05), (0.625, -0.28), (0.635, -0.50), (0.42, -0.625), (0.0, -0.625), (0.19, -0.625)]
+    def skin(P):
+        x, y = P[:, 0], P[:, 1] - mid
+        d = poly2(out, x, y)
+        sag = 0.030 * np.clip(-d / 0.22, 0, 1) ** 1.5
+        return np.maximum(np.abs(P[:, 2] - 0.135 + sag + noise(P, 0.16, 3) * 0.006) - 0.0085, d) * 0.8
+    def paint(P, N):
+        d = poly2(out, P[:, 0], P[:, 1] - mid)
+        c = mix((0.80, 0.55, 0.33), (0.62, 0.36, 0.18), 0.5 + 0.5 * noise(P, 0.16, 6))
+        c = mix(c, (0.92, 0.74, 0.52), np.exp(-(P[:, 0] / 0.07) ** 2) * 0.5)
+        return mix(c, (0.44, 0.24, 0.12), step(-0.035, 0.0, d) * 0.75)
+    cords = [limb((s * a[0], mid + a[1], 0.140), (s * b[0], mid + b[1], 0.135), 0.0062, 0.0062) for a, b in zip(lace, ends) for s in ((1, -1) if a[0] else (1,))]
+    m = 0.55
+    back = lambda f: _leaned(f)
+    # Painted in its own flat space, then leaned back with the frame.
+    un = lambda P: (P - V(0, 0.12, 0.10)) @ rx(-LEAN) + V(0, 0.12, 0.10)
+    lo, hi = (-0.70, 0.22, -0.32), (0.70, 1.60, 0.24)
+    return [piece(back(skin), lo, hi, 1500, lambda P, N: paint(un(P), N), 0.75, voxel=0.0090, sharp=0.9, shade=0.03),
+            piece(back(union(*cords)), lo, hi, 700, flat(ROPE, 4), 0.95, voxel=0.0072, sharp=None, shade=0.01)]
+
+
+def cauldron():
+    """A big iron pot hanging from three lashed poles over a ring of stones. The brew and the flames are the game's."""
+    out = []
+    top = V(0, 1.52, 0)
+    for i in range(3):
+        a = i * 2.0944 + 1.047
+        foot = V(np.sin(a) * 0.62, 0, np.cos(a) * 0.62); tip = top - (foot - top * V(1, 0, 1)) * V(0.14, 0, 0.14) + V(0, 0.16, 0)
+        rod = limb(foot, tip, 0.040, 0.030)
+        lo, hi = np.minimum(foot, tip) - 0.06, np.maximum(foot, tip) + 0.06
+        out.append(Part(lambda P, rod=rod, i=i: rod(P) + noise(P, 0.10, i) * 0.004, lo, hi, 0.0105, 260, wood((0.55, 0.37, 0.22), i, True), 0.85, name="pole", shade=0.04))
+    out.append(piece(union(*[turned(ring((0, 1.50 + 0.016 * k, 0), 1, 0.062, 0.0095), rx(0.15 * (k % 2)), (0, 1.5, 0)) for k in range(4)]), (-0.10, 1.44, -0.10), (0.10, 1.60, 0.10), 500, flat(ROPE, 3), 0.95, voxel=0.0062, sharp=None))
+    iron = (0.25, 0.26, 0.29); c = V(0, 0.62, 0)
+    links = [ring((0, 1.42 - k * 0.062, 0), 0 if k % 2 else 2, 0.026, 0.0075, 1.0) for k in range(5)]
+    out.append(piece(union(*links), (-0.05, 1.10, -0.05), (0.05, 1.47, 0.05), 700, flat((0.40, 0.41, 0.45), 2), 0.45, 0.6, voxel=0.0050, sharp=None))
+    def pot(P):
+        p = P - c; r = np.hypot(p[:, 0], p[:, 2]); y = p[:, 1]
+        belly = np.sqrt((r / 0.355) ** 2 + (y / 0.300) ** 2); d = (belly - 1) * 0.30
+        wall = np.maximum(np.abs(d + 0.016) - 0.016, y - 0.195)
+        neck = np.maximum(np.abs(r - np.interp(y, [0.17, 0.25], [0.285, 0.315])) - 0.016, np.abs(y - 0.205) - 0.045)
+        lip = np.hypot(r - 0.318, y - 0.250) - 0.022
+        band = np.hypot(r - np.sqrt(np.clip(1 - (y / 0.30) ** 2, 0, 1)) * 0.355, y - 0.02) - 0.014
+        return smin(smin(smin(wall, neck, 0.02), lip, 0.012), band, 0.010) * 0.8 + noise(P, 0.05, 3) * 0.0014
+    legs = [limb((np.sin(a) * 0.20, 0.40, np.cos(a) * 0.20), (np.sin(a) * 0.27, 0.27, np.cos(a) * 0.27), 0.032, 0.022) for a in (0.0, 2.0944, 4.1888)]
+    def rust(P, N):
+        k = mix(iron, np.array(iron) * 1.5, step(0.0, 0.9, noise(P, 0.05, 4)) * 0.6)
+        k = mix(k, (0.42, 0.24, 0.14), step(0.35, 0.9, noise(P, 0.09, 9)) * 0.45)
+        return mix(k, (0.09, 0.08, 0.08), step(0.62, 0.36, P[:, 1]) * 0.7)
+    out.append(piece(blend(0.02, pot, *legs), (-0.40, 0.23, -0.40), (0.40, 0.92, 0.40), 3000, rust, 0.55, 0.45, voxel=0.0088, sharp=0.7, shade=0.03))
+    ears = union(ring((0.345, 0.835, 0), 2, 0.034, 0.011), ring((-0.345, 0.835, 0), 2, 0.034, 0.011))
+    bail = path([(np.cos(t) * 0.345, 0.85 + np.sin(t) * 0.300, 0) for t in np.linspace(0, np.pi, 17)], 0.0115)
+    out.append(piece(union(ears, bail), (-0.41, 0.77, -0.05), (0.41, 1.18, 0.05), 700, flat((0.36, 0.37, 0.41), 2), 0.45, 0.6, voxel=0.0070, sharp=None))
+    # Round the fire.
+    for i in range(9):
+        a = i * 0.698 + 0.1; R = 0.43 + 0.02 * (i % 2); s = 0.082 + 0.014 * ((i * 7) % 3)
+        at = (np.sin(a) * R, 0.045, np.cos(a) * R)
+        f = ball(at, (s * 1.15, s * 0.85, s)); at = V(*at)
+        out.append(Part(lambda P, f=f, i=i: f(P) + noise(P, 0.08, i) * 0.012, at - 0.14, at + 0.14, 0.0125, 90, stone(STONE if i % 3 else (0.48, 0.45, 0.43), i), 0.9, name="stone", sharp=0.6, shade=0.04))
+    for i in range(4):
+        a = i * 0.785 + 0.3; v = V(np.sin(a), 0, np.cos(a)) * 0.27
+        rod = limb(-v + V(0, 0.055 + 0.025 * (i % 2), 0), v + V(0, 0.075 + 0.025 * (i % 2), 0), 0.038, 0.034)
+        out.append(Part(rod, (-0.33, 0.0, -0.33), (0.33, 0.16, 0.33), 0.0095, 150, lambda P, N: mix((0.36, 0.22, 0.13), (0.10, 0.08, 0.07), step(0.26, 0.10, np.hypot(P[:, 0], P[:, 2]))), 0.9, name="log", shade=0.03))
+    return out
+
+
+class Rug:
+    """The carpet is woven as a grid of little coloured squares, so its pattern stays crisp."""
+    rough, metal = 1.0, 0.0
+    W, D = 1.05, 0.70  # half its size
+
+    def paint(self, x, z):
+        """Colour at a spot: x across, z along, both -1 to 1. Bands, zigzags and diamonds, as in old folk rugs."""
+        cream, red, blue, gold, brown = (0.93, 0.87, 0.74), (0.66, 0.23, 0.17), (0.20, 0.34, 0.46), (0.86, 0.62, 0.26), (0.36, 0.22, 0.15)
+        X, Z = abs(x) * self.W, abs(z) * self.D
+        rim = min(self.W - X, self.D - Z)
+        if rim < 0.045: return brown
+        if rim < 0.075: return gold
+        if rim < 0.165:
+            t = (X if self.D - Z < self.W - X else Z) / 0.12
+            return cream if abs((t % 1.0) - 0.5) * 0.09 * 2 < rim - 0.075 else blue
+        if rim < 0.19: return gold
+        for cx in (0.0, 0.58):
+            d = abs(X - cx) / 0.29 + Z / 0.44
+            if d < 1.0:
+                return red if d < 0.18 else cream if d < 0.36 else blue if d < 0.60 else gold if d < 0.74 else cream if d < 0.86 else brown
+        return (0.72, 0.29, 0.21)
+
+    def build(self, mat):
+        import random
+        rnd = random.Random(4); nx, nz = 70, 46
+        verts, faces, cols = [], [], []
+        def bump(x, z):
+            e = max(abs(x) - 0.93, 0) / 0.07 + max(abs(z) - 0.90, 0) / 0.10
+            return 0.021 + 0.0035 * np.sin(x * 5.0 + z * 3.0) - 0.005 * min(e, 1)
+        for j in range(nz + 1):
+            for i in range(nx + 1):
+                x, z = i / nx * 2 - 1, j / nz * 2 - 1
+                verts.append((x * self.W, bump(x, z), z * self.D + 0.006 * np.sin(x * 7)))
+        for j in range(nz):
+            for i in range(nx):
+                a = j * (nx + 1) + i
+                faces.append((a, a + nx + 1, a + nx + 2, a + 1))
+                c = np.array(self.paint((i + 0.5) / nx * 2 - 1, (j + 0.5) / nz * 2 - 1))
+                cols.append(c * (0.93 + 0.10 * rnd.random()) * (1.04 if (i + j) % 2 else 0.96))
+        # Its edge, down to the ground, and tassels at both ends.
+        rim = [j * (nx + 1) for j in range(nz + 1)] + [nz * (nx + 1) + i for i in range(1, nx + 1)] + [j * (nx + 1) + nx for j in range(nz - 1, -1, -1)] + [i for i in range(nx - 1, 0, -1)]
+        low = []
+        for k in rim:
+            v = verts[k]; low.append(len(verts)); verts.append((v[0] * 1.004, 0.0, v[2] * 1.004))
+        for k in range(len(rim)):
+            n = (k + 1) % len(rim)
+            faces.append((rim[k], low[k], low[n], rim[n])); cols.append(np.array((0.30, 0.18, 0.12)))
+        for side in (-1, 1):
+            for t in range(24):
+                z = (t + 0.5) / 24 * 2 - 1; z *= self.D * 0.97
+                x = side * self.W; w = 0.011; l = 0.085 + rnd.random() * 0.02; b = rnd.uniform(-0.016, 0.016); k = len(verts)
+                verts += [(x, 0.012, z - w), (x, 0.012, z + w), (x + side * l * 0.45, 0.022, z - w * 0.8 + b * 0.4), (x + side * l * 0.45, 0.022, z + w * 0.8 + b * 0.4), (x + side * l, 0.005, z - w * 1.5 + b), (x + side * l, 0.005, z + w * 1.5 + b)]
+                for q in ((k, k + 1, k + 3, k + 2), (k + 2, k + 3, k + 5, k + 4)):
+                    faces.append(q if side > 0 else q[::-1]); cols.append(np.array((0.94, 0.88, 0.75)) * rnd.uniform(0.88, 1.0))
+        me = bpy.data.meshes.new("carpet")
+        me.from_pydata([(float(x), float(-z), float(y)) for x, y, z in verts], [], faces)
+        att = me.color_attributes.new("Color", "FLOAT_COLOR", "CORNER")
+        n = 0
+        for f, c in zip(faces, cols):
+            for _ in f:
+                att.data[n].color = (*[float(q) for q in lin(np.clip(c, 0, 1))], 1.0); n += 1
+        for p in me.polygons:
+            p.use_smooth = False
+        me.color_attributes.render_color_index = 0; me.color_attributes.active_color_index = 0
+        me.materials.append(mat)
+        ob = bpy.data.objects.new("carpet", me)
+        bpy.context.scene.collection.objects.link(ob)
+        return ob
+
+
+def carpet():
+    """A woven rug with a pattern of diamonds, 2.1 by 1.4 metres."""
+    return [Rug()]
 
 
 def wrap():
@@ -143,63 +524,8 @@ def wrap():
     return [piece(f, (-0.075, -0.08, -0.075), (0.075, 0.08, 0.075), 700, paint, 0.95, voxel=0.0033, sharp=0.8, shade=0.012)]
 
 
-def boll(at, size, seed=0):
-    """Ripe cotton bursting out: four soft lumps."""
-    at = V(*at); lumps = []
-    for i in range(4):
-        a = i * np.pi / 2 + seed
-        lumps.append(ball(at + V(np.cos(a) * 0.45, 0.05, np.sin(a) * 0.45) * size, V(0.62, 0.70, 0.62) * size))
-    lumps.append(ball(at + V(0, 0.38, 0) * size, V(0.55, 0.5, 0.55) * size))
-    f = blend(size * 0.16, *lumps)
-    return lambda P: f(P) + noise(P, size * 0.35, int(seed * 10)) * size * 0.06
-
-
-def husk(at, size, seed=0):
-    at = V(*at)
-    return union(*[leaf(at + V(0, -0.75, 0) * size, seed + 0.785 + i * np.pi / 2, 0.75, size * 1.35, size * 0.34, size * 0.07, -0.5) for i in range(4)])
-
-
 def fluff(P, N):
     return mix((0.90, 0.88, 0.86), (1.0, 0.995, 0.97), 0.5 + 0.5 * noise(P, 0.03, 4) + N[:, 1] * 0.3)
-
-
-def cotton():
-    spots = [((-0.055, 0.0, 0.03), 0.060, 0.3), ((0.065, 0.005, 0.0), 0.056, 0.9), ((0.0, 0.075, -0.03), 0.058, 1.4)]
-    twig = [path(curve([(a[0], a[1] - 0.045, a[2]), (a[0] * 0.5, -0.07, 0), (0, -0.13, 0.0)], 5), 0.0065) for a, _, _ in spots]
-    return [piece(union(*[boll(*s) for s in spots]), (-0.14, -0.06, -0.12), (0.15, 0.15, 0.12), 1300, fluff, 1.0, voxel=0.0046, sharp=None, shade=0.03),
-            piece(union(*twig, *[husk(*s) for s in spots]), (-0.17, -0.15, -0.15), (0.17, 0.10, 0.15), 800, flat((0.47, 0.30, 0.17), 5, 0.25), 0.9, voxel=0.0042, sharp=0.9)]
-
-
-COTTON_SPOTS = [(-0.33, -0.30, 0.0), (0.31, -0.33, 1.1), (-0.30, 0.32, 2.2), (0.34, 0.29, 3.4)]
-
-
-def _bolls():
-    out = []
-    for x, z, a in COTTON_SPOTS:
-        for k in range(5):
-            b = a + k * 1.26; r = 0.15 if k else 0.02
-            out.append(((x + np.sin(b) * r, 0.62 - 0.085 * (k % 3) - (0.0 if k == 0 else 0.05), z + np.cos(b) * r), 0.052 + 0.004 * (k % 2), b))
-    return out
-
-
-def cotton_plant():
-    """The bushes, one square of soil's worth."""
-    parts = []
-    for x, z, a in COTTON_SPOTS:
-        parts.append(limb((x, 0, z), (x, 0.52, z), 0.014, 0.009))
-        for k in range(10):
-            b = a + k * 2.4; y = 0.10 + k * 0.042
-            parts.append(leaf((x, y, z), b, 0.35 + 0.03 * k, 0.225 - 0.008 * k, 0.062 - 0.002 * k, 0.0075, 0.55))
-    for (at, s, b) in _bolls():
-        x, z, _ = min(COTTON_SPOTS, key=lambda c: (c[0] - at[0]) ** 2 + (c[1] - at[2]) ** 2)
-        parts.append(limb((x, at[1] - 0.16, z), (at[0], at[1] - 0.045, at[2]), 0.0075, 0.0065))
-    return [piece(union(*parts), (-0.62, 0.0, -0.62), (0.62, 0.66, 0.62), 4200, greens((0.33, 0.50, 0.22), 7), 0.85, voxel=0.0085, sharp=0.9, shade=0.05)]
-
-
-def cotton_bolls():
-    b = _bolls()
-    return [piece(union(*[boll(*s) for s in b]), (-0.62, 0.34, -0.62), (0.62, 0.74, 0.62), 3000, fluff, 1.0, voxel=0.0085, sharp=None, shade=0.03),
-            piece(union(*[husk(*s) for s in b]), (-0.62, 0.32, -0.62), (0.62, 0.74, 0.62), 1500, flat((0.50, 0.33, 0.18), 5, 0.25), 0.9, voxel=0.0075, sharp=0.9)]
 
 
 def linen():
@@ -262,7 +588,7 @@ def loom():
     out.append(piece(ball((0.30, 0.955, 0.18), (0.085, 0.020, 0.024)), (0.2, 0.92, 0.14), (0.40, 0.99, 0.22), 130, flat((0.50, 0.30, 0.16), 2), 0.6, voxel=0.005))
     basket = lambda P: np.maximum(np.abs(np.sqrt((P[:, 0] + 0.42) ** 2 + (P[:, 2] + 0.02) ** 2) - np.interp(P[:, 1], [0, 0.24], [0.15, 0.19])) - 0.013 - 0.004 * np.sin(P[:, 1] * 160) * np.sin(np.arctan2(P[:, 0] + 0.42, P[:, 2] + 0.02) * 14), np.maximum(-P[:, 1], P[:, 1] - 0.24)) * 0.8
     out.append(piece(basket, (-0.64, -0.01, -0.24), (-0.20, 0.26, 0.20), 800, flat((0.74, 0.54, 0.31), 3, 0.25), 0.9, voxel=0.007, sharp=0.8))
-    out.append(piece(union(*[boll((-0.42 + 0.09 * np.cos(i * 1.3), 0.21 + 0.03 * (i % 2), -0.02 + 0.09 * np.sin(i * 1.3)), 0.062, i) for i in range(5)]), (-0.62, 0.10, -0.22), (-0.22, 0.34, 0.18), 700, fluff, 1.0, voxel=0.008, sharp=None))
+    out.append(piece(union(*[boll((-0.42 + 0.09 * np.cos(i * 1.3), 0.21 + 0.03 * (i % 2), -0.02 + 0.09 * np.sin(i * 1.3)), 0.072, facing(0.5, i * 1.3 + 1.57), i) for i in range(5)]), (-0.62, 0.10, -0.22), (-0.22, 0.34, 0.18), 700, fluff, 1.0, voxel=0.008, sharp=None))
     return out
 
 
@@ -275,7 +601,7 @@ def loom_beater():
             piece(teeth, (-0.62, -0.50, -0.02), (0.62, -0.34, 0.02), 900, flat((0.86, 0.72, 0.48), 2), 0.7, voxel=0.0055, sharp=0.8)]
 
 
-ALL = [herb_plant, herb, potion, bandage, wrap, cotton, cotton_plant, cotton_bolls, linen, loom, loom_beater]
+ALL = [herb_plant, herb, potion, bandage, bandage_roll, wrap, leaping_fish, leather, tanning_rack, tanning_hide, cauldron, carpet, cotton, cotton_plant, cotton_bolls, linen, loom, loom_beater]
 
 if __name__ == "__main__":
     want = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []

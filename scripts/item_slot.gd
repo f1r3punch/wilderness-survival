@@ -12,7 +12,7 @@ var number := 0  # hotbar key shown in the corner (0 = none)
 var selected := false
 var held := false  # being dragged right now
 var takes: Callable  # says whether a dragged slot's item may go here; anything may if it isn't set
-var part := ""  # for clothes: "body", "legs" or "feet", shown faintly while it's empty
+var part := ""  # for clothes: "body", "legs", "feet" or "back", shown faintly while it's empty
 
 
 func _init() -> void:
@@ -76,7 +76,7 @@ func _draw() -> void:
 	var font := get_theme_default_font()
 	if item == "" and part != "":
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		var ghost: String = {"body": "linen_shirt", "legs": "linen_trousers", "feet": "linen_shoes"}[part]
+		var ghost: String = {"body": "linen_shirt", "legs": "linen_trousers", "feet": "linen_shoes", "back": "small_backpack"}[part]
 		draw_texture_rect(Items.icon(ghost), Rect2(size * 0.18, size * 0.64), false, Color(0.25, 0.16, 0.10, 0.55))
 	if item != "":
 		Items.draw_icon(self, item, size / 2.0, size.x * 0.62)

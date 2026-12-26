@@ -124,6 +124,8 @@ static func restore(game: Node3D) -> bool:
 	for i in mini(slots.size(), Inventory.ALL):
 		if Items.INFO.has(slots[i].get("id", "")):
 			game.inventory.slots[i] = _spare(slots[i])
+	if slots.size() < Inventory.ALL:  # from when everyone had a big backpack
+		game.inventory.slots[Inventory.BACK] = {"id": "leather_backpack", "count": 1}
 	game.hud.select(data["selected"])
 	for s: Array in data["built"]:
 		if Structure.KINDS.has(s[0]):

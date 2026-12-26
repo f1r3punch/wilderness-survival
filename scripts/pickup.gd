@@ -25,19 +25,25 @@ func _ready() -> void:
 		plant.rotation.y = fmod(absf(position.x) * 7.0, TAU)
 		plant.scale = Vector3.ONE * (1.1 + fmod(absf(position.z) * 3.0, 0.3))
 		add_child(plant)
-	elif item in ["herb", "cotton", "linen", "potion", "bandage"]:
+	elif item in ["herb", "cotton", "linen", "potion", "bandage", "leather"]:
 		var thing := HeldTool.build(item)
-		thing.position.y = {"herb": 0.06, "cotton": 0.13, "linen": 0.1, "potion": 0.11, "bandage": 0.08}[item]
+		thing.position.y = {"herb": 0.06, "cotton": 0.15, "linen": 0.1, "potion": 0.11, "bandage": 0.05, "leather": 0.08}[item]
 		thing.scale = Vector3.ONE * 1.4
 		if item == "herb":  # lying on its side
 			thing.rotation.x = -1.35
+		elif item == "cotton":
+			thing.rotation.x = -0.9
 		add_child(thing)
 	elif Items.clothes_part(item) != "":
 		# Laid out flat on its back.
 		var garment := Woman.garment(item)
 		var box := garment.get_aabb()
 		var flat := Node3D.new()
-		if item == "linen_shoes":
+		if Items.is_pack(item):  # sitting up, its back to a tree that isn't there
+			garment.position = -box.get_center() + Vector3(0, box.size.y / 2.0, 0)
+			flat.rotation = Vector3(0.12, PI, 0)
+			flat.scale = Vector3.ONE * 1.25
+		elif item in ["linen_shoes", "leather_boots"]:
 			garment.position = -box.get_center() * Vector3(1, 0, 1)
 			flat.scale = Vector3.ONE * 1.4
 		else:
