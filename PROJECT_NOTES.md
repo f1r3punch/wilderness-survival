@@ -68,7 +68,7 @@ Coins and seeds are kept when you collapse, like tools. Your coins show in the t
 
 The game saves by itself every 10 seconds and when it is closed. Menu, then Start over, begins a new game (it asks first).
 
-30. A whole day lasts 20 minutes: about 14 of daylight and 6 of night (the "One whole day lasts" slider under F1 changes it). Nights are dark blue with strong moon shadows, but never too dark to see, and the animals act just the same. Fireflies come out only once it is night, the birds go quiet and the crickets take over. Stand by a tent or a bed at night and press F to sleep until morning; you wake a bit hungrier and thirstier. Sleeping does not hurry crops, regrowing or melting.
+30. A whole day lasts 20 minutes: about 14 of daylight and 6 of night (the "One whole day lasts" slider under F1 changes it). Nights are really dark away from the campfire, with faint blue moonlight, and the animals act just the same. Fireflies come out only once it is night, the birds go quiet and the crickets take over. Stand by a tent or a bed at night and press F to sleep until morning; you wake a bit hungrier and thirstier. Sleeping does not hurry crops, regrowing or melting.
 
 31. The forest has eleven kinds of tree: firs, pines, oaks, a maple, birches, willows by the water and a few dead ones. All give the same wood.
 
@@ -85,6 +85,8 @@ Look to aim for: the "Split-Level Lives" concept set, https://opengame.io/gui?se
 Birds, wind, waterfall, river, pond, campfire, faint crickets, footsteps for each kind of ground, and every action. No music for now. Volumes are in the F1 menu. The recordings are free ones from OpenGameArt; `sounds/CREDITS.md` lists them. The waterfall one legally needs its credit if the game is ever shared.
 
 ## Next
+
+**Coming soon, the user says: a fire torch.** They asked for very dark nights on 2026-12-26 so that it matters. Ask the usual few questions before building it. How dark the night is stands in the two rows for 0.78 and 0.93 in `LOOKS` in `day_night.gd`.
 
 Waiting for the user:
 
