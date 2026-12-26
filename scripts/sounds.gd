@@ -15,7 +15,7 @@ var loops := {}  # name -> its player
 
 ## Sounds that borrow another one until they have a recording of their own.
 const BORROWED := {"crow": "bird", "wings": "whoosh",
-		"wolf_growl": "growl", "wolf_howl": "growl", "hit_animal": "thud", "body_hit": "thud", "body_fall": "thud",
+		"hit_animal": "thud", "body_hit": "thud", "body_fall": "thud",
 		"jump": "whoosh", "land": "step_dirt"}
 
 var _library := {}  # "chop" -> [chop_1, chop_2, ...]
