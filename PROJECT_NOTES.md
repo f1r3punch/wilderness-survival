@@ -84,19 +84,22 @@ Birds, wind, waterfall, river, pond, campfire, faint crickets, footsteps for eac
 
 Waiting for the user:
 
-1. Do the new drinking, hotbar click and spear thud sounds feel right? (Claude can't hear them.)
+1. Does the hotbar click feel right? (Claude can't hear it. The new drinking sound was approved on 2026-12-26.)
 2. How do the numbers feel: bunny speed, fire burn time, health loss?
 3. Do the bear's roar and the bow sound right, and is the angry bear too scary or too easy for the kids?
 4. How do farming, the trader's prices, the crows, turkeys and wolves feel? Are the wolves too scary for the kids?
 5. New ElevenLabs sounds: only drinking is done. The user agreed on 2026-12-26 to spend about 2,500 of the 10,000 monthly free credits on this set, downloads included (the estimate it gives is far too high: 4 to 12 seconds cost 13 to 17). The free plan makes only one or so at a time, so start them one by one. The user wants samples to listen to and pick from before any new sound goes into the game: `tools/sounds/wood_steps.py` makes such a page. Wood floor footsteps are done (the user picked A, "Soft boots on boards", made by that script and not by ElevenLabs). Still to make: footsteps (dirt, stone, water), eating, bow, hit, whoosh, splash, reeling in, turkey, wings, furnace, landing, picking berries. Put the mp3s in a folder, add lines to `tools/sounds/cut.py`, run it, import. Names in `BORROWED` in `sounds.gd` use an old sound until a file with their own name exists.
-   Update, later on 2026-12-26: ElevenLabs is often busy: ask for one take at a time, not four, and stop for the turn when it says busy. 64 of the agreed 2,500 credits are used (13 for drinking, 17 each for wolf howl, wolf growl and crow). Chopping and mining samples were made without it by `tools/sounds/hits.py`, which layers recordings already in the game: the user picked chopping A (Solid trunk) and mining C (Crumbling rock), and both are in the game. The old recordings are in `tools/sounds/originals`, which `hits.py` needs. The shore of the pond and river now counts as sand and has its own footsteps: the user picked A, Soft beach sand, from `sand_steps.py`. (An earlier set made from scratch "hurt my ears": start from real recordings and keep the sharp highs out.) Falling tree C (Through the branches) and breaking rock C (Rubble slide), from `tools/sounds/breaks.py`, are in the game too; the trunk must land 0.7 seconds in. A tool that breaks keeps the old short rock sound, now called `tool_break`. Before replacing a sound the makers build from, copy the old one to `tools/sounds/originals`. Digging B (Soft deep earth), watering B (Gentle trickle) and doors C (Old creaky door), from `tools/sounds/garden.py`, are in the game. Wolf howl, wolf growl and crow recordings are in `tools/sounds/recordings`; `tools/sounds/animals.py` cuts them, and the user picked howl A (The whole howl) and growl B (Short grumble), both in the game. The crow is still to be picked, A (Two caws) or B (Three softer caws), on `tools/sounds/samples/animals.html`; then take `crow` out of `BORROWED`. A turkey gobble still has to be made (the game has no moment for it yet), and wings. Grass footsteps are fine, leave them alone.
+   Update, later on 2026-12-26: ElevenLabs is often busy: ask for one take at a time, not four, and stop for the turn when it says busy. 64 of the agreed 2,500 credits are used (13 for drinking, 17 each for wolf howl, wolf growl and crow). Chopping and mining samples were made without it by `tools/sounds/hits.py`, which layers recordings already in the game: the user picked chopping A (Solid trunk) and mining C (Crumbling rock), and both are in the game. The old recordings are in `tools/sounds/originals`, which `hits.py` needs. The shore of the pond and river now counts as sand and has its own footsteps: the user picked A, Soft beach sand, from `sand_steps.py`. (An earlier set made from scratch "hurt my ears": start from real recordings and keep the sharp highs out.) Falling tree C (Through the branches) and breaking rock C (Rubble slide), from `tools/sounds/breaks.py`, are in the game too; the trunk must land 0.7 seconds in. A tool that breaks keeps the old short rock sound, now called `tool_break`. Before replacing a sound the makers build from, copy the old one to `tools/sounds/originals`. Digging B (Soft deep earth), watering B (Gentle trickle) and doors C (Old creaky door), from `tools/sounds/garden.py`, are in the game. Wolf howl, wolf growl and crow recordings are in `tools/sounds/recordings`; `tools/sounds/animals.py` cuts them, and the user picked howl A (The whole howl) and growl B (Short grumble), both in the game. The user picked crow A (Two caws), in the game too. Grass footsteps are fine, leave them alone.
+   **Waiting for picks:** `tools/sounds/samples/more.html` (made by `tools/sounds/more.py` from recordings in the game) has 14 kinds with three choices each: waterfall, wings, footsteps on dirt, stone and in water, eating, bow, hits, whoosh, fishing splashes, reeling in, furnace, landing and berries. The user presses letters and pastes their picks. The chosen wavs are in `samples` as `<letter>_<name>_<number>.wav`: copy them to `sounds/`, take the name out of `BORROWED`, import, test. Remove old numbered files of that name that are left over, after copying them to `tools/sounds/originals` (more.py builds from them). The waterfall and furnace have only been made as samples: the waterfall needs a new loop or volume, and the furnace needs its own loop beside `sizzle`. Reeling in needs a `play("reel")` in `main.gd`.
+   **Turkey gobble:** the toms already stretch their necks and gobble now and then (the user said yes), but silently, until a recording exists: ElevenLabs was busy on 2026-12-26, nothing was charged. Then: samples, a pick, `gobble_1.wav` in `sounds/`, and `gobble` out of `WAITING` in `sounds.gd`.
 
 The user tried the houses and big map version on the iPads: "working flawless".
 
 6. From the feedback round (map, new icons, plowed soil, tougher animals, dropped sack): how do they feel? Are wolves at 8 hits and deer at 4 too hard for the kids?
 
-7. Do 30 (stone) and 100 (iron) uses feel right? Is iron too hard to reach for the kids? (Both numbers are sliders in the F1 menu.)
-8. Does the new camper look right? Only the woman exists so far. The trader still has the old simple body: should he get a realistic one too, and should there be a man or children to choose from?
+7. Does the new trader look right? He was made on 2026-12-26, after the user asked for one to match the camper. Should there be a man or children to choose from as the player?
+
+Settled on 2026-12-26: 30 uses for stone and 100 for iron feel good, and iron is not too hard to reach.
 
 Tool wear, iron, the workshop, the Blender tools and the new camper were built on 2026-12-26, saved on this PC only.
 
@@ -128,7 +131,7 @@ The first playtest feedback round (map, little 3D icons, plowed soil, seed picke
 
 ## Other ideas
 
-- Later polish: nicer models for the animals and the trader, made in Blender like the camper and the tools
+- Later polish: nicer models for the animals, made in Blender like the camper and the tools
 
 ## Look of the menus
 
@@ -136,7 +139,7 @@ Carved wood and cream, set in `scripts/look.gd`. Health, food and water sit top 
 
 ## For Claude
 
-- `scripts/camper.gd` holds the character's movement: walking, running, idling and every action, as poses with timings. `scripts/woman.gd` bends the bones of the player's model to those poses (feet stay on the ground, left hand joins the tool). Anyone given `colors`, like the trader, still gets the simple body built in `camper.gd`.
+- `scripts/camper.gd` holds the character's movement: walking, running, idling and every action, as poses with timings. `scripts/woman.gd` bends the bones of the player's model to those poses (feet stay on the ground, left hand joins the tool). The trader has his own model with the same bones (`model` in `camper.gd`). The simple body in `camper.gd` is no longer used by anyone; it is what you get by giving `colors`.
 - `player.gd` moves it and sends a `stepped` signal with the ground type (grass, dirt, stone, water) for footstep sounds.
 - `scripts/touch.gd` is the iPad controls, `scripts/settings.gd` the game menu. `-- --touch` turns touch mode on; the `touch` test part needs it.
 - `scripts/sounds.gd` plays everything. Files named `chop_1`, `chop_2` and so on in `sounds/` are picked at random by `play("chop")`.
@@ -148,13 +151,14 @@ Carved wood and cream, set in `scripts/look.gd`. Health, food and water sit top 
 - The outer woods, meadow and cave are made by `_outer_woods()` in `scenery.gd`, after the first forest, so the first forest stays put. The far woods, three more meadows and the stone circle are made last by `_far_woods()`. The player can walk 80 metres from camp (`Player.LIMIT`).
 - The debug menu's defaults in `scripts/tuning.gd` are the real game balance. Debug changes are not saved, so ask the user for numbers they like and put them there.
 - `terrain.gd` decides where the river runs; `river.gd` draws it.
+- The trader is `tools/blender/make_trader.py`, which borrows the hands, boots and bones from `make_camper.py`; check him with `preview.gd` and the word `trader`.
 - The camper, tools, weapons and arrows are sculpted by Python scripts run in Blender (5.3): `tools/blender/make_camper.py`, `make_tools.py` and their shared kit `sculpt.py`, which write `models/*.glb`. How to run them is at the top of each file; then import with Godot. Never edit the `.glb` files by hand. To check them: `godot --path . -s res://tools/preview.gd -- <picture.png> 0 camper` (or `50 poses 0`, `6` or `12` for every action, or `65 axe iron_axe` for tools).
 - Tools: `Items.kind_of()` is the sort ("axe"), the id says stone or iron ("axe", "iron_axe"). Wear is `"wear"` in the inventory slot. Crafting table recipes are `Items.TABLE`, the furnace's `Items.SMELT`.
 - Iron veins are at `Scenery.MINES` and `DEN_IRON`; a pack with a `post` guards each mine.
 - All other shapes are built by the scripts in `scripts/`. Apart from the models, the only imported files are sounds and the item icons in `icons/`, which are photos of little 3D models: change a model in `tools/make_icons.gd`, run `godot --path . -s res://tools/make_icons.gd` (needs a window), then `godot --path . --headless --import`, and commit the PNGs. A new item needs a model there. Tool icons are photos of the same models the camper holds, so redo them after changing a tool.
 - `scripts/world_map.gd` is both maps and the fog; the uncovered area is saved.
 - Automatic play test (saves screenshots):
-  `godot --path . -s res://tests/smoke_test.gd -- <screenshot folder> [gather|camp|world|moves|sound|survive|discard|wild|bear|house|save|farm|trader|birds|wolves|iron|touch --touch|farmtouch --touch|irontouch --touch]`  (add `--audio-driver Dummy` so tests stay silent; run the parts side by side, about four at a time, to save time)
+  `godot --path . -s res://tests/smoke_test.gd -- <screenshot folder> [gather|camp|world|moves|sound|survive|discard|wild|bear|house|save|farm|trader|birds|wolves|iron|touch --touch|farmtouch --touch|irontouch --touch]`  (add `--audio-driver Dummy` before `-s`, not after the `--`, so tests stay silent: with real sound the waterfall check can fail for no reason; run the parts side by side, about four at a time, to save time)
 
 ## Discarding items (added 2026-12-25)
 - With the backpack open, drag an item outside the panels to drop the whole stack in front of you. F picks it up again.

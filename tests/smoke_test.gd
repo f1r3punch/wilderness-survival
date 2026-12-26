@@ -1993,6 +1993,20 @@ func _birds(inv) -> void:
 		t.rotation.y = 0.6 - i
 	await _wait(0.8)
 	await _shot("b1_turkeys.png")
+	var tom = hunt.turkeys.filter(func(t): return t.tom)[0]
+	tom.position = hunt.ground(spot.x + 7.0, spot.y - 3.0)
+	tom.home = Vector2(tom.position.x, tom.position.z)
+	tom.alarm = 0.0
+	var gobbles := _heard("gobble")
+	tom._gobble_wait = 0.0
+	await _wait(0.4)
+	_check(_heard("gobble") == gobbles + 1 and tom._gobbling > 0.0, "a tom gobbles as he wanders")
+	await _shot("b1_gobble.png")
+	tom.alarm = 0.9
+	tom._gobble_wait = 0.0
+	await _wait(0.1)
+	_check(_heard("gobble") == gobbles + 1, "a worried one keeps quiet")
+	tom.alarm = 0.0
 	inv.add("bow", 1)
 	inv.add("arrow", 5)
 	await _hold("bow")

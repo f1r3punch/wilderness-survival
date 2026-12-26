@@ -403,13 +403,14 @@ def armature():
     return rig
 
 
-if __name__ == "__main__":
+def build(pieces, out, name_):
+    """Makes the whole model. Also used by make_trader.py."""
     clear()
     # What casts soft shadows on what. Her arms swing about, so they mustn't stain her clothes.
-    still = union(*[p[0] for p in PIECES if p[9] not in ("lids", "eyes", "brows", "hands", "sleeves")])
-    arms = union(sleeves, hands)
+    still = union(*[p[0] for p in pieces if p[9] not in ("lids", "eyes", "brows", "hands", "sleeves")])
+    arms = union(*[p[0] for p in pieces if p[9] in ("sleeves", "hands")])
     rig = armature(); made = []
-    for f, lo, hi, vx, tris, paint, rough, metal, bones, name in PIECES:
+    for f, lo, hi, vx, tris, paint, rough, metal, bones, name in pieces:
         part = Part(f, lo, hi, vx, tris, paint, rough, metal, name, None, 0.022 if name in ("skin", "hands") else 0.035, dark=0.50)
         if name not in ("lids", "eyes", "brows"):
             part.world = arms if name in ("hands", "sleeves") else still
@@ -420,8 +421,12 @@ if __name__ == "__main__":
             for i in np.nonzero(w > 0.004)[0]:
                 g.add([int(i)], float(w[i]), "REPLACE")
         print("  ", name, len(ob.data.polygons)); made.append(ob)
-    ob = join(made, "camper")
+    ob = join(made, name_)
     ob.parent = rig
     m = ob.modifiers.new("bones", "ARMATURE"); m.object = rig
-    export(OUT, export_skins=True)
-    print("MADE camper", len(ob.data.polygons), "triangles")
+    export(out, export_skins=True)
+    print("MADE", name_, len(ob.data.polygons), "triangles")
+
+
+if __name__ == "__main__":
+    build(PIECES, OUT, "camper")

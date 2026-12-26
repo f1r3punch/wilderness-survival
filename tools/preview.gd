@@ -37,12 +37,12 @@ func _run() -> void:
 	camera.size = 2.3
 	camera.position = Vector3(0, 0.35, 10)
 	view.add_child(camera)
-	if ids[0] == "camper":  # seen from all around, and her face
+	if ids[0] in ["camper", "trader"]:  # seen from all around, and her face
 		view.size = Vector2i(1800, 900)
 		camera.size = 1.8
 		camera.position = Vector3(0.15, 0.87, 10)
 		for i in 5:
-			var her: Node3D = load("res://models/camper.glb").instantiate()
+			var her: Node3D = load("res://models/%s.glb" % ids[0]).instantiate()
 			her.rotation.y = [0.0, 0.8, PI / 2, PI, 0.35][i]
 			her.position = Vector3(-1.35 + i * 0.62, 0, 0)
 			if i == 4:

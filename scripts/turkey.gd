@@ -7,6 +7,7 @@ const HEARS_RUNNING := 9.0
 const HEARS_WALKING := 4.2
 const FLIGHT := 13.0  # metres it covers in one go
 const FLY_TIME := 1.7
+const GOBBLE_TIME := 1.3
 
 static var _shapes := {}
 
@@ -23,6 +24,8 @@ var _stride := 0.0
 var _speed := 0.0
 var _time := randf() * 10.0
 var _gone := 0.0
+var _gobble_wait := randf_range(6.0, 30.0)
+var _gobbling := 0.0  # seconds left of it
 var _body := Node3D.new()
 var _neck: Node3D
 var _legs: Array[Node3D] = []
@@ -103,8 +106,27 @@ func _process(delta: float) -> void:
 		_wings[i].rotation.z = side * (1.3 + sin(_time * 26.0) * 0.8) if flying else lerpf(_wings[i].rotation.z, 0.0, ease_)
 		_legs[i].rotation.x = 0.8 if flying else sin(_stride + i * PI) * 0.6 * clampf(_speed, 0.0, 1.0)
 	var wary := alarm > 0.35 or flying
+	_gobble(delta, wary)
 	var peck := not wary and _speed < 0.3 and fmod(_time, 6.0) < 3.6
+	if _gobbling > 0.0:  # neck stretched out and shaking
+		_neck.rotation.x = lerpf(_neck.rotation.x, 0.75, ease_)
+		_neck.rotation.z = sin(_time * 38.0) * 0.16 * smoothstep(0.0, 0.3, _gobbling)
+		return
+	_neck.rotation.z = 0.0
 	_neck.rotation.x = lerpf(_neck.rotation.x, 1.7 + sin(_time * 11.0) * 0.25 if peck else -0.1 if wary else sin(_stride * 2.0) * 0.15, ease_)
+
+
+## Now and then the tom gobbles, as long as nothing has worried him.
+func _gobble(delta: float, wary: bool) -> void:
+	if not tom:
+		return
+	_gobbling = 0.0 if wary else maxf(_gobbling - delta, 0.0)
+	_gobble_wait -= delta
+	if _gobble_wait <= 0.0:
+		_gobble_wait = randf_range(18.0, 45.0)
+		if not wary:
+			_gobbling = GOBBLE_TIME
+			hunting.noise.emit("gobble", position, -4.0, 9.0)
 
 
 func _strut(delta: float) -> void:

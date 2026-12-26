@@ -1,9 +1,11 @@
 class_name Woman
 extends Node3D
 ## The camper herself: models/camper.glb, whose bones are bent to match Camper's poses.
+## The trader has the same bones, so this moves him too, with another `model`.
 ## All directions here are hers: x to her left, y up, z forward.
 
 const MODEL := preload("res://models/camper.glb")
+const TRADER := preload("res://models/trader.glb")
 const GRIP := Vector3(0.024, -0.070, 0.0)  # middle of the closed fist from the wrist, toward the palm
 const UPPER := 0.26  # shoulder to elbow
 const LOWER := 0.297  # elbow to the middle of the fist
@@ -12,6 +14,7 @@ const EYES_SHUT := 0.95
 ## Where the left hand holds on, along the tool, for things done with both hands.
 const LEFT_GRIP := {"chop": -0.13, "mine": -0.13, "reel": -0.15, "cast": -0.15}
 
+var model: PackedScene = MODEL
 var _bones: Skeleton3D
 var _index := {}
 var _rest := {}  # bone -> where it is when she stands straight
@@ -30,9 +33,9 @@ var _hips_y := 0.93
 
 func _ready() -> void:
 	scale = Vector3.ONE * 1.06
-	var model := MODEL.instantiate()
-	add_child(model)
-	_bones = model.find_children("*", "Skeleton3D", true, false)[0]
+	var shape := model.instantiate()
+	add_child(shape)
+	_bones = shape.find_children("*", "Skeleton3D", true, false)[0]
 	for i in _bones.get_bone_count():
 		var id := _bones.get_bone_name(i)
 		var rest := _bones.get_bone_global_rest(i)

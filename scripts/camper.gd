@@ -3,7 +3,8 @@ extends Node3D
 ## The camper's body and all its movement. Every frame it works out a target pose (walking,
 ## idling, or part-way through an action) and eases every joint toward it.
 ## The player is the woman modelled in tools/blender/make_camper.py (see Woman, which bends her
-## bones); anyone given other `colors`, like the trader, still has the simple body built here.
+## bones), and the trader is the man from make_trader.py, moved the same way. Anyone given other
+## `colors` has the simple body built here.
 
 signal footstep(running: bool)
 
@@ -76,6 +77,7 @@ const ACTIONS := {
 
 const LEG_JOINTS: Array[String] = ["hr", "hl", "kr", "kl", "y"]
 
+var model: PackedScene  # another body with the same bones, instead of the woman
 var colors := {}  # clothes for the simple body; "hat" adds a straw hat and a moustache
 var hand := Node3D.new()  # right hand, holds tools
 var off_hand := Node3D.new()  # left hand, holds food
@@ -111,6 +113,8 @@ var _was_going := 0.0
 func _ready() -> void:
 	if colors.is_empty():
 		_woman = Woman.new()
+		if model:
+			_woman.model = model
 		add_child(_woman)
 		_woman.add_child(hand)
 		_woman.add_child(off_hand)

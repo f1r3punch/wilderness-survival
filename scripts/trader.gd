@@ -20,7 +20,7 @@ func _ready() -> void:
 	var stall := MeshInstance3D.new()
 	stall.mesh = Make.merged(_stall())
 	add_child(stall)
-	_keeper.colors = {"shirt": Color(0.30, 0.48, 0.42), "pants": Color(0.38, 0.28, 0.20), "hair": Color(0.55, 0.50, 0.46), "pack": Color(0.60, 0.42, 0.24), "hat": Color(0.90, 0.76, 0.46)}
+	_keeper.model = Woman.TRADER
 	_keeper.position = Vector3(0, 0, -0.55)
 	add_child(_keeper)
 	var counter := BoxShape3D.new()
