@@ -191,6 +191,37 @@ func _blocked(p: Vector2, room: float) -> bool:
 	return false
 
 
+## How far inside something this spot is, 0 when it's clear. An animal that has ended up in there (a tree
+## grew back on top of it, or a chest was put down beside it) uses this to find the way out.
+func how_deep(x: float, z: float, room := 0.3) -> float:
+	var p := Vector2(x, z)
+	var deep := maxf(p.length() - Player.LIMIT + 2.0, 1.8 - p.distance_to(Vector2(campfire.position.x, campfire.position.z)))
+	deep = maxf(deep, Terrain.POND_RADIUS + 0.5 - terrain.pond_distance(x, z))
+	var r := terrain.river_at(x, z)
+	deep = maxf(deep, r.z + 0.3 - r.x)
+	deep = maxf(deep, 6.0 - p.distance_to(Terrain.FALLS))
+	deep = maxf(deep, maxf(3.4 + room - p.distance_to(Scenery.DEN), 3.6 + room - p.distance_to(Trader.SPOT)))
+	for h in scenery.near(x, z):
+		if h.alive:
+			deep = maxf(deep, room + (0.35 if h.kind == "tree" else h.reach - 0.95) - p.distance_to(Vector2(h.position.x, h.position.z)))
+	if room >= 0.4:
+		for b in farm.bushes:
+			deep = maxf(deep, room + 0.6 - p.distance_to(Vector2(b.position.x, b.position.z)))
+	for s in builder.structures:
+		deep = maxf(deep, room + s.footprint - 0.3 - p.distance_to(Vector2(s.position.x, s.position.z)))
+	return maxf(deep, 0.0)
+
+
+## The nearest clear spot, or INF if there's none close by.
+func clear_spot(from: Vector3, room := 0.3) -> Vector3:
+	for ring in range(1, 16):
+		for i in 12:
+			var p := Vector2(from.x, from.z) + Vector2.from_angle(i * TAU / 12.0 + ring * 0.4) * ring * 0.4
+			if can_stand(p.x, p.y, room):
+				return ground(p.x, p.y)
+	return Vector3.INF
+
+
 ## Has something in flight run into a trunk, a boulder or a wall? Windows and open doors let it through.
 func _stopped(p: Vector3) -> bool:
 	var flat := Vector2(p.x, p.z)

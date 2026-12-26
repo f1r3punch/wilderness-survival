@@ -53,6 +53,8 @@ const TURN_SPEED := 2.2  # radians a second
 const SLEEP_HUNGER := 12.0  # what a night in bed costs
 const SLEEP_THIRST := 15.0
 const CHEST_RANGE := 15.0  # crafting can use what is in chests this close
+const TORCH_WARMS := 2.5  # how close a torch has to be to feel it
+const TORCH_HEAT := 0.5  # warmth it gives a second
 var _zoom := 1.0
 var _yaw := CAMERA_YAW  # turned with Q and E, or fingers on the iPad
 var _pitch := CAMERA_PITCH
@@ -357,9 +359,9 @@ func _process(delta: float) -> void:
 		save_game()
 
 	var effort := Tuning.num("run_drain") if player.running else 1.0
-	hunger = maxf(hunger - HUNGER_PER_SECOND * Tuning.num("food_drain") * effort * delta, 0.0)
+	hunger = maxf(hunger - HUNGER_PER_SECOND * Tuning.num("food_drain") * Tuning.times("needs") * effort * delta, 0.0)
 	hud.set_hunger(hunger)
-	thirst = maxf(thirst - THIRST_PER_SECOND * Tuning.num("water_drain") * effort * delta, 0.0)
+	thirst = maxf(thirst - THIRST_PER_SECOND * Tuning.num("water_drain") * Tuning.times("needs") * effort * delta, 0.0)
 	hud.set_thirst(thirst)
 	_keep_warm(delta)
 	_update_health(delta)
@@ -430,9 +432,14 @@ func chill() -> float:
 	var much := weather.cold() - inventory.covered() * Tuning.num("linen_warm")
 	if builder.indoors(player.position):
 		much -= 25.0 + weather.strength * 10.0
-	if held_kind() == "torch":
+	if _by_torch():
 		much -= 12.0
 	return much
+
+
+## A lit torch in hand or standing close by gives a little heat.
+func _by_torch() -> bool:
+	return _burning_torches().any(func(at: Vector3) -> bool: return _flat_distance(at, player.position) < TORCH_WARMS)
 
 
 ## The campfire and warm clothes keep the cold away.
@@ -441,10 +448,10 @@ func _keep_warm(delta: float) -> void:
 	var by_fire := campfire.lit() and _flat_distance(campfire.position, player.position) < 5.5
 	if by_fire:
 		warmth = minf(warmth + 7.0 * delta, 100.0)
-	elif much <= 0.0:
-		warmth = minf(warmth + 1.2 * delta, 100.0)
 	else:
-		warmth = maxf(warmth - much * 0.0075 * Tuning.num("cold_drain") * delta, 0.0)
+		var gain := TORCH_HEAT if _by_torch() else 0.0
+		gain += 1.2 if much <= 0.0 else -much * 0.0075 * Tuning.num("cold_drain") * Tuning.times("cold")
+		warmth = clampf(warmth + gain * delta, 0.0, 100.0)
 	hud.set_warmth(warmth)
 	hud.set_season(weather.season(), weather.falling)
 	_cold_hint -= delta
@@ -491,7 +498,7 @@ func _bitten(by: Animal = hunting.bear, how_hard := "bear_bite", who := "bear") 
 	if dead:
 		return
 	var covered := inventory.covered()
-	health = maxf(health - Tuning.num(how_hard) * (1.0 - covered * Tuning.num("linen_guard") / 100.0), 0.0)
+	health = maxf(health - Tuning.num(how_hard) * Tuning.times("bites") * (1.0 - covered * Tuning.num("linen_guard") / 100.0), 0.0)
 	var torn := _wear_clothes_down()
 	hud.set_health(health)
 	hud.flash()

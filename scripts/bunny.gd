@@ -148,7 +148,15 @@ func _next_hop() -> void:
 			rotation.y = heading + turn
 			_hop = 0.0
 			return
+	# Something has closed in on it: one good jump gets it out.
 	_wait = 0.3
+	var spot := hunting.clear_spot(position)
+	if spot != Vector3.INF:
+		_from = position
+		_to = spot
+		rotation.y = atan2(spot.x - position.x, spot.z - position.z)
+		_hop_time = 0.4
+		_hop = 0.0
 
 
 ## Bolts when hit; the second hit, it falls over and vanishes, and Hunting leaves the meat.

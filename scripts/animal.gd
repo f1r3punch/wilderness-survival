@@ -16,6 +16,13 @@ var bar_wide := 1.1
 var _unhurt_for := 0.0
 var _bar: Node3D
 var _bar_fill: MeshInstance3D
+var _round := 1.0  # which way round it's going past things: 1 or -1
+var _mark := Vector3.INF  # where it was a second ago
+var _mark_time := 0.0
+var _meant := 0.0  # how far it should have come since
+var _stuck := 0  # seconds of getting nowhere
+var _detour := 0.0
+var _detour_way := 0.0
 
 
 func set_tough(hits: int) -> void:
@@ -92,15 +99,70 @@ static func pivot(parent: Node3D, at: Vector3) -> Node3D:
 
 
 ## Walks toward `heading`, bending around whatever is in the way. False if it's boxed in.
+## It keeps going round the same side until the way is clear, so it slides past a trunk instead of dithering
+## in front of it, and one that gets nowhere for a while tries a clear direction for a moment.
 func walk(heading: float, pace: float, delta: float, room: float) -> bool:
+	_watch(pace, delta, room)
+	if _detour > 0.0:
+		_detour -= delta
+		heading = _detour_way
+	var stride := maxf(pace * delta, 0.35)
+	var deep := -1.0  # only worked out if it's already standing in something
 	for i in 12:
-		var turn := ceilf(i / 2.0) * 0.45 * (1.0 if i % 2 == 0 else -1.0)
+		var turn := ceilf(i / 2.0) * 0.45 * _round * (1.0 if i % 2 == 1 else -1.0)
 		var dir := Vector3(sin(heading + turn), 0, cos(heading + turn))
-		var ahead := position + dir * maxf(pace * delta, 0.35)
+		var ahead := position + dir * stride
 		if not hunting.can_stand(ahead.x, ahead.z, room):
-			continue
+			if deep < 0.0:
+				deep = hunting.how_deep(position.x, position.z, room)
+			if deep <= 0.0 or hunting.how_deep(ahead.x, ahead.z, room) > deep - stride * 0.4:
+				continue
+		if i > 0 and absf(turn) < 2.0:
+			_round = signf(turn)
 		var to := position + dir * pace * delta
 		position = hunting.ground(to.x, to.z)
 		rotation.y = lerp_angle(rotation.y, heading + turn, 1.0 - exp(-7.0 * delta))
 		return true
 	return false
+
+
+## Notices when it has been walking without getting anywhere.
+func _watch(pace: float, delta: float, room: float) -> void:
+	_mark_time += delta
+	_meant += pace * delta
+	if _mark_time < 1.0 or _meant < 0.5:
+		return
+	if position.distance_to(_mark) < _meant * 0.3:
+		_stuck += 1
+		if _stuck >= 2:
+			_detour = randf_range(0.8, 1.6)
+			_detour_way = _clearest(room)
+			_round = -_round
+		if _stuck >= 5:  # nothing helps: put it beside whatever it's in
+			var spot := hunting.clear_spot(position, room)
+			if spot != Vector3.INF:
+				position = spot
+			_stuck = 0
+	else:
+		_stuck = 0
+	_mark = position
+	_mark_time = 0.0
+	_meant = 0.0
+
+
+## The direction it can go furthest in.
+func _clearest(room: float) -> float:
+	var best := randf() * TAU
+	var furthest := 0.0
+	var from := randf() * TAU
+	for i in 10:
+		var way := from + i * TAU / 10.0
+		var far := 0.0
+		for k in range(1, 7):
+			if not hunting.can_stand(position.x + sin(way) * k * 0.5, position.z + cos(way) * k * 0.5, room):
+				break
+			far = k * 0.5 + randf() * 0.4
+		if far > furthest:
+			furthest = far
+			best = way
+	return best

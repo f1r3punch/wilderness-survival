@@ -95,6 +95,7 @@ const BUY: Array[Dictionary] = [
 	{"id": "cotton_seed", "count": 1, "coins": 5},
 	{"id": "stick", "count": 1, "coins": 5}, {"id": "wood", "count": 1, "coins": 7}, {"id": "stone", "count": 1, "coins": 7},
 	{"id": "iron_ore", "count": 1, "coins": 15},
+	{"id": "bandage", "count": 1, "coins": 15}, {"id": "potion", "count": 1, "coins": 20},
 ]
 
 const CATEGORIES: Array[String] = ["Tools", "Weapons", "Workshop", "Structures", "House", "Food", "Medicine"]

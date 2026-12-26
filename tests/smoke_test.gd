@@ -391,6 +391,8 @@ func _run() -> void:
 	var part: String = args[1] if args.size() > 1 else "all"
 	Tuning.values["bleed_chance"] = 0.0  # chance has no place in a test; the healing part turns it on
 	Tuning.values["cold_drain"] = 0.0  # the same for the cold, and the weather below
+	# The rest of the test was written round these, whatever the game itself starts with.
+	Tuning.values.merge({"hits": 3.0, "drop_life": 600.0, "bear_speed": 6.0, "day_length": 1200.0, "bleed_drain": 20.0}, true)
 	if part in ["camp", "moves"]:
 		# Start with what the gathering half would have collected.
 		for item in [["berries", 6], ["axe", 1], ["pickaxe", 1], ["stick", 6], ["stone", 6], ["wood", 4]]:
@@ -437,6 +439,8 @@ func _run() -> void:
 		await _clothes(inv)
 	if part in ["all", "weather"]:
 		await _weather(inv)
+	if part in ["all", "stuck"]:
+		await _stuck()
 	if part == "irontouch":
 		await _iron_touch(inv)
 	if part == "farmtouch":
@@ -3197,3 +3201,55 @@ func _iron_touch(inv) -> void:
 	await _wait(5.0)
 	await _finger(0, _game.touch.buttons()["action"]["at"], false)
 	_check(not vein.alive and _game.held_item() == "iron_pickaxe", "holding it mines the vein")
+
+
+## Animals find their way out of and round trees and boulders.
+func _stuck() -> void:
+	var hunt: Hunting = _game.hunting
+	hunt.truce = true
+	_game.hunger = 100.0
+	var rocks: Array = _game.scenery.harvestables.filter(func(h: Harvestable) -> bool:
+		return h.position.length() > 16.0 and h.position.length() < 45.0 and hunt.clear_spot(h.position, 0.4) != Vector3.INF)
+	_game.player.position = rocks[0].position + Vector3(4, 0.3, 4)
+	var put: Array[Animal] = [hunt.deer[0], hunt.deer[1], hunt.turkeys[0], hunt.bunnies[0]]
+	for i in put.size():
+		var h: Harvestable = rocks[i * 3]
+		put[i].position = h.position
+	var inside: Array = put.map(func(a: Animal) -> bool: return not hunt.can_stand(a.position.x, a.position.z, 0.3))
+	_check(inside.all(func(b: bool) -> bool: return b), "four animals start off inside something")
+	# Walked by hand, since the far ones stand still.
+	for a in put:
+		if a is Bunny:
+			continue
+		a.set_process(false)
+		var out := false
+		for step in 240:
+			a.walk(0.7, 1.4, 1.0 / 60.0, 0.4)
+			if hunt.can_stand(a.position.x, a.position.z, 0.4):
+				out = true
+				break
+		_check(out, "%s gets out of what it was in" % (a.get_script() as Script).get_global_name())
+	(hunt.bunnies[0] as Bunny).startle()
+	hunt.bunnies[0]._next_hop()
+	_check(hunt.can_stand(hunt.bunnies[0]._to.x, hunt.bunnies[0]._to.z), "a rabbit jumps clear")
+	# Straight at trees and boulders: it has to come out on the other side.
+	var past := 0
+	var tried := 0
+	var deer: Deer = hunt.deer[0]
+	for i in mini(rocks.size(), 60):
+		var h: Harvestable = rocks[i]
+		var way := i * 1.3
+		var from := h.position - Vector3(sin(way), 0, cos(way)) * 2.6
+		if not hunt.can_stand(from.x, from.z, 0.4):
+			continue
+		tried += 1
+		deer.position = hunt.ground(from.x, from.z)
+		for step in 60 * 8:
+			deer.walk(way, 1.4, 1.0 / 60.0, 0.4)
+			var along := (deer.position - h.position).dot(Vector3(sin(way), 0, cos(way)))
+			if along > 1.5:
+				past += 1
+				break
+	_check(tried > 10 and past >= tried * 0.9, "deer walk round trees and boulders (%d of %d)" % [past, tried])
+	for a in put:
+		a.set_process(true)
