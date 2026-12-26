@@ -25,6 +25,7 @@ If the game is ever shared, this credit has to go with it.
 ## Made for this game (no credit needed)
 
 - Footsteps on wood (the touch of the sole comes from the dirt footsteps above), hotbar click, the bow and the spear thud were generated from scratch.
+- Chopping and mining: layered by `tools/sounds/hits.py` from the recordings by rubberduck and Independent.nu above, plus generated wood and rock tones.
 
 ## Made with ElevenLabs (elevenlabs.io), free plan
 

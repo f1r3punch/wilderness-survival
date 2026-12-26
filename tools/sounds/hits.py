@@ -1,7 +1,7 @@
 """Makes chopping and mining sounds to choose from, and a page to hear them on. Nothing here touches the game's own sounds.
      blender -b --factory-startup -P tools/sounds/hits.py
 Each hit is layered: the strike, the ring of the trunk or rock, real cracks and grit cut from recordings already in
-the game, then chips falling. Every hit in a set shares one trunk or rock, so they sound like the same thing hit again."""
+the game, then chips falling. The user picked chop A and mine C, now in the game. Every hit in a set shares one trunk or rock, so they sound like the same thing hit again."""
 import base64, io, os, wave
 import aud
 import numpy as np
@@ -19,7 +19,8 @@ def unit(x):
 
 
 def load(name):
-    sound = aud.Sound(os.path.abspath(os.path.join(GAME, name + ".wav")))
+    kept = os.path.join(HERE, "originals", name + ".wav")  # the first chops and blows, since replaced in the game
+    sound = aud.Sound(os.path.abspath(kept if os.path.exists(kept) else os.path.join(GAME, name + ".wav")))
     data, rate = sound.data().mean(axis=1).astype(float), sound.specs[0]
     if rate != RATE:
         data = np.interp(np.arange(0, len(data), rate / RATE), np.arange(len(data)), data)
@@ -183,7 +184,7 @@ def main():
     rows = ""
     for name, heading, now, make, kinds in SETS:
         rows += "<h2 class=part>%s</h2>" % heading
-        cards = [("now", "In the game now", "For comparison.", [load(n) for n in now])]
+        cards = [("now", "The old sounds", "For comparison.", [load(n) for n in now])]
         for letter, (title, words, how) in kinds.items():
             hits = [make(**how) for _ in range(HITS)]
             for i, h in enumerate(hits):
