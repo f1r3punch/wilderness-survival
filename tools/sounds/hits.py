@@ -209,4 +209,5 @@ section>b{font-size:34px;min-width:34px;color:#ffd05a}section>div{flex:1;min-wid
         f.write(page)
 
 
-main()
+if __name__ == "__main__":
+    main()
