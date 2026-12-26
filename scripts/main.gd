@@ -324,7 +324,7 @@ func _wear(index: int, id: String) -> void:
 
 func _broke(id: String) -> void:
 	hud.message("Your %s broke!" % Items.title(id).to_lower())
-	sounds.play("rock_break", Vector3.INF, -6.0)
+	sounds.play("tool_break", Vector3.INF, -6.0)
 
 
 func _flat_distance(a: Vector3, b: Vector3) -> float:
