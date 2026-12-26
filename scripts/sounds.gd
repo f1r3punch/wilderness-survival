@@ -16,7 +16,8 @@ var loops := {}  # name -> its player
 ## Sounds that borrow another one until they have a recording of their own.
 const BORROWED := {"dig": "step_dirt", "pour": "step_water", "crow": "bird", "wings": "whoosh",
 		"wolf_growl": "growl", "wolf_howl": "growl", "hit_animal": "thud", "body_hit": "thud", "body_fall": "thud",
-		"door_open": "open", "door_close": "close", "jump": "whoosh", "land": "step_dirt"}
+		"door_open": "open", "door_close": "close", "jump": "whoosh", "land": "step_dirt",
+		"step_sand": "step_grass"}
 
 var _library := {}  # "chop" -> [chop_1, chop_2, ...]
 var _last := {}  # so the same recording is never used twice in a row
@@ -112,7 +113,7 @@ func play_later(wait: float, name_: String, at := Vector3.INF, volume := 0.0) ->
 
 
 func footstep(ground: String, running: bool) -> void:
-	var volume: float = {"grass": -15.0, "dirt": -14.0, "stone": -13.0, "wood": -16.0, "water": -10.0}[ground]
+	var volume: float = {"grass": -15.0, "dirt": -14.0, "sand": -15.0, "stone": -13.0, "wood": -16.0, "water": -10.0}[ground]
 	play("step_" + ground, player.position, volume + (4.0 if running else 0.0), 0.1)
 
 

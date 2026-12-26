@@ -138,7 +138,7 @@ func hides_falls(x: float, z: float) -> bool:
 	return u > -8.0 and u < 3.0 and absf(p.dot(cliff_side)) < 5.0
 
 
-## What someone standing here is walking on: "water", "stone", "dirt" or "grass".
+## What someone standing here is walking on: "water", "sand", "stone", "dirt" or "grass".
 func ground_kind(at: Vector3) -> String:
 	var r := river_at(at.x, at.z)
 	var pd := pond_distance(at.x, at.z)
@@ -148,8 +148,10 @@ func ground_kind(at: Vector3) -> String:
 	var u := from_falls.dot(cliff_back)
 	if u > -0.4 and u < 1.7 and absf(from_falls.dot(cliff_side)) < 6.0:
 		return "stone"
-	if Vector2(at.x, at.z).length() < 3.2 or pd < POND_RADIUS + 1.0 or r.x < r.z + 0.7 or road_distance(at.x, at.z) < 0.7:
+	if Vector2(at.x, at.z).length() < 3.2 or road_distance(at.x, at.z) < 0.7:
 		return "dirt"
+	if pd < POND_RADIUS + 1.0 or r.x < r.z + 0.7:
+		return "sand"
 	return "grass"
 
 

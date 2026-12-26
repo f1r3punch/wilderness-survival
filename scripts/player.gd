@@ -124,7 +124,7 @@ func jump() -> void:
 		_wants_jump = 0.12
 
 
-## What's underfoot: "water", "stone", "wood", "dirt" or "grass".
+## What's underfoot: "water", "sand", "stone", "wood", "dirt" or "grass".
 func ground_kind() -> String:
 	if _on_boards:
 		return "wood"
