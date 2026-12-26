@@ -17,7 +17,7 @@ rng = hits.rng = breaks.rng = sand_steps.rng = np.random.default_rng(zlib.crc32(
 R = rng.uniform
 KEPT = os.path.join(hits.HERE, "originals")  # what the game had before
 # What the user picked on 2026-12-26. Reeling in is their own recording, recordings/fishing_pole_reel.mp3.
-PICKS = {"falls": "B", "wings": "C", "dirt": "B", "stone": "C", "water": "A", "eat": "C", "bow": "A", "hits": "C", "whoosh": "B", "splash": "C", "furnace": "C", "land": "C", "berries": "C", "reel": "their own", "gobble": "A"}
+PICKS = {"falls": "B", "wings": "C", "stone": "C", "water": "A", "eat": "C", "bow": "A", "hits": "C", "whoosh": "B", "splash": "C", "furnace": "C", "land": "C", "berries": "C", "reel": "their own", "gobble": "A"}
 
 
 def real(name, by, low, top, long=9.0):
@@ -173,6 +173,47 @@ def berries(plucks, leaf, by, top):
     return done(out, 130, top, .15, .1)
 
 
+EDGES = [40, 150, 400, 1000, 2500, 6000, 16000]
+
+
+def tuned(x, target):
+    """Turns each range of pitches up or down until the sound has the wanted share (in %) of each."""
+    f = np.fft.rfftfreq(len(x), 1 / RATE)
+    mids = np.log([np.sqrt(a * b) for a, b in zip(EDGES, EDGES[1:])])
+    for _ in range(6):
+        X = np.fft.rfft(x)
+        p = np.array([(np.abs(X[(f >= a) & (f < b)]) ** 2).sum() for a, b in zip(EDGES, EDGES[1:])])
+        turn = np.clip(np.sqrt(np.array(target) / 100 / (p / p.sum() + 1e-9)), .2, 5)
+        x = np.fft.irfft(X * np.exp(np.interp(np.log(np.maximum(f, 1)), mids, np.log(turn))), len(x))
+    return unit(x)
+
+
+def grit(target, grains, press, trail, stones, soft):
+    """A step on a dirt road, after a video of one the user likes (measured, not copied): the foot presses for
+    under a tenth of a second and hundreds of grains crunch, then a thin trail of them as it rolls off.
+    Every grain is a snippet of a real step."""
+    out = blank(.46)
+    kinds = ["step_dirt_%d" % i for i in range(1, 7)] + ["step_grass_%d" % i for i in range(1, 7)] + ["step_stone_%d" % i for i in range(1, 7)] * (2 if stones else 0)
+    real_ = [load(k) for k in kinds]
+    for i in range(grains):
+        x = real_[rng.integers(len(real_))]
+        n = int(R(.006, .022 + soft) * RATE)
+        at = rng.integers(0, max(len(x) // 2 - n, 1))
+        bit = unit(pitched(x[at:at + n], R(.8, 1.35)))
+        if rng.random() < trail:
+            when, loud_ = R(.10, .36), R(.10, .34)
+        else:
+            when, loud_ = np.clip(rng.normal(.045, press), 0, .13), rng.lognormal(-1.0, .55)
+        add(out, bit * np.hanning(len(bit)), when, loud_)
+    for i in range(stones):
+        add(out, real(any_of("pick_stone", 2), R(1.0, 1.5), 500, 3000, .03), R(.03, .3), R(.08, .25))
+    body_ = real(any_of("step_dirt", 6), .85, 60, 700, .2)
+    add(out, body_, .015, .5)
+    out = tuned(out, target)
+    t = np.arange(len(out)) / RATE
+    return unit(out * np.minimum(t / .004, 1) * np.minimum((.46 - t) / .12, 1))
+
+
 def gobble(by, top, answer=0):
     """The one gobble in recordings/turkey.mp3."""
     data = aud.Sound(os.path.join(hits.HERE, "recordings", "turkey.mp3")).data().mean(axis=1).astype(float)[int(.42 * RATE):int(1.68 * RATE)]
@@ -208,10 +249,6 @@ SETS = {
         "A": ("Big heavy wings", "Strong, slow beats of a turkey getting off the ground.", [F(flaps, 7, .7, .17, .75, 2200, .9)]),
         "B": ("Soft feathers", "Gentle and airy. The softest on the ears.", [F(flaps, 6, .4, .18, .6, 1300, 1.0)]),
         "C": ("Quick flutter", "Fast and rustly, as if startled.", [F(flaps, 11, 1.0, .11, .95, 3000, .6)])}),
-    "dirt": ("Footsteps on dirt", "The road, and the ground round the campfire.", [("step_dirt", ["step_dirt_%d" % i for i in range(1, 7)], -2, 6, walk)], {
-        "A": ("Firm path", "A clear, dull step. The balanced one.", [F(step, "dirt", .88, 110, 2400, .4, .3, .006, .55)]),
-        "B": ("Soft earth", "Low and quiet. The softest on the ears.", [F(step, "dirt", .72, 90, 1300, .55, .25, .015, .45)]),
-        "C": ("Dry and gritty", "A little crunch of small stones.", [F(step, "dirt", .95, 140, 3200, .3, .45, .005, .5, 4)])}),
     "stone": ("Footsteps on stone", "", [("step_stone", ["step_stone_%d" % i for i in range(1, 7)], -2, 6, walk)], {
         "A": ("Boots on rock", "Firm, without the sharp click.", [F(step, "stone", .85, 130, 2800, .3, .25, .004, .55)]),
         "B": ("Soft soles", "Dull and round. The softest on the ears.", [F(step, "stone", .68, 100, 1500, .45, .2, .012, .45)]),
@@ -261,6 +298,10 @@ SETS = {
         "A": ("Clear gobble", "Just as it was recorded.", [F(gobble, 1.0, 5000)]),
         "B": ("Big old tom", "Deeper and rounder. The softest on the ears.", [F(gobble, .85, 1500)]),
         "C": ("Call and answer", "One gobbles, and another answers from further off.", [F(gobble, 1.0, 3500, .35)])}),
+    "dirt2": ("Footsteps on dirt, second try", "The road, and the ground round the campfire. Modelled on the video you sent.", [("step_dirt", .10, -2, 6, [i * .51 for i in range(9)])], {
+        "A": ("Packed dirt road", "A crisp, gritty crunch, like the middle of the video.", [F(grit, [5, 11, 42, 35, 5, 1], 170, .020, .34, 3, 0)]),
+        "B": ("Sandy road", "Finer and drier, like the sandy stretch later on.", [F(grit, [8, 8, 27, 43, 12, 2], 260, .026, .42, 0, .006)]),
+        "C": ("Soft dirt", "Fuller, with less crunch, like the start. The softest on the ears.", [F(grit, [17, 27, 30, 23, 3, 0], 150, .030, .30, 0, .02)])}),
 }
 
 
@@ -290,6 +331,8 @@ def make(key):
     cards = []
     if key == "falls":
         cards.append(("now", "In the game now", "", [[falls(0, 0, 20000)]]))
+    elif key == "dirt2":
+        cards.append(("now", "In the game now", "The dull one you didn't like.", [[breaks.in_game("step_dirt_%d" % i) for i in range(1, 7)]]))
     elif isinstance(sounds[0][1], list):
         cards.append(("now", "In the game now", "", [[old(n) for n in s[1]] for s in sounds]))
     for letter, (title, words, makers) in kinds.items():
