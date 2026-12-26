@@ -14,7 +14,7 @@ A cosy forest survival game made in Godot 4.8.
 | Shift | Run (uses food and water 1.5x as fast) |
 | F | Pick up (hold to keep gathering), harvest, chop, mine, fish, cook, drink |
 | 1 to 8 | Hold a hotbar item |
-| Left click | Eat the food in your hand, swing your tool, stab with the spear, or place a tent |
+| Left click | Eat the food in your hand, swing your tool, stab with the spear, shoot the bow, or place a tent |
 | Right click (spear in hand) | Throw the spear where the mouse points; pick it up again with F |
 | R | Turn the tent before placing it |
 | X | Pack up a tent you are standing next to |
@@ -38,10 +38,17 @@ A cosy forest survival game made in Godot 4.8.
 8. Make a tent (6 sticks, 8 wood), hold it, point with the mouse and press F. Green means it fits.
 9. Hunt bunnies with the spear. Running scares them; walking straight up leaves just enough time to stab, or throw from further away. Cook the meat.
 10. The campfire burns wood: a full fire lasts 8 minutes and each log adds 2. If it goes out you can't cook until you add wood (F at the fire, or F with wood in hand).
+11. Make a bow (5 sticks, 1 wood) and arrows (2 sticks and 1 stone make 4). Each arrow works once. The number on the bow is how many are left.
+12. Deer live in the outer woods, most of them in the flower meadow to the south-east (down and right from camp). They hear you from far away. One arrow gets a deer, which leaves 3 meat.
+13. A bear lives in a rock cave to the north-east (up and right). Come close and it stands up and roars: run! A bite takes 15 health, then it waits 3 seconds. It never comes near camp. Three hits scare it into a 45 second nap; it can't be killed. If it knocks you out you keep all your things.
+
+The game saves by itself every 10 seconds and when it is closed. Menu, then Start over, begins a new game (it asks first).
 
 ## Direction
 
 Core mechanics first, polish later.
+
+Single player only: two-iPad co-op was considered on 2026-12-25 and dropped because of complexity. This is the user's first project; keep adding content, making it more fun and polishing.
 
 Look to aim for: the "Split-Level Lives" concept set, https://opengame.io/gui?set=split-level-lives
 
@@ -55,6 +62,10 @@ Waiting for the user:
 
 1. Do the new drinking, hotbar click and spear thud sounds feel right? (Claude can't hear them.)
 2. How do the numbers feel: bunny speed, fire burn time, health loss?
+3. Do the bear's roar and the bow sound right, and is the bear too scary or too easy for the kids?
+4. Is the game still smooth on the iPads? The bigger map draws about 40% more.
+
+Saving, bow, deer, bear and bigger map were built on 2026-12-25 and are not on GitHub or the iPads yet.
 
 ## iPad version (started 2026-12-25)
 
@@ -74,13 +85,12 @@ Waiting for the user:
 ## Agreed for later
 
 - Everything built can be taken apart, including the starting campfire and its log seats, with many more structures to build, so the whole place is customizable
-- Predators such as wolves and bears that hurt you
-- Birds and deer, with a bow and arrows to hunt them
+- Wolves (the bear is done)
+- Birds to hunt (deer and the bow are done)
 - Day and night (on hold; crickets should get louder at night)
 
 ## Other ideas
 
-- Saving your game (nothing is saved yet)
 - Later polish: nicer models, possibly made in Blender
 
 ## Look of the menus
@@ -94,12 +104,14 @@ Carved wood and cream, set in `scripts/look.gd`. Health, food and water sit bott
 - `scripts/sounds.gd` plays everything. Files named `chop_1`, `chop_2` and so on in `sounds/` are picked at random by `play("chop")`.
 
 - `scripts/structure.gd` holds every kind of building (add to KINDS and give it a shape); `builder.gd` previews, places and packs them up. The campfire is not a Structure yet.
-- `scripts/hunting.gd` runs the bunnies (`bunny.gd`) and the thrown spear.
+- `scripts/hunting.gd` runs the animals (`bunny.gd`, `deer.gd`, `bear.gd`, all built on `animal.gd`) and everything thrown or shot.
+- `scripts/save_game.gd` saves to `user://saved_game.dat`. Trees, bushes and loose things are remembered by position, so don't move existing ones in an update; add new ones instead. Anything new that should be remembered has to be added there.
+- The outer woods, meadow and cave are made by `_outer_woods()` in `scenery.gd`, after the first forest, so the first forest stays put. The player can walk 40 metres from camp (`Player.LIMIT`).
 - The debug menu's defaults in `scripts/tuning.gd` are the real game balance. Debug changes are not saved, so ask the user for numbers they like and put them there.
 - `terrain.gd` decides where the river runs; `river.gd` draws it.
 - All shapes and icons are built by the scripts in `scripts/`; there are no imported art files (only sounds).
 - Automatic play test (saves screenshots):
-  `godot --path . -s res://tests/smoke_test.gd -- <screenshot folder> [gather|camp|world|moves|sound|survive|discard|touch --touch]`  (add `--audio-driver Dummy` so tests stay silent; run the seven parts side by side to save time)
+  `godot --path . -s res://tests/smoke_test.gd -- <screenshot folder> [gather|camp|world|moves|sound|survive|discard|wild|save|touch --touch]`  (add `--audio-driver Dummy` so tests stay silent; run the parts side by side, about four at a time, to save time)
 
 ## Discarding items (added 2026-12-25)
 - With the backpack open, drag an item outside the panels to drop the whole stack in front of you. F picks it up again.

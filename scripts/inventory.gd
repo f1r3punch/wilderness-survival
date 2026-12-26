@@ -7,7 +7,7 @@ signal changed
 const HOTBAR := 8
 const SIZE := 32
 const STACK := 99
-const MATERIALS: Array[String] = ["stick", "stone", "wood"]
+const MATERIALS: Array[String] = ["stick", "stone", "wood", "arrow"]
 
 var slots: Array[Dictionary] = []  # {} when empty, else {"id": ..., "count": ...}
 
@@ -118,7 +118,7 @@ func make(recipe: Dictionary) -> bool:
 	var before := slots.duplicate(true)
 	for id: String in recipe["needs"]:
 		remove(id, int(recipe["needs"][id]))
-	if not add(recipe["makes"], 1):
+	if not add(recipe["makes"], recipe.get("count", 1)):
 		slots = before
 		changed.emit()
 		return false

@@ -1,12 +1,29 @@
 class_name Scenery
 extends Node3D
 ## Scatters trees, boulders, grass, flowers and pond decorations.
+## The first forest (about 28 metres around camp) is planted by the functions near the top. The outer
+## woods are added afterwards by _outer_woods(), so nothing in the first forest moves.
+
+const CELL := 4.0
+const DEN := Vector2(22.0, -25.0)  # the bear's cave
+const MEADOW := Vector2(21.0, 24.0)  # an open field the deer like
+const OUTER_BUSHES: Array[Vector2] = [Vector2(17.5, 27.5), Vector2(26.0, 19.5), Vector2(31.0, -6.0), Vector2(2.0, -31.0), Vector2(-3.0, 32.0)]
 
 var terrain: Terrain
 var _rng := RandomNumberGenerator.new()
 var _taken: Array[Vector3] = []  # x, z, radius
 var harvestables: Array[Harvestable] = []
 var pickups: Array[Pickup] = []
+var _grid := {}  # square of the map -> the trees and boulders in it
+var _trunk_mat := Make.mat(Color(0.40, 0.25, 0.15))
+var _pine_mats: Array[Material] = [
+	Make.leaves(Color(0.11, 0.31, 0.22), 0.012),
+	Make.leaves(Color(0.16, 0.39, 0.22), 0.012),
+	Make.leaves(Color(0.22, 0.42, 0.18), 0.012)]
+var _round_mats: Array[Material] = [
+	Make.leaves(Color(0.34, 0.52, 0.17), 0.016),
+	Make.leaves(Color(0.62, 0.48, 0.14), 0.016),
+	Make.leaves(Color(0.24, 0.46, 0.20), 0.016)]
 
 
 func _ready() -> void:
@@ -18,6 +35,9 @@ func _ready() -> void:
 	_grass()
 	_flowers()
 	_loose_things()
+	_outer_woods()
+	for h in harvestables:
+		_grid.get_or_add(_cell(h.position.x, h.position.z), []).append(h)
 
 
 ## Trees between the camera and the camper drop to bare trunks, so turning the view never hides them.
@@ -29,6 +49,9 @@ func clear_view(camper: Vector3, yaw: float) -> void:
 		var from := Vector2(h.position.x - camper.x, h.position.z - camper.z)
 		var along := from.dot(toward)
 		var blocking := along > -0.5 and along < 13.0 and absf(from.cross(toward)) < 2.6
+		if blocking == h.see_through:
+			continue
+		h.see_through = blocking
 		var parts := h.visual.get_children()
 		for i in range(1, parts.size()):  # the first part is the trunk
 			parts[i].visible = not blocking
@@ -53,15 +76,6 @@ func _ground(x: float, z: float) -> Vector3:
 
 
 func _trees() -> void:
-	var trunk_mat := Make.mat(Color(0.40, 0.25, 0.15))
-	var pine_mats: Array[Material] = [
-		Make.leaves(Color(0.11, 0.31, 0.22), 0.012),
-		Make.leaves(Color(0.16, 0.39, 0.22), 0.012),
-		Make.leaves(Color(0.22, 0.42, 0.18), 0.012)]
-	var round_mats: Array[Material] = [
-		Make.leaves(Color(0.34, 0.52, 0.17), 0.016),
-		Make.leaves(Color(0.62, 0.48, 0.14), 0.016),
-		Make.leaves(Color(0.24, 0.46, 0.20), 0.016)]
 	var placed := 0
 	var tries := 0
 	while placed < 230 and tries < 6000:
@@ -75,33 +89,131 @@ func _trees() -> void:
 			continue
 		if not _free_spot(x, z, 1.4):
 			continue
-		reserve(x, z, 1.4)
 		placed += 1
-		var node := Harvestable.new()
-		var trunk := CylinderShape3D.new()
-		trunk.radius = 0.35
-		trunk.height = 3.0
-		node.setup("tree", trunk, 1.5, 1.7)
-		node.position = _ground(x, z)
-		add_child(node)
-		harvestables.append(node)
-		var tree := node.visual
-		tree.rotation.y = _rng.randf() * TAU
-		tree.scale = Vector3.ONE * _rng.randf_range(0.8, 1.35)
-		if _rng.randf() < 0.68:
-			var m: Material = pine_mats[_rng.randi() % pine_mats.size()]
-			Make.part(tree, Make.cylinder(0.14, 0.24, 1.3), trunk_mat, Vector3(0, 0.6, 0))
-			for i in 3:
-				Make.part(tree, Make.cylinder(0.0, 1.35 - i * 0.3, 1.5 - i * 0.15), m,
-						Vector3(0, 1.6 + i * 0.8, 0), Vector3(0, i * 0.6, 0))
-		else:
-			var m: Material = round_mats[_rng.randi() % round_mats.size()]
-			Make.part(tree, Make.cylinder(0.16, 0.28, 2.0), trunk_mat, Vector3(0, 0.95, 0))
-			Make.part(tree, Make.sphere(1.15), m, Vector3(0, 2.7, 0))
-			Make.part(tree, Make.sphere(0.8), m, Vector3(0.75, 2.3, 0.2))
-			Make.part(tree, Make.sphere(0.75), m, Vector3(-0.65, 2.4, -0.35))
-			Make.part(tree, Make.sphere(0.65), m, Vector3(0.1, 3.5, 0.15))
+		_tree(x, z)
 
+
+func _tree(x: float, z: float) -> void:
+	reserve(x, z, 1.4)
+	var node := Harvestable.new()
+	var trunk := CylinderShape3D.new()
+	trunk.radius = 0.35
+	trunk.height = 3.0
+	node.setup("tree", trunk, 1.5, 1.7)
+	node.position = _ground(x, z)
+	add_child(node)
+	harvestables.append(node)
+	var tree := node.visual
+	tree.rotation.y = _rng.randf() * TAU
+	tree.scale = Vector3.ONE * _rng.randf_range(0.8, 1.35)
+	if _rng.randf() < 0.68:
+		var m: Material = _pine_mats[_rng.randi() % _pine_mats.size()]
+		Make.part(tree, Make.cylinder(0.14, 0.24, 1.3), _trunk_mat, Vector3(0, 0.6, 0))
+		for i in 3:
+			Make.part(tree, Make.cylinder(0.0, 1.35 - i * 0.3, 1.5 - i * 0.15), m,
+					Vector3(0, 1.6 + i * 0.8, 0), Vector3(0, i * 0.6, 0))
+	else:
+		var m: Material = _round_mats[_rng.randi() % _round_mats.size()]
+		Make.part(tree, Make.cylinder(0.16, 0.28, 2.0), _trunk_mat, Vector3(0, 0.95, 0))
+		Make.part(tree, Make.sphere(1.15), m, Vector3(0, 2.7, 0))
+		Make.part(tree, Make.sphere(0.8), m, Vector3(0.75, 2.3, 0.2))
+		Make.part(tree, Make.sphere(0.75), m, Vector3(-0.65, 2.4, -0.35))
+		Make.part(tree, Make.sphere(0.65), m, Vector3(0.1, 3.5, 0.15))
+
+
+## Everything beyond the first forest: more woods, a meadow for the deer and the bear's cave.
+func _outer_woods() -> void:
+	# Open up the meadow and the ground in front of the cave.
+	for h in harvestables.duplicate():
+		var at := Vector2(h.position.x, h.position.z)
+		if at.distance_to(MEADOW) < 7.0 or at.distance_to(DEN) < 6.5:
+			harvestables.erase(h)
+			h.free()
+	_den()
+	reserve(MEADOW.x, MEADOW.y, 6.0)
+	reserve(DEN.x, DEN.y, 5.5)
+	for spot in OUTER_BUSHES:
+		reserve(spot.x, spot.y, 1.4)
+
+	var grey := Make.mat(Color(0.48, 0.47, 0.50))
+	var warm := Make.mat(Color(0.55, 0.49, 0.44))
+	for i in 34:
+		var at := _outer_spot(27.0, 41.0)
+		if _free_spot(at.x, at.y, 1.2) and not terrain.in_river(at.x, at.y, 1.5):
+			_boulder(at.x, at.y, _rng.randf_range(0.5, 1.2), grey if i % 2 == 0 else warm)
+	var placed := 0
+	var tries := 0
+	while placed < 240 and tries < 5000:
+		tries += 1
+		var at := _outer_spot(28.0, 57.0)
+		if _free_spot(at.x, at.y, 1.4) and not terrain.in_river(at.x, at.y, 1.2):
+			placed += 1
+			_tree(at.x, at.y)
+	for i in 34:
+		var at := _outer_spot(19.0, 38.0)
+		if _free_spot(at.x, at.y, 0.5) and not terrain.in_river(at.x, at.y, 0.5):
+			_pickup("stick" if i % 5 < 3 else "stone", at.x, at.y)
+	_outer_grass()
+
+	var colors: Array[Material] = [
+		Make.mat(Color(1.0, 0.88, 0.35)), Make.mat(Color(0.95, 0.95, 0.92)), Make.mat(Color(0.75, 0.55, 0.95))]
+	var head := Make.sphere(0.07, 7)
+	for i in 90:
+		var a := _rng.randf() * TAU
+		var d := sqrt(_rng.randf()) * 7.0
+		var x := MEADOW.x + cos(a) * d
+		var z := MEADOW.y + sin(a) * d
+		Make.part(self, head, colors[i % 3], _ground(x, z) + Vector3(0, 0.22, 0), Vector3.ZERO, Vector3(1.2, 0.7, 1.2))
+
+
+## A random spot in the ring between two distances from camp, spread evenly.
+func _outer_spot(near: float, far: float) -> Vector2:
+	var d := sqrt(_rng.randf_range(near * near, far * far))
+	return Vector2.from_angle(_rng.randf() * TAU) * d
+
+
+## A pile of big rocks with a dark opening that faces the way people arrive from.
+func _den() -> void:
+	var den := Node3D.new()
+	den.position = _ground(DEN.x, DEN.y)
+	den.rotation.y = -0.15
+	add_child(den)
+	var mats: Array[Material] = [Make.mat(Color(0.44, 0.43, 0.46)), Make.mat(Color(0.52, 0.47, 0.43))]
+	var rocks: Array = [
+		[Vector3(-2.1, 0.7, -1.2), 1.5], [Vector3(2.1, 0.7, -1.2), 1.5], [Vector3(-2.3, 0.35, 0.5), 0.85],
+		[Vector3(2.3, 0.35, 0.5), 0.8], [Vector3(0, 2.2, -1.2), 1.7], [Vector3(-1.2, 2.0, -0.3), 0.95],
+		[Vector3(1.25, 2.0, -0.35), 0.9], [Vector3(0, 0.9, -2.9), 1.8]]
+	for i in rocks.size():
+		var at: Vector3 = rocks[i][0]
+		var size: float = rocks[i][1]
+		Make.part(den, Make.rock(60 + i, size), mats[i % 2], at, Vector3(0, i * 1.3, 0), Vector3(1.1, 0.95, 1.0))
+		var shape := SphereShape3D.new()
+		shape.radius = size * 0.85
+		Make.solid(den, shape, at)
+	var dark := Make.mat(Color(0.04, 0.03, 0.04), 1.0)
+	Make.part(den, Make.sphere(1.0, 16), dark, Vector3(0, 0.45, -0.1), Vector3.ZERO, Vector3(1.25, 1.35, 0.6))
+	# A few old bones, so it's clear somebody lives here.
+	var bone := Make.mat(Color(0.95, 0.91, 0.82))
+	for spot: Vector3 in [Vector3(1.6, 0.06, 2.0), Vector3(-1.4, 0.06, 2.5), Vector3(0.5, 0.06, 3.2)]:
+		var x := den.to_global(spot)
+		spot.y = terrain.height(x.x, x.z) - den.position.y + 0.06
+		Make.part(den, Make.capsule(0.05, 0.5), bone, spot, Vector3(0, spot.x * 2.0, PI / 2))
+		for side in [-0.22, 0.22]:
+			Make.part(den, Make.sphere(0.08, 7), bone, spot + Vector3(cos(spot.x * 2.0) * side, 0, -sin(spot.x * 2.0) * side))
+
+
+func _cell(x: float, z: float) -> Vector2i:
+	return Vector2i(floori(x / CELL), floori(z / CELL))
+
+
+## The trees and boulders close to a spot (all those within CELL metres, and some a bit further).
+func near(x: float, z: float) -> Array[Harvestable]:
+	var out: Array[Harvestable] = []
+	var c := _cell(x, z)
+	for i in range(-1, 2):
+		for j in range(-1, 2):
+			out.append_array(_grid.get(c + Vector2i(i, j), []))
+	return out
 
 
 ## Planted first and cleared after, so the rest of the forest stays exactly where it was.
@@ -243,7 +355,7 @@ func _drop(item: String, amount: int, x: float, z: float) -> void:
 
 
 ## Puts something on the ground without the bounce: meat, or a spear that has landed.
-func leave(item: String, amount: int, x: float, z: float) -> void:
+func leave(item: String, amount: int, x: float, z: float) -> Pickup:
 	var p := Pickup.new()
 	p.item = item
 	p.amount = amount
@@ -252,10 +364,11 @@ func leave(item: String, amount: int, x: float, z: float) -> void:
 	p.rotation.y = randf() * TAU
 	add_child(p)
 	pickups.append(p)
+	return p
 
 
 ## Something thrown out of the backpack. It vanishes if nobody picks it up again.
-func discard(item: String, amount: int, x: float, z: float) -> void:
+func discard(item: String, amount: int, x: float, z: float) -> Pickup:
 	var p := Pickup.new()
 	p.item = item
 	p.amount = amount
@@ -266,6 +379,7 @@ func discard(item: String, amount: int, x: float, z: float) -> void:
 	p.expired.connect(func() -> void: pickups.erase(p))
 	add_child(p)
 	pickups.append(p)
+	return p
 
 
 func _pickup(item: String, x: float, z: float) -> void:
@@ -278,18 +392,61 @@ func _pickup(item: String, x: float, z: float) -> void:
 	pickups.append(p)
 
 
-func _grass() -> void:
-	var blade := Make.cylinder(0.0, 0.05, 0.34, 4)
+func _grass_tuft() -> ArrayMesh:
+	# There are thousands of these, so each blade is as simple as it can be.
+	var blade := CylinderMesh.new()
+	blade.top_radius = 0.0
+	blade.bottom_radius = 0.05
+	blade.height = 0.34
+	blade.radial_segments = 4
+	blade.rings = 0
+	blade.cap_top = false
+	blade.cap_bottom = false
 	var tuft := SurfaceTool.new()
 	tuft.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in 5:
 		var a := i * TAU / 5.0
 		var lean := Basis(Vector3(cos(a), 0, sin(a)), 0.4)
 		tuft.append_from(blade, 0, Transform3D(lean, lean * Vector3(0, 0.15, 0)))
+	return tuft.commit()
+
+
+## Grass for the outer woods, in squares so the ones out of sight cost nothing to draw.
+func _outer_grass() -> void:
+	var tuft := _grass_tuft()
+	var leaf := Make.leaves(Color(0.42, 0.60, 0.20), 0.25)
+	var squares := {}
+	for i in 5200:
+		var x := _rng.randf_range(-43.0, 43.0)
+		var z := _rng.randf_range(-43.0, 43.0)
+		if maxf(absf(x), absf(z)) < 28.0 or terrain.in_river(x, z, 0.35):
+			continue
+		squares.get_or_add(Vector2i(floori(x / 14.0), floori(z / 14.0)), []).append(Vector2(x, z))
+	for square: Vector2i in squares:
+		var spots: Array = squares[square]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = tuft
+		mm.instance_count = spots.size()
+		for i in spots.size():
+			var b := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * _rng.randf_range(0.7, 1.4))
+			mm.set_instance_transform(i, Transform3D(b, _ground(spots[i].x, spots[i].y)))
+			var shade := _rng.randf_range(0.8, 1.2)
+			mm.set_instance_color(i, Color(shade, shade, shade * 0.9))
+		var inst := MultiMeshInstance3D.new()
+		inst.multimesh = mm
+		inst.material_override = leaf
+		inst.visibility_range_end = 60.0
+		inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(inst)
+
+
+func _grass() -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
-	mm.mesh = tuft.commit()
+	mm.mesh = _grass_tuft()
 	var spots: Array[Transform3D] = []
 	while spots.size() < 2600:
 		var x := _rng.randf_range(-28.0, 28.0)

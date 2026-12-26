@@ -17,6 +17,23 @@ static func build(id: String) -> Node3D:
 		"spear":
 			Make.part(root, Make.cylinder(0.028, 0.028, 1.6, 7), wood, Vector3(0, 0.35, 0))
 			Make.part(root, Make.cylinder(0.0, 0.08, 0.3, 6), metal, Vector3(0, 1.28, 0))
+		"bow":
+			var points: Array[Vector3] = []
+			for i in 9:
+				var a := lerpf(-1.1, 1.1, i / 8.0)
+				points.append(Vector3(0, sin(a) * 0.72, cos(a) * 0.6 - 0.55))
+			for i in 8:
+				var along := points[i + 1] - points[i]
+				var piece := Make.part(root, Make.cylinder(0.024, 0.024, along.length() + 0.02, 6), wood, (points[i] + points[i + 1]) / 2.0)
+				piece.rotation.x = atan2(along.z, along.y)
+			var cord := Make.mat(Color(0.95, 0.93, 0.85))
+			Make.part(root, Make.cylinder(0.008, 0.008, points[8].y * 2.0, 4), cord, Vector3(0, 0, points[0].z))
+		"arrow":
+			Make.part(root, Make.cylinder(0.018, 0.018, 0.85, 6), wood, Vector3(0, -0.1, 0))
+			Make.part(root, Make.cylinder(0.0, 0.05, 0.16, 5), metal, Vector3(0, 0.4, 0))
+			var feather := Make.mat(Color(0.92, 0.30, 0.22))
+			for turn in [0.0, PI / 2]:
+				Make.part(root, Make.box(Vector3(0.14, 0.2, 0.012)), feather, Vector3(0, -0.42, 0), Vector3(0, turn, 0))
 		"rod":
 			Make.part(root, Make.cylinder(0.012, 0.035, 1.5, 6), wood, Vector3(0, 0.6, 0.25), Vector3(0.4, 0, 0))
 	return root

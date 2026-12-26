@@ -7,6 +7,7 @@ const CAMERA_DISTANCE := 22.02
 const PICK_RANGE := 1.8
 const FIRE_RANGE := 2.4
 const CAMP_SPAWN := Vector3(1.0, 0.2, 2.0)
+const SAVE_EVERY := 10.0
 const HEALTH_PER_SECOND := 1.0  # lost for each empty bar: 100 seconds with one, 50 with both
 const HEAL_PER_SECOND := 0.6
 const HEAL_ABOVE := 40.0  # food and water both need to be over this to heal
@@ -45,6 +46,9 @@ var _was_starving := false
 var _spear_slot := 0  # where the spear goes back to after a throw
 var _spear_hint := true
 var _busy := 0.0  # short pause between swings
+var _bow_hint := true
+var _save_wait := SAVE_EVERY
+var _leaving := false  # starting over: this game must not be saved again
 var _cooking: Dictionary = {}
 var _cook_time := 0.0
 
@@ -66,6 +70,14 @@ func _ready() -> void:
 		bushes.append(bush)
 		add_child(bush)
 	add_child(scenery)
+	for i in Scenery.OUTER_BUSHES.size():
+		var spot := Scenery.OUTER_BUSHES[i]
+		var bush := BerryBush.new()
+		if i % 2 == 0:
+			bush.berry_color = Color(0.30, 0.28, 0.95)
+		bush.position = Vector3(spot.x, _terrain.height(spot.x, spot.y), spot.y)
+		bushes.append(bush)
+		add_child(bush)
 
 	add_child(campfire)
 	add_child(fishing)
@@ -87,6 +99,11 @@ func _ready() -> void:
 	hunting.builder = builder
 	hunting.campfire = campfire
 	add_child(hunting)
+	hunting.noise.connect(func(what: String, at: Vector3, volume: float, reach: float) -> void:
+		sounds.play(what, at, volume, 0.08, "Effects", reach))
+	hunting.bear.warned.connect(func() -> void: hud.message("A bear! This is its home. Run away!"))
+	hunting.bear.bit.connect(_bitten)
+	hunting.bear.scared_off.connect(func() -> void: hud.message("You scared the bear off!"))
 	hunting.landed.connect(func(at: Vector3) -> void: sounds.play("thud", at, -5.0))
 	hunting.caught.connect(func(at: Vector3) -> void: sounds.play("thud", at, -1.0))
 
@@ -116,6 +133,9 @@ func _ready() -> void:
 	hud.help_pressed.connect(_toggle_help)
 	hud.fuel_pressed.connect(feed_fire)
 	hud.slot_clicked.connect(func() -> void: sounds.play("click", Vector3.INF, -14.0))
+	if SaveGame.restore(self):
+		_place_camera(1.0)
+		hud.message("Welcome back!")
 
 
 ## Swaps between the iPad controls and mouse and keyboard, also in the middle of a game.
@@ -129,7 +149,6 @@ func set_touch(on: bool) -> void:
 		touch._release_all()
 		touch.queue_free()
 		touch = null
-		scenery.clear_view(Vector3(1e9, 0, 1e9), _yaw)  # leaves come back on every tree
 	if not DisplayServer.is_touchscreen_available():
 		Input.emulate_touch_from_mouse = on  # lets the mouse stand in for a finger on a PC
 	hud.apply_controls()
@@ -230,11 +249,14 @@ func _process(delta: float) -> void:
 	_place_camera(1.0 - exp(-8.0 * delta))
 	# Stand still while the menu is up, so pressing a new key doesn't walk off.
 	player.frozen = dead or settings.is_open()
-	if touch:
-		scenery.clear_view(player.position, _yaw)
+	scenery.clear_view(player.position, _yaw)
 	_busy = maxf(_busy - delta, 0.0)
+	hunting.truce = dead or settings.is_open()
 	if dead:
 		return
+	_save_wait -= delta
+	if _save_wait <= 0.0:
+		save_game()
 
 	var effort := Tuning.num("run_drain") if player.running else 1.0
 	hunger = maxf(hunger - HUNGER_PER_SECOND * Tuning.num("food_drain") * effort * delta, 0.0)
@@ -251,6 +273,10 @@ func _process(delta: float) -> void:
 	if held_item() == "spear" and _spear_hint:
 		_spear_hint = false
 		hud.message("Tap Stab up close, or Throw from further away." if touch else "Left click to stab, right click to throw.")
+
+	if held_item() == "bow" and _bow_hint:
+		_bow_hint = false
+		hud.message("Tap Shoot to fire an arrow." if touch else "Left click to shoot where you point.")
 
 	_update_cooking(delta)
 
@@ -282,8 +308,60 @@ func _update_health(delta: float) -> void:
 		_pass_out()
 
 
+## The bear got you: it hurts, and knocks you away from it.
+func _bitten() -> void:
+	if dead:
+		return
+	health = maxf(health - Tuning.num("bear_bite"), 0.0)
+	hud.set_health(health)
+	hud.flash()
+	hud.close_menus()
+	sounds.play("thud", player.position, -1.0)
+	var away := (player.position - hunting.bear.position) * Vector3(1, 0, 1)
+	player.velocity += away.normalized() * 11.0
+	player.play("hurt")
+	if health <= 0.0:
+		_pass_out(true)
+	else:
+		hud.message("Ouch! Run away from the bear!")
+
+
+## Saves now, so nothing is lost if the game is closed.
+func save_game() -> void:
+	_save_wait = SAVE_EVERY
+	if not dead and not _leaving:
+		SaveGame.write(self)
+
+
+func _notification(what: int) -> void:
+	# Closing the window, or leaving the app on the iPad.
+	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT] and is_node_ready():
+		save_game()
+
+
+## Throws the saved game away and begins again in a fresh forest.
+func start_over() -> void:
+	if _leaving:
+		return
+	_leaving = true
+	SaveGame.erase()
+	settings.close()
+	player.frozen = true
+	hud.fade(true, "Starting a new game...")
+	await get_tree().create_timer(0.9, true, false, true).timeout
+	var tree := get_tree()
+	var fresh: Node = load("res://main.tscn").instantiate()
+	if touch:
+		touch._release_all()
+	tree.root.remove_child(self)
+	tree.root.add_child(fresh)
+	tree.current_scene = fresh
+	queue_free()
+
+
 ## Fall over, fade out, and wake at the tent (or the campfire) without food or materials.
-func _pass_out() -> void:
+## Being knocked out by the bear costs nothing.
+func _pass_out(by_bear := false) -> void:
 	dead = true
 	player.frozen = true
 	settings.close()
@@ -305,8 +383,9 @@ func _pass_out() -> void:
 	var why := "hunger" if hunger <= 0.0 else "thirst"
 	if hunger <= 0.0 and thirst <= 0.0:
 		why = "hunger and thirst"
+	hunting.bear.forget()
 	await get_tree().create_timer(1.0).timeout
-	hud.fade(true, "You collapsed from %s." % why)
+	hud.fade(true, "The bear knocked you out." if by_bear else "You collapsed from %s." % why)
 	await get_tree().create_timer(2.4).timeout
 
 	var tent := builder.spawn_point()
@@ -319,7 +398,7 @@ func _pass_out() -> void:
 	player.body.rotation.x = 0.0
 	player.body.position.y = 0.0
 	_place_camera(1.0)
-	var lost := inventory.lose_loot()
+	var lost := false if by_bear else inventory.lose_loot()
 	health = 100.0
 	hunger = 60.0
 	thirst = 60.0
@@ -329,6 +408,7 @@ func _pass_out() -> void:
 	_was_starving = false
 	player.frozen = false
 	dead = false
+	save_game()
 	hud.fade(false)
 	hud.message("You woke up %s.%s" % ["at your tent" if tent else "by the campfire",
 			" Your food and materials are gone." if lost else ""])
@@ -359,6 +439,9 @@ func _touch_aim() -> Vector3:
 	if held_item() == "spear":
 		var bunny := hunting.nearest(player.position, 10.0)
 		return bunny.position if bunny else player.position + ahead * 8.0
+	if held_item() == "bow":
+		var animal := hunting.nearest(player.position, 17.0)
+		return animal.position if animal else player.position + ahead * 14.0
 	return player.position + ahead * 3.0
 
 
@@ -432,6 +515,25 @@ func _throw_spear() -> void:
 	inventory.slots[_spear_slot] = {}
 	inventory.changed.emit()
 	hunting.throw(player.position + Vector3(0, 1.2, 0), aim)
+
+
+func _shoot() -> void:
+	if _busy > 0.0:
+		return
+	if inventory.count("arrow") == 0:
+		_busy = 0.4
+		hud.message("No arrows left! Make more from sticks and stones.")
+		return
+	_busy = 0.75
+	player.face(aim_point())
+	player.play("shoot")
+	await get_tree().create_timer(0.3).timeout
+	if dead or held_item() != "bow" or not inventory.remove("arrow", 1):
+		return
+	var aim := aim_point()
+	player.face(aim)
+	sounds.play("bow", Vector3.INF, -3.0)
+	hunting.shoot(player.position + Vector3(0, 1.15, 0), aim)
 
 
 func _near_water(here: Vector3) -> bool:
@@ -699,8 +801,10 @@ func craft(recipe: Dictionary) -> void:
 	if not inventory.make(recipe):
 		return
 	var id: String = recipe["makes"]
-	hud.message("You made %s!" % Items.a_title(id))
+	hud.message("You made %s!" % Items.made_title(recipe))
 	sounds.play("craft", Vector3.INF, -7.0, 0.03)
+	if not Items.is_tool_item(id) and not Items.is_structure(id):
+		return
 	# Put a new tool straight into the hotbar if it landed in the backpack.
 	for i in range(Inventory.HOTBAR, Inventory.SIZE):
 		if inventory.id_at(i) == id:
@@ -763,6 +867,8 @@ func use_held() -> void:
 		_place_structure()
 	elif id == "spear":
 		_stab()
+	elif id == "bow":
+		_shoot()
 	elif Items.is_tool_item(id) and _busy <= 0.0:
 		if _action == "harvest" and (_target as Harvestable).tool_needed() == id:
 			_swing_at(_target as Harvestable)
@@ -835,6 +941,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			use_held()
 		elif event.button_index == MOUSE_BUTTON_RIGHT and not hud.menu_open() and held_item() == "spear":
 			_throw_spear()
+		elif event.button_index == MOUSE_BUTTON_RIGHT and not hud.menu_open() and held_item() == "bow":
+			_shoot()
 	else:
 		for i in Inventory.HOTBAR:
 			if event.is_action_pressed("slot_%d" % (i + 1)):

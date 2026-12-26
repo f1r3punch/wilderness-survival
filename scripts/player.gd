@@ -5,8 +5,8 @@ extends CharacterBody3D
 signal stepped(ground: String, running: bool)
 
 const SPEED := 4.2
-const LIMIT := 27.0
-const SWINGS := {"axe": "chop", "pickaxe": "mine", "spear": "thrust", "rod": "cast"}
+const LIMIT := 40.0
+const SWINGS := {"axe": "chop", "pickaxe": "mine", "spear": "thrust", "rod": "cast", "bow": "shoot"}
 
 var camera_yaw := 0.0
 var speed_scale := 1.0

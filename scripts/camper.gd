@@ -34,6 +34,14 @@ const ACTIONS := {
 		[0.35, {"ar": -2.5, "er": -1.3, "al": -1.3, "el": -0.2, "twist": -0.7, "lean": -0.2, "tool": 1.35, "hr": 0.35, "hl": -0.3, "y": -0.03}],
 		[0.52, {"ar": -1.5, "er": -0.05, "al": 0.4, "el": -0.6, "twist": 0.6, "lean": 0.4, "tool": 1.5, "hr": 0.5, "hl": -0.6, "kl": 0.5, "y": -0.08}],
 		[0.75, {"ar": -0.8, "er": -0.2, "al": 0.3, "el": -0.5, "twist": 0.45, "lean": 0.3, "hr": 0.4, "hl": -0.4, "kl": 0.3, "y": -0.05}]]},
+	"shoot": {"time": 0.65, "keys": [
+		[0.18, {"ar": -1.5, "er": -0.05, "yr": 0.15, "al": -1.5, "el": -0.3, "yl": -0.7, "twist": 0.35, "tool": 0.0, "hr": 0.2, "hl": -0.2}],
+		[0.46, {"ar": -1.55, "er": 0.0, "yr": 0.15, "al": -1.45, "el": -1.9, "yl": -0.3, "twist": 0.6, "lean": -0.08, "tool": 0.0, "hr": 0.25, "hl": -0.25, "y": -0.03}],
+		[0.56, {"ar": -1.55, "er": 0.0, "yr": 0.15, "al": -1.2, "el": -1.6, "yl": 0.3, "ol": 0.6, "twist": 0.65, "tool": 0.15, "hr": 0.25, "hl": -0.25}],
+		[0.80, {"ar": -1.3, "er": -0.2, "al": -0.7, "el": -0.9, "ol": 0.3, "twist": 0.3, "tool": 0.2}]]},
+	"hurt": {"time": 0.5, "keys": [
+		[0.20, {"ar": -0.9, "er": -1.2, "al": -0.9, "el": -1.2, "or": 0.7, "ol": 0.7, "lean": -0.45, "nod": -0.3, "y": -0.05}],
+		[0.60, {"ar": -0.5, "er": -1.0, "al": -0.5, "el": -1.0, "or": 0.4, "ol": 0.4, "lean": 0.25, "nod": 0.2, "y": -0.08}]]},
 	"cast": {"time": 0.7, "keys": [
 		[0.38, {"ar": -2.3, "er": -1.0, "twist": -0.35, "lean": -0.15, "tool": -0.8, "nod": -0.1}],
 		[0.58, {"ar": -1.3, "er": -0.15, "twist": 0.25, "lean": 0.25, "tool": 1.25}],
@@ -64,7 +72,7 @@ const LEG_JOINTS: Array[String] = ["hr", "hl", "kr", "kl", "y"]
 
 var hand := Node3D.new()  # right hand, holds tools
 var off_hand := Node3D.new()  # left hand, holds food
-var tool_kind := ""  # "", "axe", "pickaxe", "spear" or "rod"
+var tool_kind := ""  # "", "axe", "pickaxe", "spear", "bow" or "rod"
 var holding_food := false
 var fishing := false
 var biting := false

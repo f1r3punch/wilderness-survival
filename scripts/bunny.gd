@@ -1,5 +1,5 @@
 class_name Bunny
-extends Node3D
+extends Animal
 ## A rabbit that nibbles and hops about. Running scares it at once; walking up makes it wary
 ## first (ears up), so a direct approach leaves just enough time for a jab.
 
@@ -7,8 +7,6 @@ const HEARS_RUNNING := 7.0
 const HEARS_WALKING := 4.5
 const SAFE := 10.0
 
-var hunting: Hunting
-var alive := true
 var alarm := 0.0  # 0 = calm, 1 = bolts
 var fleeing := false
 var _wait := 1.0
@@ -145,7 +143,7 @@ func _next_hop() -> void:
 
 
 ## Falls over and vanishes; Hunting leaves the meat.
-func caught() -> void:
+func struck() -> void:
 	alive = false
 	_gone = 0.0
 	position = hunting.ground(position.x, position.z)

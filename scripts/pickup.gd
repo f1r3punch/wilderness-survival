@@ -31,6 +31,12 @@ func _ready() -> void:
 		spear.position = Vector3(0, 0.95, 0)
 		spear.rotation = Vector3(PI - 0.45, 0, 0)
 		add_child(spear)
+	elif item == "arrow":
+		for i in 3:
+			var arrow := HeldTool.build("arrow")
+			arrow.position = Vector3(0, 0.07, (i - 1) * 0.13)
+			arrow.rotation = Vector3(0, (i - 1) * 0.2, PI / 2)
+			add_child(arrow)
 	elif item == "meat":
 		Make.part(self, Make.sphere(0.16), Make.mat(Color(0.80, 0.33, 0.28), 0.5), Vector3(0, 0.14, 0), Vector3.ZERO, Vector3(1.4, 0.8, 1.0))
 		Make.part(self, Make.cylinder(0.035, 0.035, 0.3, 7), Make.mat(Color(0.97, 0.93, 0.85)), Vector3(0.26, 0.15, 0), Vector3(0, 0, PI / 2))
@@ -79,6 +85,12 @@ func _process(delta: float) -> void:
 		return
 	if _waited >= Tuning.num("loose_regrow"):
 		regrow()
+
+
+## Already taken, `waited` seconds ago (from a saved game).
+func restore_taken(waited: float) -> void:
+	take()
+	_waited = waited
 
 
 func regrow() -> void:

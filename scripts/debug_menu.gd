@@ -14,7 +14,7 @@ func setup(game: Node3D, hud: Hud) -> void:
 	_game = game
 	_hud = hud
 	panel = hud._bubble(Control.PRESET_TOP_RIGHT, Vector2(-22, 80))
-	var column := hud._column(panel, 3)
+	var column := hud._column(panel, 0)
 	_title = hud._label(column, "", 22)
 	apply_controls()
 	for level: Array in [["health", "Health now"], ["hunger", "Food level now"], ["thirst", "Water level now"]]:
@@ -74,7 +74,7 @@ func _slider(parent: Node, text: String, low: float, high: float, step: float, u
 	slider.max_value = high
 	slider.step = step
 	slider.focus_mode = Control.FOCUS_NONE
-	slider.custom_minimum_size = Vector2(150, 24)
+	slider.custom_minimum_size = Vector2(150, 20)
 	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(slider)
 	var number := _hud._label(row, "", 16)

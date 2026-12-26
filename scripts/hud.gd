@@ -14,7 +14,7 @@ signal slot_clicked
 
 const CONTROLS := [
 	["W A S D", "Walk"], ["Shift", "Run"], ["F", "Interact"], ["1 - 8", "Hold an item"],
-	["Left click", "Eat, swing or place"], ["Right click", "Throw the spear"], ["R", "Turn what you're placing"], ["X", "Pack up a structure"], ["Tab", "Backpack"], ["C", "Crafting"],
+	["Left click", "Eat, swing, shoot or place"], ["Right click", "Throw the spear"], ["R", "Turn what you're placing"], ["X", "Pack up a structure"], ["Tab", "Backpack"], ["C", "Crafting"],
 	["Mouse wheel", "Zoom"], ["Esc", "Close, or Menu"], ["F1", "Debug sliders"], ["H", "Show or hide this"]]
 
 var inventory: Inventory
@@ -324,7 +324,7 @@ func _recipe(parent: Node, recipe: Dictionary, what: Signal, campfire_only := fa
 		var font := button.get_theme_default_font()
 		var fade := Color(Look.CREAM, 0.6) if button.disabled else Look.CREAM
 		Items.draw_icon(button, recipe["makes"], Vector2(36, 33), 42)
-		button.draw_string(font, Vector2(72, 29), Items.title(recipe["makes"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, fade)
+		button.draw_string(font, Vector2(72, 29), Items.title(recipe["makes"]) + ("  x%d" % recipe["count"] if recipe.has("count") else ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, fade)
 		var x := 72.0
 		if campfire_only:
 			button.draw_string(font, Vector2(x, 53), "At the campfire:", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1.0, 0.75, 0.45))
@@ -369,7 +369,9 @@ func refresh() -> void:
 		var index := slot.index
 		var data := inventory.slots[index]
 		slot.selected = index == selected
-		slot.show_item(data.get("id", ""), data.get("count", 0))
+		var id: String = data.get("id", "")
+		# The bow shows how many arrows are left.
+		slot.show_item(id, inventory.count("arrow") if id == "bow" else data.get("count", 0))
 	for entry in _recipe_buttons:
 		var button: Button = entry["button"]
 		button.disabled = entry["info"] or not inventory.can_make(entry["recipe"])
@@ -450,6 +452,18 @@ func fade(dark: bool, text := "") -> void:
 	t.tween_property(_night, "modulate:a", 1.0 if dark else 0.0, 0.8)
 	if not dark:
 		t.tween_callback(func() -> void: _night.visible = false)
+
+
+## A quick red flash when something hurts you.
+func flash() -> void:
+	var red := ColorRect.new()
+	red.color = Color(0.85, 0.10, 0.05, 0.42)
+	red.set_anchors_preset(Control.PRESET_FULL_RECT)
+	red.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(red)
+	var t := create_tween()
+	t.tween_property(red, "color:a", 0.0, 0.6)
+	t.tween_callback(red.queue_free)
 
 
 func set_health(value: float) -> void:

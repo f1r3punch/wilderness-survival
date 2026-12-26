@@ -16,6 +16,8 @@ const INFO := {
 	"pickaxe": {"name": "Pickaxe", "tool": true},
 	"spear": {"name": "Spear", "tool": true},
 	"rod": {"name": "Fishing pole", "tool": true},
+	"bow": {"name": "Bow", "tool": true},
+	"arrow": {"name": "Arrow"},
 }
 
 const CATEGORIES: Array[String] = ["Tools", "Weapons", "Structures", "Food"]
@@ -26,6 +28,8 @@ const CRAFT: Array[Dictionary] = [
 	{"makes": "spear", "category": "Weapons", "needs": {"stick": 4, "stone": 1}},
 	{"makes": "rod", "category": "Tools", "needs": {"stick": 4, "wood": 1}},
 	{"makes": "tent", "category": "Structures", "needs": {"stick": 6, "wood": 8}},
+	{"makes": "bow", "category": "Weapons", "needs": {"stick": 5, "wood": 1}},
+	{"makes": "arrow", "category": "Weapons", "needs": {"stick": 2, "stone": 1}, "count": 4},
 ]
 
 const COOK: Array[Dictionary] = [
@@ -43,6 +47,12 @@ static func title(id: String) -> String:
 static func a_title(id: String) -> String:
 	var word := title(id).to_lower()
 	return ("an " if word[0] in "aeiou" else "a ") + word
+
+
+## "a bow", "4 arrows"
+static func made_title(recipe: Dictionary) -> String:
+	var many: int = recipe.get("count", 1)
+	return a_title(recipe["makes"]) if many == 1 else "%d %ss" % [many, title(recipe["makes"]).to_lower()]
 
 
 static func is_tool_item(id: String) -> bool:
@@ -125,6 +135,19 @@ static func draw_icon(ci: CanvasItem, id: String, c: Vector2, s: float) -> void:
 			ci.draw_line(p.call(-15, 15), p.call(8, -8), wood, 3.5 * u, true)
 			ci.draw_colored_polygon(PackedVector2Array([p.call(17, -17), p.call(12, -3), p.call(6, -7),
 					p.call(3, -12)]), metal)
+		"bow":
+			var bend := PackedVector2Array()
+			for i in 13:
+				var a := lerpf(-1.25, 1.25, i / 12.0) - PI / 4
+				bend.append(p.call(cos(a) * 19 - 5, sin(a) * 19 + 5))
+			ci.draw_line(bend[0], bend[12], Color(0.95, 0.95, 0.9), 1.6 * u, true)
+			ci.draw_polyline(bend, wood, 4.5 * u, true)
+		"arrow":
+			ci.draw_line(p.call(-13, 13), p.call(10, -10), wood, 3 * u, true)
+			ci.draw_colored_polygon(PackedVector2Array([p.call(16, -16), p.call(12, -4), p.call(4, -12)]), metal)
+			for back: float in [0.0, 5.0]:
+				ci.draw_line(p.call(-12 + back, 12 - back), p.call(-17 + back, 11 - back), Color(0.92, 0.30, 0.22), 2.6 * u, true)
+				ci.draw_line(p.call(-12 + back, 12 - back), p.call(-11 + back, 17 - back), Color(0.92, 0.30, 0.22), 2.6 * u, true)
 		"rod":
 			ci.draw_line(p.call(-15, 15), p.call(12, -15), wood, 3.5 * u, true)
 			ci.draw_line(p.call(12, -15), p.call(12, 8), Color(0.95, 0.97, 1.0), 1.4 * u, true)

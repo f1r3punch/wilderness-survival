@@ -1,14 +1,19 @@
 class_name Hunting
 extends Node3D
-## The rabbits, and stabbing or throwing the spear at them.
+## The rabbits, the deer and the bear, and hitting them with a spear or an arrow.
 
-const HOW_MANY := 7
+const HOW_MANY := 10
+const HOW_MANY_DEER := 6
 const STAB_REACH := 2.4
 const THROW_RANGE := 13.0
 const SPEAR_SPEED := 18.0
+const SHOT_RANGE := 21.0
+const ARROW_SPEED := 30.0
+const ARROW_STAYS := 6.0  # seconds a missed arrow sticks out of the ground
 
 signal landed(at: Vector3)
 signal caught(at: Vector3)
+signal noise(name: String, at: Vector3, volume: float, reach: float)
 
 var terrain: Terrain
 var scenery: Scenery
@@ -16,10 +21,10 @@ var player: Player
 var builder: Builder
 var campfire: Campfire
 var bunnies: Array[Bunny] = []
-var _spear: Node3D  # in the air
-var _from := Vector3.ZERO
-var _to := Vector3.ZERO
-var _flown := 0.0
+var deer: Array[Deer] = []
+var bear := Bear.new()
+var truce := false  # the bear leaves people alone while they have collapsed or are in the menu
+var _shots: Array[Dictionary] = []  # in the air: {"kind", "node", "from", "to", "flown"}
 
 
 func _ready() -> void:
@@ -32,13 +37,39 @@ func _ready() -> void:
 		b.position = spot
 		add_child(b)
 		bunnies.append(b)
+	for i in HOW_MANY_DEER:
+		# Half of them live in the meadow, the rest anywhere in the outer woods.
+		var spot := Vector3.INF
+		if i % 2 == 0:
+			spot = ground(Scenery.MEADOW.x + (i - 2) * 1.8, Scenery.MEADOW.y + (i % 3) * 2.0 - 2.0)
+		else:
+			spot = random_spot(22.0, 36.0)
+		if spot == Vector3.INF:
+			continue
+		var one := Deer.new()
+		one.hunting = self
+		one.stag = i % 3 == 0
+		one.home = Vector2(spot.x, spot.z)
+		one.position = spot
+		add_child(one)
+		deer.append(one)
+	bear.hunting = self
+	add_child(bear)
+
+
+func animals() -> Array[Animal]:
+	var all: Array[Animal] = []
+	all.append_array(bunnies)
+	all.append_array(deer)
+	all.append(bear)
+	return all
 
 
 func ground(x: float, z: float) -> Vector3:
 	return Vector3(x, terrain.height(x, z), z)
 
 
-func can_stand(x: float, z: float) -> bool:
+func can_stand(x: float, z: float, room := 0.3) -> bool:
 	var p := Vector2(x, z)
 	if p.length() > Player.LIMIT - 2.0 or p.distance_to(Vector2(campfire.position.x, campfire.position.z)) < 1.8:
 		return false
@@ -46,11 +77,13 @@ func can_stand(x: float, z: float) -> bool:
 		return false
 	if p.distance_to(Terrain.FALLS) < 6.0:
 		return false  # keep off the cliff
-	return not _blocked(p, 0.3)
+	if p.distance_to(Scenery.DEN) < 3.4 + room:
+		return false
+	return not _blocked(p, room)
 
 
 func _blocked(p: Vector2, room: float) -> bool:
-	for h in scenery.harvestables:
+	for h in scenery.near(p.x, p.y):
 		if h.alive and p.distance_to(Vector2(h.position.x, h.position.z)) < room + (0.35 if h.kind == "tree" else h.reach - 0.95):
 			return true
 	for s in builder.structures:
@@ -60,20 +93,20 @@ func _blocked(p: Vector2, room: float) -> bool:
 
 
 ## Somewhere clear and out of the player's sight-line, or INF if unlucky.
-func random_spot() -> Vector3:
+func random_spot(nearest_camp := 7.0, furthest := 33.0, from_player := 9.0) -> Vector3:
 	for i in 40:
 		var a := randf() * TAU
-		var d := randf_range(7.0, 21.0)
+		var d := sqrt(randf_range(nearest_camp * nearest_camp, furthest * furthest))
 		var spot := ground(cos(a) * d, sin(a) * d)
-		if spot.distance_to(player.position) > 9.0 and can_stand(spot.x, spot.z):
+		if spot.distance_to(player.position) > from_player and can_stand(spot.x, spot.z):
 			return spot
 	return Vector3.INF
 
 
-func nearest(at: Vector3, within: float) -> Bunny:
-	var best: Bunny = null
-	for b in bunnies:
-		var d := Vector2(b.position.x - at.x, b.position.z - at.z).length()
+func nearest(at: Vector3, within: float) -> Animal:
+	var best: Animal = null
+	for b in animals():
+		var d := Vector2(b.position.x - at.x, b.position.z - at.z).length() - b.girth
 		if b.alive and d < within:
 			within = d
 			best = b
@@ -90,81 +123,110 @@ func stab() -> bool:
 	return true
 
 
+## True while the spear is in the air.
 func flying() -> bool:
-	return _spear != null
+	return _shots.any(func(s: Dictionary) -> bool: return s["kind"] == "spear")
 
 
 func throw(from: Vector3, aim: Vector3) -> void:
-	# A little help: a throw aimed close to a rabbit goes for the rabbit.
+	_launch("spear", from, aim, THROW_RANGE)
+
+
+func shoot(from: Vector3, aim: Vector3) -> void:
+	_launch("arrow", from, aim, SHOT_RANGE)
+
+
+func _launch(kind: String, from: Vector3, aim: Vector3, furthest: float) -> void:
+	# A little help: aiming close to an animal goes for the animal.
 	var b := nearest(aim, 1.3)
 	if b:
 		aim = b.position
-	var flat := Vector2(aim.x - from.x, aim.z - from.z).limit_length(THROW_RANGE)
+	var flat := Vector2(aim.x - from.x, aim.z - from.z).limit_length(furthest)
+	if b == null and kind == "arrow" and flat.length() < furthest * 0.6:
+		flat = flat.normalized() * furthest * 0.6  # an arrow doesn't drop at your feet
 	var end := (Vector2(from.x, from.z) + flat).limit_length(Player.LIMIT)
-	_from = from
-	_to = ground(end.x, end.y)
-	_flown = 0.0
-	_spear = HeldTool.build("spear")
-	add_child(_spear)
-	_move_spear(0.0)
+	var node := HeldTool.build(kind)
+	add_child(node)
+	var shot := {"kind": kind, "node": node, "from": from, "to": ground(end.x, end.y), "flown": 0.0}
+	_shots.append(shot)
+	_place_shot(shot, 0.0)
 
 
-func _path(t: float) -> Vector3:
-	var p := _from.lerp(_to, t)
-	p.y += sin(t * PI) * _from.distance_to(_to) * 0.07
+func _path(shot: Dictionary, t: float) -> Vector3:
+	var from: Vector3 = shot["from"]
+	var to: Vector3 = shot["to"]
+	var p := from.lerp(to, t)
+	p.y += sin(t * PI) * from.distance_to(to) * (0.07 if shot["kind"] == "spear" else 0.03)
 	return p
 
 
-func _move_spear(t: float) -> void:
-	_spear.position = _path(t)
-	var dir := (_path(t + 0.02) - _path(t)).normalized()
+func _place_shot(shot: Dictionary, t: float) -> void:
+	var node: Node3D = shot["node"]
+	node.position = _path(shot, t)
+	var dir := (_path(shot, t + 0.02) - _path(shot, t)).normalized()
 	if dir.length() > 0.5 and absf(dir.y) < 0.99:
-		_spear.quaternion = Quaternion(Vector3.UP, dir)
+		node.quaternion = Quaternion(Vector3.UP, dir)
 
 
 func _process(delta: float) -> void:
-	if _spear == null:
-		return
-	var distance := maxf(_from.distance_to(_to), 0.5)
-	# Small steps, so a fast spear can't skip past a rabbit or a trunk.
-	var left := SPEAR_SPEED * delta
+	for shot in _shots.duplicate():
+		_fly(shot, delta)
+
+
+func _fly(shot: Dictionary, delta: float) -> void:
+	var distance := maxf((shot["from"] as Vector3).distance_to(shot["to"]), 0.5)
+	# Small steps, so it can't skip past a rabbit or a trunk.
+	var left := (SPEAR_SPEED if shot["kind"] == "spear" else ARROW_SPEED) * delta
 	while left > 0.0:
 		var step := minf(left, 0.3)
 		left -= step
-		_flown += step
-		var t := minf(_flown / distance, 1.0)
-		var p := _path(t)
+		shot["flown"] += step
+		var t := minf(shot["flown"] / distance, 1.0)
+		var p := _path(shot, t)
 		var b := nearest(p, 0.6)
-		if b and p.y - b.position.y < 1.0:
+		if b and p.y - b.position.y < b.tall:
 			_catch(b)
-			_land(p)
+			_land(shot, p, true)
 			return
 		if t >= 1.0 or _blocked(Vector2(p.x, p.z), 0.05):
-			_land(p)
+			_place_shot(shot, t)
+			_land(shot, p, false)
 			return
-	_move_spear(minf(_flown / distance, 1.0))
+	_place_shot(shot, minf(shot["flown"] / distance, 1.0))
 
 
-func _land(at: Vector3) -> void:
-	_spear.queue_free()
-	_spear = null
+func _land(shot: Dictionary, at: Vector3, hit: bool) -> void:
+	_shots.erase(shot)
+	var node: Node3D = shot["node"]
+	if shot["kind"] == "spear":
+		node.queue_free()
+		_leave_spear(at)
+	elif hit:
+		node.queue_free()
+	else:
+		# Arrows are used up. A miss sticks out of whatever it hit for a moment.
+		get_tree().create_timer(ARROW_STAYS).timeout.connect(node.queue_free)
+	landed.emit(at)
+	# The noise scares anything close by.
+	for b in animals():
+		if b.alive and b.position.distance_to(at) < 3.5:
+			b.startle()
+
+
+func _leave_spear(at: Vector3) -> void:
 	# Never out of reach in the middle of the pond.
 	var flat := Vector2(at.x, at.z) - Terrain.POND
 	if flat.length() < Terrain.POND_RADIUS - 0.7:
 		flat = (flat if flat.length() > 0.1 else Vector2.RIGHT).normalized() * (Terrain.POND_RADIUS - 0.7)
 		at = Vector3(Terrain.POND.x + flat.x, at.y, Terrain.POND.y + flat.y)
 	scenery.leave("spear", 1, at.x, at.z)
-	landed.emit(at)
-	# The noise scares anything close by.
-	for b in bunnies:
-		if b.alive and b.position.distance_to(at) < 3.5:
-			b.startle()
 
 
-func _catch(b: Bunny) -> void:
-	b.caught()
-	scenery.leave("meat", 1, b.position.x + 0.25, b.position.z)
+func _catch(b: Animal) -> void:
+	b.struck()
+	if b.meat > 0:
+		scenery.leave("meat", b.meat, b.position.x + 0.25, b.position.z)
 	caught.emit(b.position)
-	for other in bunnies:
-		if other.alive and other.position.distance_to(b.position) < 5.0:
+	for other in animals():
+		if other != b and other.alive and other.position.distance_to(b.position) < 5.0:
 			other.startle()

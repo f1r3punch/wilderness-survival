@@ -1,7 +1,7 @@
 extends SceneTree
 ## Automatic check: plays through gathering, crafting, chopping, mining, fishing,
 ## cooking and eating, saving screenshots along the way.
-## Run with:  godot --path . -s res://tests/smoke_test.gd -- <folder for screenshots> [gather|camp|world|moves|sound|survive|discard]
+## Run with:  godot --path . -s res://tests/smoke_test.gd -- <folder for screenshots> [gather|camp|world|moves|sound|survive|discard|wild|save]
 ## Leave the last word off to run everything, or run the parts side by side to save time.
 
 var _failures := 0
@@ -236,6 +236,15 @@ func _touching(inv) -> void:
 	await _wait(0.8)
 	_check(_game.builder.structures.size() == 1, "big button places the tent")
 
+	inv.add("bow", 1)
+	inv.add("arrow", 3)
+	touch._take_out("bow")
+	await _wait(0.3)
+	await _shot("t10_bow.png")
+	await _tap("shoot")
+	await _wait(1.0)
+	_check(inv.count("arrow") == 2, "Shoot button fires an arrow")
+
 	# Swap to mouse and keyboard from the menu, and back again.
 	await _tap("menu")
 	_game.settings._grown.button_down.emit()
@@ -291,8 +300,12 @@ func _run() -> void:
 	# Never read or overwrite the player's own saved settings.
 	SettingsMenu.path = _folder.path_join("test_settings.cfg")
 	DirAccess.remove_absolute(SettingsMenu.path)
+	SaveGame.path = _folder.path_join("test_save.dat")
+	SaveGame.erase()
+	var began := Time.get_ticks_msec()
 	_game = load("res://main.tscn").instantiate()
 	root.add_child(_game)
+	print("LOAD ", Time.get_ticks_msec() - began, " ms")
 	await _wait(3.0)
 	await _shot("1_start.png")
 	var player: CharacterBody3D = _game.player
@@ -324,6 +337,10 @@ func _run() -> void:
 		await _survive(inv)
 	if part in ["all", "discard"]:
 		await _discarding(inv)
+	if part in ["all", "wild"]:
+		await _wild(inv)
+	if part in ["all", "save"]:
+		await _saving(inv)  # last: it swaps in a fresh game
 	if part == "touch":
 		await _touching(inv)
 	print("FPS ", Engine.get_frames_per_second())
@@ -861,3 +878,254 @@ func _camp_life(inv) -> void:
 	await _hold("spear")
 	await _wait(0.6)
 	await _shot("6_spear.png")
+
+
+func _ground(x: float, z: float) -> Vector3:
+	return _game.hunting.ground(x, z) + Vector3(0, 0.2, 0)
+
+
+## The bigger map, deer, the bow and the bear.
+func _wild(inv) -> void:
+	var player = _game.player
+	var hunt = _game.hunting
+	var bear = hunt.bear
+	_check(hunt.deer.size() >= 5, "deer live in the forest")
+	for view in [["x_meadow", Scenery.MEADOW], ["x_den", Vector2(17.5, -14.0)], ["x_far_west", Vector2(-34.0, -8.0)],
+			["x_far_south", Vector2(-4.0, 36.0)], ["x_river_end", Vector2(-24.0, 29.0)], ["x_top", Vector2(-24.0, -28.0)]]:
+		bear._calm = 30.0
+		await _go(_ground(view[1].x, view[1].y))
+		await _wait(1.0)
+		await _shot(view[0] + ".png")
+		_check(Vector2(player.position.x, player.position.z).distance_to(view[1]) < 1.0, "can stand at " + view[0])
+	await _go(_ground(0.0, 38.0))
+	Input.action_press("move_down")
+	await _wait(1.5)
+	Input.action_release("move_down")
+	_check(Vector2(player.position.x, player.position.z).length() < Player.LIMIT + 0.2 and player.position.y > -3.0, "the edge of the forest holds")
+
+	inv.add("stick", 10)
+	inv.add("stone", 3)
+	inv.add("wood", 2)
+	await _go(Vector3(3.0, 0.2, 7.0))
+	await _press(KEY_C)
+	await _click(_game.hud._tabs["Weapons"])
+	await _wait(0.2)
+	await _shot("x_weapons.png")
+	await _click_recipe("bow")
+	await _click_recipe("arrow")
+	await _press(KEY_C)
+	_check(inv.count("bow") == 1 and inv.count("arrow") == 4, "a bow and four arrows can be made")
+	await _hold("bow")
+	await _wait(0.4)
+	await _pose_shot("x_bow_hold")
+
+	# A deer in the meadow.
+	var spot: Vector3 = _ground(Scenery.MEADOW.x - 5.0, Scenery.MEADOW.y)
+	await _go(spot)
+	for d in hunt.deer:
+		d.alarm = 0.0
+		d.fleeing = false
+	var deer = hunt.deer[0]
+	for other in hunt.bunnies + hunt.deer:  # nothing else in the line of fire
+		if other.position.distance_to(spot) < 16.0:
+			other.position = hunt.ground(-20.0 - randf() * 5.0, 5.0 + randf() * 5.0)
+			if other is Bunny:
+				_put(other, other.position)
+	deer.position = hunt.ground(spot.x + 9.0, spot.z)
+	deer._wait = 9.0
+	_game._aim_override = deer.position + Vector3(0.5, 0, 0.4)
+	await _wait(0.2)
+	await _shot("x_deer.png")
+	_game.use_held()
+	await _wait(0.28)
+	await _pose_shot("x_bow_draw")
+	await _wait(0.12)
+	await _shot("x_arrow_flying.png")
+	await _wait(0.8)
+	_check(not deer.alive and inv.count("arrow") == 3, "an arrow gets a deer and is used up")
+	await _wait(0.8)
+	var had: int = inv.count("meat")
+	await _collect_drops()
+	_check(inv.count("meat") == had + 3, "a deer leaves three meat")
+	_game._aim_override = _ground(3.0, 25.0)
+	await _go(_ground(3.0, 15.0))
+	await _wait(0.8)
+	var lying: int = _game.scenery.pickups.size()
+	_game.use_held()
+	await _wait(1.5)
+	_check(inv.count("arrow") == 2 and _game.scenery.pickups.size() == lying, "a missed arrow is gone too")
+	deer = hunt.deer[1]
+	await _go(spot)
+	deer.position = hunt.ground(spot.x + 6.0, spot.z)
+	deer.fleeing = false
+	deer.alarm = 0.0
+	Input.action_press("run")
+	Input.action_press("move_right")
+	await _wait(0.6)
+	_check(deer.fleeing, "running scares deer")
+	await _shot("x_deer_runs.png")
+	Input.action_release("move_right")
+	Input.action_release("run")
+
+	# The bear: roars first, then chases, bites a little, and stays in its territory.
+	bear._calm = 0.0
+	bear._set_state(Bear.State.ROAM)
+	bear.position = hunt.ground(bear.mouth.x, bear.mouth.y)
+	var close: Vector2 = bear.mouth - bear.mouth.normalized() * 5.0
+	_game.health = 100.0
+	await _go(_ground(close.x, close.y))
+	await _wait(0.3)
+	_check(bear.state == Bear.State.WARN and _heard("roar") == 1, "the bear stands up and roars first")
+	await _wait(0.4)
+	await _shot("x_bear_warns.png")
+	_check(_game.health > 99.0, "a warning doesn't hurt")
+	var t := 0.0
+	while _game.health > 99.0 and t < 6.0:
+		await _wait(0.1)
+		t += 0.1
+	await _shot("x_bear_bites.png")
+	_check(_game.health > 80.0 and _game.health < 90.0, "a bite takes a little health (%d left)" % _game.health)
+	var after: float = _game.health
+	await _wait(2.5)
+	_check(_game.health >= after, "there's time to get away after a bite")
+	# Walk home; the bear must not follow into camp.
+	var nearest_camp := 99.0
+	var home := Vector2(4.0, -6.0)
+	t = 0.0
+	while t < 12.0:
+		var here := Vector2(player.position.x, player.position.z)
+		var step := (home - here).limit_length(7.1 * 0.1)
+		player.position = _ground(here.x + step.x, here.y + step.y)
+		await _wait(0.1)
+		t += 0.1
+		nearest_camp = minf(nearest_camp, bear._flat().length())
+	_check(nearest_camp > 15.0, "the bear stays away from camp (closest %.1f m)" % nearest_camp)
+	_check(bear.state in [Bear.State.HOME, Bear.State.ROAM], "and goes home")
+	_check(_game.health >= after, "running gets you away unhurt")
+	bear._calm = 0.0
+	bear.position = hunt.ground(bear.mouth.x, bear.mouth.y)
+	bear._set_state(Bear.State.ROAM)
+	inv.add("arrow", 5)
+	bear._calm = 0.0
+	await _go(_ground(close.x, close.y))
+	for i in 3:
+		_game._aim_override = bear.position
+		_game._busy = 0.0
+		_game.use_held()
+		await _wait(0.75)
+	_check(bear.courage <= 0 and bear.alive, "three arrows scare the bear off, unharmed")
+	t = 0.0
+	while bear.state != Bear.State.NAP and t < 8.0:
+		await _wait(0.2)
+		t += 0.2
+	_check(bear.state == Bear.State.NAP, "it goes home for a nap")
+	await _wait(1.0)
+	await _shot("x_bear_naps.png")
+	# Knocked out by the bear: nothing is lost.
+	bear._set_state(Bear.State.ROAM)
+	bear.courage = 3
+	bear._calm = 0.0
+	_game.health = 5.0
+	var wood: int = inv.count("stone") + inv.count("wood") + inv.count("arrow")
+	await _wait(0.2)
+	_game._bitten()
+	_check(_game.dead, "a bite at low health knocks you out")
+	await _wait(4.6)
+	_check(not _game.dead and inv.count("stone") + inv.count("wood") + inv.count("arrow") == wood, "you wake up with all your things")
+	_check(player.position.distance_to(_game.CAMP_SPAWN) < 0.8, "back at camp")
+	_game._aim_override = Vector3.INF
+
+
+## Saving, coming back to a saved game, and starting over.
+func _saving(inv) -> void:
+	inv.add("axe", 1)
+	inv.add("wood", 9)
+	inv.add("arrow", 7)
+	inv.add("tent", 1)
+	inv.add("berries", 5)
+	await _go(Vector3(3.0, 0.2, 5.5))
+	await _hold("tent")
+	_game._aim_override = Vector3(6.5, 0.0, 5.5)
+	await _wait(0.2)
+	await _press(KEY_F)
+	await _wait(0.6)
+	_game._aim_override = Vector3.INF
+	_check(_game.builder.structures.size() == 1, "a tent is up")
+	var tent_at: Vector3 = _game.builder.structures[0].position
+	var tree = _game.scenery.harvestables.filter(func(h): return h.kind == "tree")[4]
+	for i in 3:
+		tree.hit()
+	_game.bushes[0].harvest()
+	var stick = _game.scenery.pickups[0]
+	stick.take()
+	_game.discard(inv.slots.find_custom(func(s): return s.get("id", "") == "berries"))
+	_game.hunger = 61.0
+	_game.thirst = 47.0
+	_game.health = 72.0
+	_game.campfire.fuel = 33.0
+	await _go(_ground(12.0, 9.0))
+	SaveGame.erase()
+	_game._save_wait = 0.5
+	await _wait(1.0)
+	_check(SaveGame.exists(), "the game saves by itself")
+	var lost_at: Vector3 = player_at()
+	await _wait(0.2)
+
+	# Close it and open it again.
+	await _reopen()
+	inv = _game.inventory
+	await _shot("y_loaded.png")
+	_check(player_at().distance_to(lost_at) < 0.6, "you come back where you were")
+	_check(inv.count("axe") == 1 and inv.count("wood") == 9 and inv.count("arrow") == 7, "with the same backpack")
+	_check(absf(_game.hunger - 61.0) < 3.0 and absf(_game.thirst - 47.0) < 3.0 and absf(_game.health - 72.0) < 5.0, "the same bars")
+	_check(absf(_game.campfire.fuel - 33.0) < 3.0, "the same fire")
+	_check(_game.builder.structures.size() == 1 and _game.builder.structures[0].position.distance_to(tent_at) < 0.1, "and the tent still up")
+	_check(not _game.scenery.harvestables.filter(func(h): return h.kind == "tree")[4].alive, "the felled tree is still down")
+	_check(_game.scenery.harvestables.filter(func(h): return not h.alive).size() == 1, "and only that one")
+	_check(not _game.bushes[0].ripe and not _game.scenery.pickups[0].ready_to_take, "picked things are still picked")
+	_check(_game.scenery.pickups.filter(func(p): return p.discarded and p.item == "berries" and p.amount == 5).size() == 1, "dropped things still lie there")
+
+	# A broken file must not stop the game; the one before it is used.
+	_game.save_game()
+	_game.save_game()
+	var f := FileAccess.open(SaveGame.path, FileAccess.WRITE)
+	f.store_string("rubbish")
+	f.close()
+	await _reopen()
+	_check(_game.inventory.count("wood") == 9, "a damaged save falls back to the one before")
+
+	# Start over from the menu.
+	await _press(KEY_ESCAPE)
+	await _wait(0.3)
+	await _shot("y_menu.png")
+	for b in _game.settings._pages["main"].get_children():
+		if b is Button and b.text == "Start over":
+			await _click(b)
+			break
+	await _wait(0.3)
+	await _shot("y_start_over.png")
+	var yes: Button = _game.settings._pages["over"].get_child(3)
+	_check(yes.is_visible_in_tree() and _game.inventory.count("wood") == 9, "it asks before starting over")
+	await _click(yes)
+	await _wait(4.0)
+	_game = current_scene
+	await _shot("y_new_game.png")
+	_check(_game.inventory.count("wood") == 0 and _game.builder.structures.is_empty() and _game.hunger > 95.0, "starting over gives a fresh game")
+	_check(player_at().distance_to(_game.CAMP_SPAWN) < 0.8, "at the campfire")
+	await _press(KEY_ESCAPE)
+	_check(_game.settings.is_open(), "and its menu works")
+	_game.settings.reset_keys()
+	_check(SettingsMenu.key_name("interact") == "F", "keys are still right")
+
+
+func player_at() -> Vector3:
+	return _game.player.position
+
+
+func _reopen() -> void:
+	_game._leaving = true
+	_game.free()
+	await _wait(0.3)
+	_game = load("res://main.tscn").instantiate()
+	root.add_child(_game)
+	await _wait(1.0)

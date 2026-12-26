@@ -5,6 +5,7 @@ extends Node3D
 var kind := "tree"  # "tree" or "rock"
 var reach := 1.6
 var alive := true
+var see_through := false  # its leaves are hidden so the camper can be seen
 var visual := Node3D.new()
 var _tilt := Node3D.new()
 var _stump: MeshInstance3D
@@ -64,6 +65,17 @@ func hit() -> Dictionary:
 	_waited = 0.0
 	set_process(true)
 	return {"wood": 4, "stick": 2} if kind == "tree" else {"stone": 4}
+
+
+## Already felled or broken, `waited` seconds ago (from a saved game).
+func restore_gone(waited: float) -> void:
+	alive = false
+	_collision.disabled = true
+	_tilt.visible = false
+	if _stump:
+		_stump.visible = true
+	_waited = waited
+	set_process(true)
 
 
 func regrow() -> void:

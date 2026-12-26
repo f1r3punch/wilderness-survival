@@ -59,6 +59,8 @@ func buttons() -> Dictionary:
 		out["turn"] = {"at": side, "r": 54.0, "text": "Turn", "icon": ""}
 	elif held == "spear":
 		out["throw"] = {"at": side, "r": 54.0, "text": "Throw", "icon": "spear"}
+	elif held == "bow":
+		out["shoot"] = {"at": side, "r": 54.0, "text": "Shoot", "icon": "arrow"}
 	elif _game._action == "structure":
 		out["pack"] = {"at": side, "r": 54.0, "text": "Pack up", "icon": ""}
 	return out
@@ -124,6 +126,8 @@ func _plan() -> Array:
 			return ["Chop" if h.kind == "tree" else "Mine", h.tool_needed(), h.tool_needed(), "interact"]
 	if Items.food(held) > 0:
 		return ["Eat", held, "", "use"]
+	if held == "bow":
+		return ["Shoot", "arrow", "", "use"]
 	if Items.is_tool_item(held) and held != "rod":
 		return ["Swing", held, "", "use"]
 	return ["", "", "", ""]
@@ -165,6 +169,8 @@ func _press(name_: String) -> void:
 			_game.builder.turn()
 		"throw":
 			_game._throw_spear()
+		"shoot":
+			_game._shoot()
 		"pack":
 			_game._pack_up()
 

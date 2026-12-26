@@ -1,0 +1,120 @@
+class_name SaveGame
+## Remembers the whole game in one file: the camper, the backpack, what's been built and dropped, the
+## fire, and what still has to grow back. Trees and so on are remembered by where they stand, so a
+## saved game keeps working when an update adds more things to the forest.
+
+const VERSION := 1
+
+static var path := "user://saved_game.dat"  # the automatic test points this somewhere else
+
+
+static func _spot(n: Node3D) -> String:
+	return "%.1f,%.1f" % [n.position.x, n.position.z]
+
+
+static func exists() -> bool:
+	return FileAccess.file_exists(path)
+
+
+static func erase() -> void:
+	for file: String in [path, path + ".new", path + ".old"]:
+		if FileAccess.file_exists(file):
+			DirAccess.remove_absolute(file)
+
+
+static func write(game: Node3D) -> void:
+	var data := {"version": VERSION, "at": game.player.position, "facing": game.player.body.rotation.y,
+			"health": game.health, "hunger": game.hunger, "thirst": game.thirst, "fuel": game.campfire.fuel,
+			"slots": game.inventory.slots.duplicate(true), "selected": game.hud.selected, "spear_slot": game._spear_slot}
+	var built: Array = []
+	for s: Structure in game.builder.structures:
+		built.append([s.kind, s.position, s.rotation.y])
+	data["built"] = built
+	var gone := {}
+	for h: Harvestable in game.scenery.harvestables:
+		if not h.alive:
+			gone[_spot(h)] = h._waited
+	data["gone"] = gone
+	var picked := {}
+	for b: BerryBush in game.bushes:
+		if not b.ripe:
+			picked[_spot(b)] = b._waited
+	data["picked"] = picked
+	var taken := {}
+	var dropped: Array = []
+	for p: Pickup in game.scenery.pickups:
+		if p.once:
+			dropped.append([p.item, p.amount, p.position, p.discarded, p._waited])
+		elif not p.ready_to_take:
+			taken[_spot(p)] = p._waited
+	# A spear still in the air counts as already landed.
+	for shot: Dictionary in game.hunting._shots:
+		if shot["kind"] == "spear":
+			dropped.append(["spear", 1, shot["to"], false, 0.0])
+	data["taken"] = taken
+	data["dropped"] = dropped
+
+	# Written beside the old one first, so a crash half-way never ruins a good save.
+	var file := FileAccess.open(path + ".new", FileAccess.WRITE)
+	if file == null:
+		push_warning("Could not save the game")
+		return
+	file.store_var(data)
+	var fine := file.get_error() == OK
+	file.close()
+	if not fine:
+		return
+	if exists():
+		DirAccess.rename_absolute(path, path + ".old")
+	DirAccess.rename_absolute(path + ".new", path)
+
+
+static func _read(from: String) -> Dictionary:
+	if not FileAccess.file_exists(from):
+		return {}
+	var file := FileAccess.open(from, FileAccess.READ)
+	if file == null or file.get_length() < 8:
+		return {}
+	var data: Variant = file.get_var()
+	return data if data is Dictionary and data.get("version", 0) == VERSION else {}
+
+
+## Puts a freshly started game back to how it was saved. False if there is nothing saved.
+static func restore(game: Node3D) -> bool:
+	var data := _read(path)
+	if data.is_empty():
+		data = _read(path + ".old")
+	if data.is_empty():
+		return false
+	var at: Vector3 = data["at"]
+	game.player.position = Vector3(at.x, maxf(at.y, game._terrain.height(at.x, at.z)) + 0.1, at.z)
+	game.player.body.rotation.y = data["facing"]
+	game.health = data["health"]
+	game.hunger = data["hunger"]
+	game.thirst = data["thirst"]
+	game.campfire.fuel = data["fuel"]
+	game._spear_slot = data["spear_slot"]
+	var slots: Array = data["slots"]
+	for i in mini(slots.size(), Inventory.SIZE):
+		if Items.INFO.has(slots[i].get("id", "")):
+			game.inventory.slots[i] = slots[i]
+	game.hud.select(data["selected"])
+	for s: Array in data["built"]:
+		if Structure.KINDS.has(s[0]):
+			game.builder.restore(s[0], s[1], s[2])
+	for h: Harvestable in game.scenery.harvestables:
+		if data["gone"].has(_spot(h)):
+			h.restore_gone(data["gone"][_spot(h)])
+	for b: BerryBush in game.bushes:
+		if data["picked"].has(_spot(b)):
+			b.restore_picked(data["picked"][_spot(b)])
+	for p: Pickup in game.scenery.pickups:
+		if data["taken"].has(_spot(p)):
+			p.restore_taken(data["taken"][_spot(p)])
+	for d: Array in data["dropped"]:
+		if not Items.INFO.has(d[0]):
+			continue
+		var p: Pickup = game.scenery.discard(d[0], d[1], d[2].x, d[2].z) if d[3] else game.scenery.leave(d[0], d[1], d[2].x, d[2].z)
+		p._waited = d[4]
+	game.inventory.changed.emit()
+	return true

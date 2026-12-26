@@ -3,7 +3,7 @@ extends Node3D
 ## Rolling forest ground with a flat camp clearing, a pond, and a river that drops off a cliff,
 ## runs through the pond and leaves the forest.
 
-const HALF := 45.0
+const HALF := 62.0
 const STEP := 0.5
 const POND := Vector2(-8.0, 0.0)
 const POND_RADIUS := 4.6
@@ -17,7 +17,7 @@ var cliff_back := (FALLS - POND).normalized()
 var cliff_side := cliff_back.orthogonal()
 var inflow := _smooth([FALLS - cliff_back * 0.05, Vector2(-11.6, -6.6), Vector2(-10.6, -4.6), Vector2(-9.7, -2.4)])
 var outflow := _smooth([Vector2(-9.4, 2.6), Vector2(-10.6, 5.2), Vector2(-11.2, 9.0), Vector2(-13.8, 13.5),
-		Vector2(-18.5, 17.5), Vector2(-22.5, 23.5), Vector2(-29.0, 28.5), Vector2(-34.0, 36.0), Vector2(-42.0, 44.0)])
+		Vector2(-18.5, 17.5), Vector2(-22.5, 23.5), Vector2(-29.0, 28.5), Vector2(-34.0, 36.0), Vector2(-42.0, 44.0), Vector2(-52.0, 53.0), Vector2(-62.0, 63.0)])
 var _last_spot := Vector2.INF
 var _last_river := Vector3.ZERO
 
@@ -65,7 +65,7 @@ func cliff_point(u: float, v: float, y: float) -> Vector3:
 
 
 func top_level(u: float) -> float:
-	return CLIFF_HEIGHT - 0.2 + maxf(u - 1.4, 0.0) * 0.05
+	return CLIFF_HEIGHT - 0.2 + maxf(u - 1.4, 0.0) * 0.03
 
 
 func top_bend(u: float) -> float:
@@ -130,7 +130,7 @@ func height(x: float, z: float) -> float:
 	h *= smoothstep(4.0, 12.0, camp) * smoothstep(POND_RADIUS + 0.5, POND_RADIUS + 6.0, pd)
 	var from_falls := Vector2(x, z) - FALLS
 	h *= smoothstep(3.0, 12.0, from_falls.length())
-	h += smoothstep(24.0, 42.0, camp) * 5.0
+	h += smoothstep(37.0, 56.0, camp) * 5.0
 	var u := from_falls.dot(cliff_back)
 	h += smoothstep(0.0, 1.2, u) * (1.0 - smoothstep(4.0, 10.0, absf(from_falls.dot(cliff_side)))) * CLIFF_HEIGHT
 	h -= (1.0 - smoothstep(POND_RADIUS * 0.35, POND_RADIUS + 0.4, pd)) * 1.5

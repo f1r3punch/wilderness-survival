@@ -17,7 +17,7 @@ var panel: PanelContainer
 var look_speed := 1.0
 var _game: Node3D
 var _hud: Hud
-var _pages := {}  # "main", "sound", "keys" -> its column
+var _pages := {}  # "main", "sound", "keys", "over" -> its column
 var _locked: Array[Control] = []  # hidden until a grown-up holds the button
 var _grown: Button
 var _switch: Button  # iPad controls <-> mouse and keyboard
@@ -25,7 +25,7 @@ var _holding := -1.0
 var _volume_sliders := {}
 var _key_buttons := {}  # action -> Button
 var _waiting := ""  # the action waiting for a new key
-var _defaults := {}  # action -> its original key events
+static var _defaults := {}  # action -> its original key events
 var _saved := ConfigFile.new()
 
 
@@ -40,7 +40,8 @@ func setup(game: Node3D, hud: Hud) -> void:
 	_game = game
 	_hud = hud
 	for action: String in KEYS:
-		_defaults[action] = InputMap.action_get_events(action)
+		if not _defaults.has(action):  # already known after starting over
+			_defaults[action] = InputMap.action_get_events(action)
 	_build()
 	_load()
 
@@ -51,6 +52,7 @@ func _build() -> void:
 	_build_main(holder)
 	_build_sound(holder)
 	_build_keys(holder)
+	_build_over(holder)
 	panel.visible = false
 
 
@@ -97,8 +99,10 @@ func _build_main(parent: Node) -> void:
 			_hud._label(column, line, 24)
 	_button(column, "Keep playing", close, Look.MOSS, Look.MOSS_HOVER)
 	_button(column, "Sound", show_page.bind("sound"))
+	_button(column, "Start over", show_page.bind("over"))
 	_locked = [_button(column, "Controls", show_page.bind("keys")),
 			_button(column, "Debug sliders", open_debug)]
+	_hud._label(column, "Your game saves by itself.", 18).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_switch = _button(column, "Switch to mouse and keyboard" if TouchControls.on else "Switch to iPad controls",
 			_switch_controls)
 	_locked.append(_switch)
@@ -122,6 +126,13 @@ func _build_sound(parent: Node) -> void:
 			_save("sound", key, v))
 		_volume_sliders[key] = slider
 	_button(column, "Back", show_page.bind("main"))
+
+
+func _build_over(parent: Node) -> void:
+	var column := _page(parent, "over", "Start over?")
+	_hud._label(column, "Your camp and everything in your backpack will be gone.", 22)
+	_button(column, "No, keep my game", show_page.bind("main"), Look.MOSS, Look.MOSS_HOVER)
+	_button(column, "Yes, start a new game", func() -> void: _game.start_over(), Color(0.55, 0.20, 0.13), Color(0.68, 0.27, 0.17))
 
 
 func _build_keys(parent: Node) -> void:

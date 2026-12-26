@@ -52,6 +52,8 @@ func _check(s: Structure) -> String:
 	var r := s.footprint
 	if Vector2(at.x, at.z).length() > Player.LIMIT - 2.0:
 		return "That's too far into the woods."
+	if Vector2(at.x, at.z).distance_to(Scenery.DEN) < 23.0:
+		return "That's too close to the bear's cave."
 	var low := at.y
 	var high := at.y
 	for i in 8:
@@ -90,6 +92,15 @@ func place() -> Structure:
 	s.scale = Vector3(1.0, 0.1, 1.0)
 	s.create_tween().tween_property(s, "scale", Vector3.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	return s
+
+
+## Puts back something built in a saved game.
+func restore(kind: String, at: Vector3, turned: float) -> void:
+	var s := Structure.create(kind)
+	s.position = Vector3(at.x, terrain.height(at.x, at.z), at.z)
+	s.rotation.y = turned
+	add_child(s)
+	structures.append(s)
 
 
 func pack_up(s: Structure) -> void:

@@ -51,6 +51,14 @@ func harvest() -> int:
 	return BERRIES_PER_PICK
 
 
+## Already picked, `waited` seconds ago (from a saved game).
+func restore_picked(waited: float) -> void:
+	ripe = false
+	_berries.visible = false
+	_waited = waited
+	set_process(true)
+
+
 func _process(delta: float) -> void:
 	_waited += delta
 	if _waited >= Tuning.num("berry_regrow"):
