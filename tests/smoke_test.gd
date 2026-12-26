@@ -686,10 +686,12 @@ func _sound() -> void:
 	var spots := {"waterfall": Vector3(-10.4, 0.3, -6.4), "campfire": Vector3(1.4, 0.2, 1.2),
 			"river": Vector3(-9.2, 0.3, 8.0), "deep forest": Vector3(15.0, 1.0, 12.0)}
 	var level := {}
+	AudioServer.set_bus_mute(AudioServer.get_bus_index("Birds"), true)  # they sing at random, which upsets the measuring
 	for spot: String in spots:
 		await _go(spots[spot])
 		level[spot] = await _loudness("Nature")
 		print("LEVEL %s %.1f dB" % [spot, level[spot]])
+	AudioServer.set_bus_mute(AudioServer.get_bus_index("Birds"), false)
 	_check(level["deep forest"] > -50.0, "the forest is never silent")
 	_check(level["waterfall"] > level["deep forest"] + 5.0, "the waterfall is much louder up close")
 	_check(level["river"] > level["deep forest"], "the river can be heard beside it")
@@ -1360,9 +1362,11 @@ func _house(inv) -> void:
 			await _press(KEY_F)
 			await _wait(0.5)
 	_check(door.open, "F opens the door")
+	var wood_steps := _heard("step_wood")
 	await _walk_to(f.position, 1.6)
 	print("      camper ", player.position, " floor ", f.position)
 	_check(f.covers(player.position) and absf(player.position.y - f.position.y) < 0.06, "you can walk in and stand on the floor")
+	_check(_heard("step_wood") > wood_steps, "the floor sounds like wood")
 	await _shot("h_inside.png")
 	_check(await _build("bed", g.position + Vector3(0.5, 0, 0)), "a bed goes indoors")
 	await _go(f.position + Vector3(0.4, 0.05, 0.3))

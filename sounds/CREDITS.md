@@ -24,7 +24,7 @@ If the game is ever shared, this credit has to go with it.
 
 ## Made for this game (no credit needed)
 
-- Hotbar click, the bow and the spear thud were generated from scratch.
+- Footsteps on wood (the touch of the sole comes from the dirt footsteps above), hotbar click, the bow and the spear thud were generated from scratch.
 
 ## Made with ElevenLabs (elevenlabs.io), free plan
 

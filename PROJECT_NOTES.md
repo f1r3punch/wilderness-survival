@@ -88,7 +88,7 @@ Waiting for the user:
 2. How do the numbers feel: bunny speed, fire burn time, health loss?
 3. Do the bear's roar and the bow sound right, and is the angry bear too scary or too easy for the kids?
 4. How do farming, the trader's prices, the crows, turkeys and wolves feel? Are the wolves too scary for the kids?
-5. New ElevenLabs sounds: only drinking is done. The user agreed on 2026-12-26 to spend about 2,500 of the 10,000 monthly free credits on this set, downloads included; 13 are used so far (4 seconds cost 13, though the estimate says 80). The free plan makes only one or so at a time, so start them one by one. Still to make: footsteps (grass, dirt, stone, wood, water), chopping, falling tree, mining, breaking rock, eating, bow, hit, whoosh, splash, reeling in, wolf growl and howl, crow, turkey, wings, furnace, landing, picking berries, digging, watering, doors. Put the mp3s in a folder, add lines to `tools/sounds/cut.py`, run it, import. Names in `BORROWED` in `sounds.gd` use an old sound until a file with their own name exists.
+5. New ElevenLabs sounds: only drinking is done. The user agreed on 2026-12-26 to spend about 2,500 of the 10,000 monthly free credits on this set, downloads included; 13 are used so far (4 seconds cost 13, though the estimate says 80). The free plan makes only one or so at a time, so start them one by one. The user wants samples to listen to and pick from before any new sound goes into the game: `tools/sounds/wood_steps.py` makes such a page. Wood floor footsteps are done (the user picked A, "Soft boots on boards", made by that script and not by ElevenLabs). Still to make: footsteps (grass, dirt, stone, water), chopping, falling tree, mining, breaking rock, eating, bow, hit, whoosh, splash, reeling in, wolf growl and howl, crow, turkey, wings, furnace, landing, picking berries, digging, watering, doors. Put the mp3s in a folder, add lines to `tools/sounds/cut.py`, run it, import. Names in `BORROWED` in `sounds.gd` use an old sound until a file with their own name exists.
 
 The user tried the houses and big map version on the iPads: "working flawless".
 
@@ -101,7 +101,7 @@ Tool wear, iron, the workshop, the Blender tools and the new camper were built o
 
 Saving, bow, deer, bear, bigger map, houses, camera turning and crafting from chests were built on 2026-12-25 and uploaded to GitHub the same day.
 
-Farming, the trader, turkeys, crows, scarecrows and wolves were built on 2026-12-25 too. They are saved on this PC but not uploaded to GitHub, so the iPads do not have them yet.
+Farming, the trader, turkeys, crows, scarecrows and wolves were built on 2026-12-25 too. They were uploaded to GitHub on 2026-12-26, together with the map, tool wear, iron gear, the workshop, the new camper, cooking several things at once, jumping and the wood footsteps. The iPads need that new build installed.
 
 The first playtest feedback round (map, little 3D icons, plowed soil, seed picker, dirt road instead of signposts, tougher animals, sack of dropped things, smaller bars at the top left, iPad button moved up) was also done on 2026-12-25, saved on this PC only.
 
