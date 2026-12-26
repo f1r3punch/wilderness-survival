@@ -1004,6 +1004,7 @@ func _camp_life(inv) -> void:
 	await _shot("4_fishing.png")
 	await _press(KEY_F)
 	_check(inv.count("fish") == 1, "reeling in on a bite catches a fish")
+	_check(_heard("reel") == 1 and _heard("catch") == 1, "the reel turns and the fish splashes")
 
 	await _go(Vector3(0.3, 0.3, 1.7))
 	await _press(KEY_F)
@@ -2367,11 +2368,14 @@ func _iron_age(inv) -> void:
 			await _click(entry["all"])
 	var furnace = _game.builder.structures.filter(func(s): return s.kind == "furnace")[0]
 	_check(furnace.pot.waiting.size() == 2 and inv.count("iron_ore") == 0, "All loads the furnace")
+	await _wait(0.1)
+	_check(not _game.sounds.loops["furnace"].stream_paused and _game.sounds.loops["sizzle"].stream_paused, "the furnace roars while it melts, and doesn't sizzle")
 	_check(_game.builder.stuck(furnace) != "", "a furnace in use can't be packed up")
 	await _stand_at("worktable")
 	_check(hud.station_open() == "", "walking off closes it")
 	await _wait(Tuning.num("cook_time") * 2.0)
 	_check(furnace.pot.count_ready() == 2, "the furnace works on alone")
+	_check(_game.sounds.loops["furnace"].stream_paused, "it goes quiet when it's done")
 	await _stand_at("furnace")
 	await _press(KEY_F)
 	_check(inv.count("iron") == 4 and hud.station_open() == "", "F takes the bars out")

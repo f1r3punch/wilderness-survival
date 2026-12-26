@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://t8kv6i0sddis"
-path="res://.godot/imported/plop.wav-56434aba9f995fefdb587c14b92b7fbb.sample"
+uid="uid://b0vk80m1rkx1n"
+path="res://.godot/imported/reel_1.wav-3dbfa07647c65d2230ae9e50d2f00dfb.sample"
 
 [deps]
 
-source_file="res://sounds/plop.wav"
-dest_files=["res://.godot/imported/plop.wav-56434aba9f995fefdb587c14b92b7fbb.sample"]
+source_file="res://sounds/reel_1.wav"
+dest_files=["res://.godot/imported/reel_1.wav-3dbfa07647c65d2230ae9e50d2f00dfb.sample"]
 
 [params]
 

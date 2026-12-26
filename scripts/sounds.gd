@@ -14,9 +14,7 @@ var played := {}  # name -> how many times it has been heard (used by the automa
 var loops := {}  # name -> its player
 
 ## Sounds that borrow another one until they have a recording of their own.
-const BORROWED := {"wings": "whoosh",
-		"hit_animal": "thud", "body_hit": "thud", "body_fall": "thud",
-		"jump": "whoosh", "land": "step_dirt"}
+const BORROWED := {"jump": "whoosh"}
 
 ## Sounds the game already calls for, silent until the user has picked a recording.
 const WAITING := ["gobble"]
@@ -44,12 +42,14 @@ func _ready() -> void:
 	_surround("forest", "Nature", -3.0)
 	_surround("birds_far", "Nature", -5.0)
 	_surround("crickets", "Crickets", 0.0)
-	_place("waterfall", Vector3(Terrain.FALLS.x, 0.8, Terrain.FALLS.y), -3.0, 4.5, 45.0)
+	_place("waterfall", Vector3(Terrain.FALLS.x, 0.8, Terrain.FALLS.y), 0.0, 4.5, 45.0)
 	_place("river", Vector3.ZERO, -6.0, 2.2, 22.0)
 	_place("lapping", Vector3.ZERO, -9.0, 1.6, 14.0)
 	_place("campfire", Vector3(0, 0.4, 0), 2.0, 2.0, 18.0)
 	_place("sizzle", Vector3(0, 0.5, 0), -2.0, 2.0, 15.0)
 	loops["sizzle"].stream_paused = true
+	_place("furnace", Vector3(0, 0.5, 0), -2.0, 2.0, 15.0)
+	loops["furnace"].stream_paused = true
 
 
 ## Ears stand where the camper is, facing the way the camera does.
@@ -133,11 +133,11 @@ func landing(ground: String) -> void:
 	play("land", player.position, -9.0)
 
 
-## Where something is cooking or melting, or Vector3.INF if nothing is.
-func cooking(at: Vector3) -> void:
-	loops["sizzle"].stream_paused = at == Vector3.INF
+## Where food is cooking ("sizzle") or iron is melting ("furnace"), or Vector3.INF if nothing is.
+func working(what: String, at: Vector3) -> void:
+	loops[what].stream_paused = at == Vector3.INF
 	if at != Vector3.INF:
-		loops["sizzle"].position = at + Vector3(0, 0.5, 0)
+		loops[what].position = at + Vector3(0, 0.5, 0)
 
 
 ## A bird somewhere in the trees nearby.

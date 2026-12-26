@@ -1256,10 +1256,12 @@ func _fish() -> void:
 			sounds.play("plop", fishing.bobber_position(), -6.0)
 	elif fishing.reel():
 		player.play("reel")
+		sounds.play("reel", Vector3.INF, -8.0)
 		sounds.play("catch", Vector3.INF, -5.0)
 		_gain({"fish": 1}, player.position)
 	else:
 		player.play("reel")
+		sounds.play("reel", Vector3.INF, -8.0)
 		hud.message("Nothing on the line yet.")
 
 
@@ -1422,11 +1424,11 @@ func _update_cooking(delta: float) -> void:
 	if hud.cooking_open() and _flat_distance(player.position, campfire.position) > FIRE_RANGE + 0.4:
 		hud.set_cooking(false)
 	var open := _open_pot()
-	var busy_at := Vector3.INF  # the nearest one at work, for the sizzle
-	var pots: Array = [[campfire.pot, campfire.position]] if campfire.lit() else []
+	var busy_at := {"sizzle": Vector3.INF, "furnace": Vector3.INF}  # the nearest of each at work, for its sound
+	var pots: Array = [[campfire.pot, campfire.position, "sizzle"]] if campfire.lit() else []
 	for s: Structure in builder.structures:
 		if s.pot:
-			pots.append([s.pot, s.position])
+			pots.append([s.pot, s.position, "furnace"])
 	for each: Array in pots:
 		var pot: Cooker = each[0]
 		var id := pot.cook(delta)
@@ -1440,9 +1442,11 @@ func _update_cooking(delta: float) -> void:
 				sounds.play("pick_stone" if id == "iron" else "pick_berries", Vector3.INF, -6.0)
 			elif pot.waiting.is_empty() and not dead:
 				hud.message("Your iron is ready in the furnace!" if id == "iron" else "Your food is ready at the campfire!")
-		if not pot.waiting.is_empty() and (busy_at == Vector3.INF or player.position.distance_to(each[1]) < player.position.distance_to(busy_at)):
-			busy_at = each[1]
-	sounds.cooking(busy_at)
+		var nearest: Vector3 = busy_at[each[2]]
+		if not pot.waiting.is_empty() and (nearest == Vector3.INF or player.position.distance_to(each[1]) < player.position.distance_to(nearest)):
+			busy_at[each[2]] = each[1]
+	for what: String in busy_at:
+		sounds.working(what, busy_at[what])
 	hud.show_pot(open)
 
 

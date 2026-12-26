@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://v5aresveui4o"
-path="res://.godot/imported/bite.wav-cd9b4e1af50b713d9c3adf08fa08c856.sample"
+uid="uid://d1bfxh8kwah30"
+path="res://.godot/imported/land_3.wav-ce18c53c801681e2a45cc1f323569612.sample"
 
 [deps]
 
-source_file="res://sounds/bite.wav"
-dest_files=["res://.godot/imported/bite.wav-cd9b4e1af50b713d9c3adf08fa08c856.sample"]
+source_file="res://sounds/land_3.wav"
+dest_files=["res://.godot/imported/land_3.wav-ce18c53c801681e2a45cc1f323569612.sample"]
 
 [params]
 

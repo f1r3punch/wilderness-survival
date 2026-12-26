@@ -13,7 +13,8 @@ rng = np.random.default_rng(7)
 
 
 def load(name):
-    sound = aud.Sound(os.path.join(GAME, name + ".wav"))
+    kept = os.path.join(HERE, "originals", name + ".wav")  # steps since replaced in the game
+    sound = aud.Sound(os.path.abspath(kept if os.path.exists(kept) else os.path.join(GAME, name + ".wav")))
     data = sound.data().mean(axis=1).astype(float)
     rate = sound.specs[0]
     if rate != RATE:

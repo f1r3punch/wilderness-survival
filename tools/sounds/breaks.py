@@ -103,7 +103,8 @@ SETS = [
 
 def in_game(name):
     """The sound as the game has it, at its own loudness."""
-    with wave.open(os.path.join(GAME, name + ".wav")) as w:
+    path = os.path.join(GAME, name + ".wav")
+    with wave.open(path if os.path.exists(path) else os.path.join(hits.HERE, "originals", name + ".wav")) as w:
         x = np.frombuffer(w.readframes(w.getnframes()), "<i2").reshape(-1, w.getnchannels()).mean(axis=1) / 32768
         return np.interp(np.arange(0, len(x), w.getframerate() / RATE), np.arange(len(x)), x)
 

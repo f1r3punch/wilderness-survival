@@ -1,8 +1,9 @@
-"""Makes samples for the rest of the sounds, and one page to hear and pick them on. Nothing here touches the game's own sounds.
+"""Makes samples for the rest of the sounds, and one page to hear and pick them on. Only "use" touches the game's own sounds.
      blender -b --factory-startup -P tools/sounds/more.py -- <one of SETS>     (they can run side by side)
      blender -b --factory-startup -P tools/sounds/more.py -- page              (then this puts them together)
+     blender -b --factory-startup -P tools/sounds/more.py -- use               (puts the user's PICKS in the game; then import)
 Everything starts from recordings already in the game, with the sharp highs taken out."""
-import base64, json, os, sys, zlib
+import base64, json, os, shutil, sys, wave, zlib
 import aud
 import numpy as np
 
@@ -14,6 +15,9 @@ from hits import RATE, GAME, OUT, add, as_wav, band, body, load, outdoors, piece
 WHAT = sys.argv[sys.argv.index("--") + 1]
 rng = hits.rng = breaks.rng = sand_steps.rng = np.random.default_rng(zlib.crc32(WHAT.encode()))
 R = rng.uniform
+KEPT = os.path.join(hits.HERE, "originals")  # what the game had before
+# What the user picked on 2026-12-26. Reeling in is their own recording, recordings/fishing_pole_reel.mp3.
+PICKS = {"falls": "B", "wings": "C", "dirt": "B", "stone": "C", "water": "A", "eat": "C", "bow": "A", "hits": "C", "whoosh": "B", "splash": "C", "furnace": "C", "land": "C", "berries": "C", "reel": "their own"}
 
 
 def real(name, by, low, top, long=9.0):
@@ -47,7 +51,8 @@ def blank(seconds):
 
 
 def loop(name, seconds, by=1.0):
-    data = aud.Sound(os.path.abspath(os.path.join(GAME, name + ".ogg"))).data().mean(axis=1).astype(float)
+    kept = os.path.join(KEPT, name + ".ogg")
+    data = aud.Sound(os.path.abspath(kept if os.path.exists(kept) else os.path.join(GAME, name + ".ogg"))).data().mean(axis=1).astype(float)
     data = np.tile(data, 3) if len(data) < 2 * seconds * RATE else data
     return pitched(data, by)[:int(seconds * RATE)]
 
@@ -144,9 +149,9 @@ def flaps(count, first, gap, by, top, air):
     return done(out, 70, top, .3)
 
 
-def furnace(low_part, crackle, hiss, top):
-    out = unit(band(loop("campfire", 4.5, .8), 170, 650)) * low_part + unit(band(loop("campfire", 4.5, .9), 300, top)) * crackle
-    out += unit(band(loop("sizzle", 4.5, .8), 300, top)) * hiss
+def furnace(low_part, crackle, hiss, top, long=4.5):
+    out = unit(band(loop("campfire", long, .8), 170, 650)) * low_part + unit(band(loop("campfire", long, .9), 300, top)) * crackle
+    out += unit(band(loop("sizzle", long, .8), 300, top)) * hiss
     return done(out, 130, top, .5, 0) * np.minimum(np.linspace(0, 9, len(out)), 1)
 
 
@@ -166,6 +171,17 @@ def berries(plucks, leaf, by, top):
         add(out, real("pick_berries_%d" % rng.integers(1, 3), by, 200, top, .16), .05 + i * .13, .8)
         add(out, real("plop", 1.7, 250, 1500, .05), .06 + i * .13, .25)
     return done(out, 130, top, .15, .1)
+
+
+def gobble(by, top, answer=0):
+    """The one gobble in recordings/turkey.mp3."""
+    data = aud.Sound(os.path.join(hits.HERE, "recordings", "turkey.mp3")).data().mean(axis=1).astype(float)[int(.42 * RATE):int(1.68 * RATE)]
+    x = unit(band(pitched(data, by * R(.98, 1.02)), 250, top))
+    out = blank(len(x) / RATE + (1.35 if answer else .2))
+    add(out, x, 0)
+    if answer:
+        add(out, band(pitched(data / abs(data).max(), by * 1.09), 250, top * .6), 1.35, answer)
+    return done(out, 200, top, .15, .25)
 
 
 def falls(louder, deep, top):
@@ -241,6 +257,10 @@ SETS = {
         "A": ("Pluck and rustle", "Leaves move and berries pop off.", [F(berries, 2, .5, .9, 2600)]),
         "B": ("Soft picking", "Quiet and low. The softest on the ears.", [F(berries, 1, .35, .7, 1400)]),
         "C": ("A whole handful", "Quick plucks with more leaves.", [F(berries, 4, .7, 1.0, 3000)])}),
+    "gobble": ("Turkey gobble", "The big male turkeys, now and then as they wander. New: they are silent until you pick.", [("gobble", .12, -4, 2, [0, 3.2])], {
+        "A": ("Clear gobble", "Just as it was recorded.", [F(gobble, 1.0, 5000)]),
+        "B": ("Big old tom", "Deeper and rounder. The softest on the ears.", [F(gobble, .85, 1500)]),
+        "C": ("Call and answer", "One gobbles, and another answers from further off.", [F(gobble, 1.0, 3500, .35)])}),
 }
 
 
@@ -255,7 +275,14 @@ def loud(x):
 
 
 def old(name):
-    return loop(name, 4.5) if name == "sizzle" else breaks.in_game(name)
+    if name == "sizzle":
+        return loop(name, 4.5)
+    kept = os.path.join(KEPT, name + ".wav")
+    if not os.path.exists(kept):
+        return breaks.in_game(name)
+    with wave.open(kept) as w:
+        x = np.frombuffer(w.readframes(w.getnframes()), "<i2").reshape(-1, w.getnchannels()).mean(axis=1) / 32768
+        return np.interp(np.arange(0, len(x), w.getframerate() / RATE), np.arange(len(x)), x)
 
 
 def make(key):
@@ -324,7 +351,8 @@ e.target.textContent=document.execCommand('copy')?'Copied':'Press Ctrl+C'};show(
 
 def page():
     rows = ""
-    for key, (heading, where, _, _) in SETS.items():
+    waiting = {k: v for k, v in SETS.items() if k not in PICKS}  # only what is still to be picked
+    for key, (heading, where, _, _) in waiting.items():
         rows += "<h2>%s</h2><p>%s</p>" % (heading, where)
         with open(os.path.join(OUT, "more_%s.json" % key)) as f:
             for letter, title, words, sound in json.load(f):
@@ -334,9 +362,63 @@ def page():
         f.write('<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Pick the new sounds</title><style>' + STYLE +
                 "</style><h1>Pick the new sounds</h1><p>Start with the volume low. Press a letter to pick it, then copy your picks at the bottom and paste them to Claude. Skip any you want to leave as they are.</p>" + rows +
                 '<footer><div><div id="picks" aria-live="polite"></div><button id="copy">Copy</button></div></footer><script>' + SCRIPT + "</script></html>")
-    print("PAGE", len(SETS), "kinds")
+    print("PAGE", len(waiting), "kinds")
+
+
+def joined(x, seconds, over=1.5):
+    """Makes a sound go round without a seam: its end fades into what came before its beginning."""
+    n, m = int(seconds * RATE), int(over * RATE)
+    t = np.linspace(0, np.pi / 2, m)
+    out = x[m:m + n].copy()
+    out[-m:] = out[-m:] * np.cos(t) + x[:m] * np.sin(t)
+    return out
+
+
+def write_loop(name, x):
+    x = np.clip(x, -1, 1).astype(np.float32).reshape(-1, 1)
+    aud.Sound.buffer(x, RATE).write(os.path.abspath(os.path.join(GAME, name + ".ogg")), RATE, 1, aud.FORMAT_FLOAT32, aud.CONTAINER_OGG, aud.CODEC_VORBIS, 128000)
+    print("LOOP", name, "%.1fs" % (len(x) / RATE), "peak %.2f" % abs(x).max(), "seam %.4f" % abs(x[0] - x[-1]).max())
+
+
+def use():
+    os.makedirs(KEPT, exist_ok=True)
+    files = os.listdir(GAME)
+    for key, letter in PICKS.items():
+        for name, _, _, count, _ in SETS[key][2]:
+            if key in ("falls", "furnace", "reel"):
+                continue
+            for f in files:  # keep the old ones for the makers, and clear them out of the game
+                stem = f[:-4]
+                if f.endswith(".wav") and (stem == name or stem.rsplit("_", 1)[0] == name and stem.rsplit("_", 1)[1].isdigit()):
+                    if not os.path.exists(os.path.join(KEPT, f)):
+                        shutil.copy(os.path.join(GAME, f), KEPT)
+                    os.remove(os.path.join(GAME, f))
+                    if os.path.exists(os.path.join(GAME, f + ".import")) and (count == 1 or int(stem.rsplit("_", 1)[1]) > count):
+                        os.remove(os.path.join(GAME, f + ".import"))
+            for i in range(1, count + 1):
+                shutil.copy(os.path.join(OUT, "%s_%s_%d.wav" % (letter, name, i)), os.path.join(GAME, "%s_%d.wav" % (name, i)))
+            print("USED", name, letter, count)
+    if not os.path.exists(os.path.join(KEPT, "waterfall.ogg")):
+        shutil.copy(os.path.join(GAME, "waterfall.ogg"), KEPT)
+    # The same recipe as falls(3, 1.3, 5000) and furnace(.7, .4, .35, 2600), made long enough to go round.
+    x = loop("waterfall", 32)
+    y = band(x, 40, 5000) + band(pitched(loop("waterfall", 34), .7)[:len(x)], 40, 500) * 1.3
+    y *= np.sqrt((x ** 2).mean() / (band(y, 150, 9000) ** 2).mean())
+    write_loop("waterfall", joined(y, 30))
+    f = joined(furnace(.7, .4, .35, 2600, 15)[int(.7 * RATE):], 12)
+    write_loop("furnace", f * loud(old("sizzle")) / loud(f))
+    data = aud.Sound(os.path.join(hits.HERE, "recordings", "fishing_pole_reel.mp3")).data().mean(axis=1).astype(float)
+    for i, (start, end) in enumerate([(0, 1.55), (1.55, 2.55)]):  # its two turns of the handle
+        x = data[int(start * RATE):int(end * RATE)].copy()
+        a, b = int(.01 * RATE), int(.15 * RATE)
+        x[:a] *= np.linspace(0, 1, a)
+        x[-b:] *= np.linspace(1, 0, b) ** 2
+        x *= .13 / power(x)
+        with open(os.path.join(GAME, "reel_%d.wav" % (i + 1)), "wb") as out:
+            out.write(as_wav(x))
+        print("USED reel", i + 1, "peak %.2f" % abs(x).max())
 
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    page() if WHAT == "page" else make(WHAT)
+    {"page": page, "use": use}.get(WHAT, lambda: make(WHAT))()
