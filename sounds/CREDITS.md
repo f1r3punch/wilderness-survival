@@ -26,12 +26,12 @@ If the game is ever shared, this credit has to go with it.
 
 - The hotbar click was generated from scratch.
 - Watering: layered by `tools/sounds/garden.py` from the footsteps, splashes, river and wood recordings above.
-- Swings, fish biting, landing, arrow hits and being bitten: remade by `tools/sounds/more.py` from the recordings above.
+- Swings, fish biting and landing: remade by `tools/sounds/more.py` from the recordings above.
 
 ## Made with ElevenLabs (elevenlabs.io), free plan
 
 - Drinking, wolf howl, wolf growl, crow and turkey gobble.
-- Footsteps on dirt, stone, sand, wood and in water, chopping, mining, falling tree, breaking rock, digging, doors, eating, picking berries, bow, spear landing, collapsing, float landing, fish pulled out, wings, waterfall and furnace: cut by `tools/sounds/eleven.py`.
+- Footsteps on dirt, stone, sand, wood and in water, chopping, mining, falling tree, breaking rock, digging, doors, eating, picking berries, bow, spear landing, collapsing, float landing, fish pulled out, wings, waterfall, furnace, arrow hits and being bitten: cut by `tools/sounds/eleven.py`.
 
 ## From the user's own sound folder
 

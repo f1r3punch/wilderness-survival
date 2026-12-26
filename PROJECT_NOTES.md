@@ -97,7 +97,7 @@ Waiting for the user:
    Also in the game: digging (B), opening and closing a door (A), eating (A), picking berries (B). Doors are one file each now.
    Also in the game: spear landing (B), bow, collapsing, float landing, fish pulled out, wings, waterfall and furnace fire (all A).
    **Keep the old ones:** the user likes the sounds already in the game better for tool swings, fish biting, landing from a jump and watering. Don't replace them.
-   **Waiting for a pick** (on `samples/more.html`): arrow hitting an animal and being bitten. The user said the first ones sounded like wood and a chop, and wants flesh. A and B are now two different recordings of each (`TAKES` in `eleven.py`).
+   Also in the game: arrow hitting an animal (A, Deep and juicy) and being bitten (A, Heavy bite), fleshy as the user asked. **The ElevenLabs sound work is finished: nothing is waiting for a pick.**
    The birds test failed once out of five runs on 2026-12-26, when its arrow missed the turkey. If it does it again, look at how that test aims.
    Nothing is left to record. Every sound on the list has an ElevenLabs take.
    Leave alone: grass steps, the user's own reel, and what is ElevenLabs already (drinking, wolf howl and growl, crow, gobble).

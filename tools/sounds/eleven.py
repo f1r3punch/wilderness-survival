@@ -15,7 +15,7 @@ import breaks
 
 PICKED = {"dirt": "B", "stone": "B", "water": "B", "sand": "B", "wood": "B", "chop": "A", "mine": "A", "tree_fall": "A", "rock_break": "A",
           "dig": "B", "door_open": "A", "door_close": "A", "eat": "A", "pick_berries": "B",
-          "thud": "B", "bow": "A", "body_fall": "A", "plop": "A", "catch": "A", "wings": "A", "waterfall": "A", "furnace": "A"}  # in the game already, so not on the page
+          "thud": "B", "bow": "A", "body_fall": "A", "plop": "A", "catch": "A", "wings": "A", "waterfall": "A", "furnace": "A", "hit_animal": "A", "body_hit": "A"}  # in the game already, so not on the page
 KEPT = ("whoosh", "bite", "land", "pour")  # the user liked the ones already in the game better: leave them
 # key: (heading, where it plays, the game's name for it, longest cut in seconds, seconds between them on the page)
 STEPS = {

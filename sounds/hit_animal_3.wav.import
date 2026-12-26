@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://dndmak5hd46"
-path="res://.godot/imported/body_hit_2.wav-2c6b7009fd61f336dd40e9f632766a40.sample"
+uid="uid://cqusn46n3gv1a"
+path="res://.godot/imported/hit_animal_3.wav-61517c6d64a5340ba6061ce5e9f7737f.sample"
 
 [deps]
 
-source_file="res://sounds/body_hit_2.wav"
-dest_files=["res://.godot/imported/body_hit_2.wav-2c6b7009fd61f336dd40e9f632766a40.sample"]
+source_file="res://sounds/hit_animal_3.wav"
+dest_files=["res://.godot/imported/hit_animal_3.wav-61517c6d64a5340ba6061ce5e9f7737f.sample"]
 
 [params]
 
