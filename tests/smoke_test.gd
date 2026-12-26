@@ -228,6 +228,7 @@ func _touching(inv) -> void:
 	await _tap("throw")
 	await _wait(1.5)
 	_check(inv.count("spear") == 0, "Throw button throws the spear")
+	player.body.rotation.y = 0.0  # the throw may have turned the camper anywhere
 	touch._take_out("tent")
 	await _wait(0.5)
 	await _shot("t9_tent.png")
