@@ -107,7 +107,7 @@ Birds, wind, waterfall, river, pond, campfire, faint crickets, footsteps for eac
 
 **Music:** one 90 second clarinet piece, `sounds/music_1.ogg`; the user chose a single piece to save credits. A second would only need to be saved as `music_2.ogg`. About 3,690 ElevenLabs credits are used in all; ask before spending more.
 
-Built on 2026-12-26 and saved on this PC only, not yet uploaded: everything since the torch, up to the main menu.
+Everything up to the main menu, the picked sounds and the music was uploaded to GitHub on 2026-12-26.
 
 Ask how these feel: how fast you get cold, how long a season is, how often it rains, how likely bleeding is. All are sliders under F1, and F1 can also skip to the next season or start rain and snow.
 
