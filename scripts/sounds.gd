@@ -16,9 +16,6 @@ var loops := {}  # name -> its player
 ## Sounds that borrow another one until they have a recording of their own.
 const BORROWED := {"jump": "whoosh"}
 
-## Sounds the game already calls for, silent until the user has picked a recording.
-const WAITING := ["gobble"]
-
 var _library := {}  # "chop" -> [chop_1, chop_2, ...]
 var _last := {}  # so the same recording is never used twice in a row
 var _voices: Array[AudioStreamPlayer3D] = []
@@ -87,9 +84,6 @@ func _process(delta: float) -> void:
 ## Plays one of the recordings called `name_`. Leave `at` out for sounds with no place, like menus.
 func play(name_: String, at := Vector3.INF, volume := 0.0, wobble := 0.06, bus := "Effects", reach := 6.0) -> void:
 	var options: Array = _library.get(name_, _library.get(BORROWED.get(name_, ""), []))
-	if options.is_empty() and name_ in WAITING:
-		played[name_] = played.get(name_, 0) + 1
-		return
 	if options.is_empty():
 		push_warning("No sound called " + name_)
 		return

@@ -17,7 +17,7 @@ rng = hits.rng = breaks.rng = sand_steps.rng = np.random.default_rng(zlib.crc32(
 R = rng.uniform
 KEPT = os.path.join(hits.HERE, "originals")  # what the game had before
 # What the user picked on 2026-12-26. Reeling in is their own recording, recordings/fishing_pole_reel.mp3.
-PICKS = {"falls": "B", "wings": "C", "dirt": "B", "stone": "C", "water": "A", "eat": "C", "bow": "A", "hits": "C", "whoosh": "B", "splash": "C", "furnace": "C", "land": "C", "berries": "C", "reel": "their own"}
+PICKS = {"falls": "B", "wings": "C", "dirt": "B", "stone": "C", "water": "A", "eat": "C", "bow": "A", "hits": "C", "whoosh": "B", "splash": "C", "furnace": "C", "land": "C", "berries": "C", "reel": "their own", "gobble": "A"}
 
 
 def real(name, by, low, top, long=9.0):
@@ -257,7 +257,7 @@ SETS = {
         "A": ("Pluck and rustle", "Leaves move and berries pop off.", [F(berries, 2, .5, .9, 2600)]),
         "B": ("Soft picking", "Quiet and low. The softest on the ears.", [F(berries, 1, .35, .7, 1400)]),
         "C": ("A whole handful", "Quick plucks with more leaves.", [F(berries, 4, .7, 1.0, 3000)])}),
-    "gobble": ("Turkey gobble", "The big male turkeys, now and then as they wander. New: they are silent until you pick.", [("gobble", .12, -4, 2, [0, 3.2])], {
+    "gobble": ("Turkey gobble", "The big male turkeys, now and then as they wander.", [("gobble", .12, -4, 2, [0, 3.2])], {
         "A": ("Clear gobble", "Just as it was recorded.", [F(gobble, 1.0, 5000)]),
         "B": ("Big old tom", "Deeper and rounder. The softest on the ears.", [F(gobble, .85, 1500)]),
         "C": ("Call and answer", "One gobbles, and another answers from further off.", [F(gobble, 1.0, 3500, .35)])}),

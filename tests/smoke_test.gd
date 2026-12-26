@@ -689,6 +689,9 @@ func _sound() -> void:
 	AudioServer.set_bus_mute(AudioServer.get_bus_index("Birds"), true)  # they sing at random, which upsets the measuring
 	for spot: String in spots:
 		await _go(spots[spot])
+		for around in ["forest", "birds_far"]:  # the same moment of wind and birds everywhere, as gusts are loud
+			s.loops[around].seek(20.0)
+		await _wait(0.1)
 		level[spot] = await _loudness("Nature")
 		print("LEVEL %s %.1f dB" % [spot, level[spot]])
 	AudioServer.set_bus_mute(AudioServer.get_bus_index("Birds"), false)

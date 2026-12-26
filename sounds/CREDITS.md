@@ -32,7 +32,7 @@ If the game is ever shared, this credit has to go with it.
 
 ## Made with ElevenLabs (elevenlabs.io), free plan
 
-- Drinking, wolf howl, wolf growl and crow.
+- Drinking, wolf howl, wolf growl, crow and turkey gobble.
 
 ## From the user's own sound folder
 
