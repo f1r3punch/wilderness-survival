@@ -249,6 +249,7 @@ func _touching(inv) -> void:
 	inv.add("floor", 1)
 	inv.add("door", 1)
 	await _go(_ground(7.0, 12.0))
+	player.body.rotation.y = player.camera_yaw + PI  # the bow may have turned the camper anywhere
 	touch._take_out("floor")
 	await _wait(0.4)
 	await _shot("t11_floor.png")
