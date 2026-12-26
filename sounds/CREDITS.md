@@ -14,9 +14,8 @@ If the game is ever shared, this credit has to go with it.
 - Bird calls: isaiah658, https://opengameart.org/content/ambient-bird-sounds and syncopika, https://opengameart.org/content/bird-chirping-sounds
 - River and distant birds: Thimras. https://opengameart.org/content/park-ambiences
 - Campfire: PagDev. https://opengameart.org/content/fireplace-sound-loop
-- Crickets: Wolfgang_. https://opengameart.org/content/crickets-ambient-noise-loopable
 - Footsteps: Fantozzi, https://opengameart.org/content/fantozzis-footsteps-grasssand-stone and Kenney, https://opengameart.org/content/50-rpg-sound-effects
-- Chopping, mining, breaking, crafting: rubberduck, https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx and https://opengameart.org/content/100-cc0-metal-and-wood-sfx
+- Chopping, mining, breaking: rubberduck, https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx and https://opengameart.org/content/100-cc0-metal-and-wood-sfx
 - Falling tree: Independent.nu. https://opengameart.org/content/35-wooden-crackshitsdestructions
 - Splashes and sizzling: rubberduck. https://opengameart.org/content/40-cc0-water-splash-slime-sfx
 - Eating: StarNinjas. https://opengameart.org/content/7-eating-crunches
@@ -31,7 +30,7 @@ If the game is ever shared, this credit has to go with it.
 ## Made with ElevenLabs (elevenlabs.io), free plan
 
 - Drinking, wolf howl, wolf growl, crow and turkey gobble.
-- Footsteps on dirt, stone, sand, wood and in water, chopping, mining, falling tree, breaking rock, digging, doors, eating, picking berries, bow, spear landing, collapsing, float landing, fish pulled out, wings, waterfall, furnace, arrow hits and being bitten: cut by `tools/sounds/eleven.py`.
+- Footsteps on dirt, stone, sand, wood and in water, chopping, mining, falling tree, breaking rock, digging, doors, eating, picking berries, bow, spear landing, collapsing, float landing, fish pulled out, wings, waterfall, furnace, arrow hits, being bitten, crafting, hammering, owl, night crickets, and the steps of bunnies, deer, turkeys, wolves and the bear: cut by `tools/sounds/eleven.py`.
 
 ## From the user's own sound folder
 

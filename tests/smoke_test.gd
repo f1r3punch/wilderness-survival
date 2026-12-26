@@ -756,6 +756,36 @@ func _sound() -> void:
 	_check(s.loops["sizzle"].stream_paused, "the sizzle stops when it's done")
 	_game.hud.close_menus()
 
+	for name_ in ["craft", "hammer", "owl", "step_bunny", "step_deer", "step_turkey", "step_wolf", "step_bear"]:
+		_check(s.has(name_), "the game has the sound " + name_)
+	await _go(_ground(3.0, 6.0))
+	s.hoot()
+	_check(_heard("owl") == 1, "an owl hoots from a tree")
+	var beside: Vector3 = _ground(5.0, 6.0)
+	for a in _game.hunting.animals():
+		var name_: String = {"Bunny": "step_bunny", "Deer": "step_deer", "Turkey": "step_turkey", "Wolf": "step_wolf"}.get(a.get_script().get_global_name(), "")
+		if name_ == "" or _heard(name_) > 0:
+			continue
+		var home_: Vector3 = a.position
+		a.position = beside
+		for i in 40:
+			if name_ == "step_wolf":
+				a._pose(0.05, 2.0)
+			else:
+				a._process(0.05)
+		a.position = home_
+	for name_ in ["step_bunny", "step_deer", "step_turkey", "step_wolf"]:
+		_check(_heard(name_) > 0, "heard close by: %s (%d)" % [name_, _heard(name_)])
+	var heard := _heard("step_deer")
+	_game.hunting.step("step_deer", _ground(3.0, 6.0) + Vector3(20, 0, 0), -14.0)
+	_check(_heard("step_deer") == heard, "animals far away are not heard walking")
+	inv.add("tent", 1)
+	for spot in [Vector2(3.0, 9.0), Vector2(1.0, 9.5), Vector2(4.5, 12.0), Vector2(-1.0, 10.0)]:
+		await _go(_ground(spot.x, spot.y - 2.5))
+		if await _build("tent", _ground(spot.x, spot.y)):
+			break
+	_check(_heard("hammer") == 1, "placing a structure hammers a nail")
+
 
 ## Running and every action's animation. Saves a strip of poses to look over.
 func _moves(inv) -> void:

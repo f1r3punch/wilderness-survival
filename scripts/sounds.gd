@@ -15,7 +15,7 @@ var played := {}  # name -> how many times it has been heard (used by the automa
 var loops := {}  # name -> its player
 
 ## Sounds that borrow another one until they have a recording of their own.
-const BORROWED := {"jump": "whoosh", "hammer": "logs_drop", "step_deer": "step_dirt", "step_bear": "step_dirt"}
+const BORROWED := {"jump": "whoosh"}
 
 var _library := {}  # "chop" -> [chop_1, chop_2, ...]
 var _last := {}  # so the same recording is never used twice in a row
