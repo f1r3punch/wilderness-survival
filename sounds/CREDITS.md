@@ -31,6 +31,6 @@ If the game is ever shared, this credit has to go with it.
 
 ## Made with ElevenLabs (elevenlabs.io), free plan
 
-- Drinking, wolf howl and wolf growl.
+- Drinking, wolf howl, wolf growl and crow.
 
 Check ElevenLabs' current terms before sharing or selling the game: free plan sounds normally need a credit and are not for commercial use.
