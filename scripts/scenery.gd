@@ -5,15 +5,27 @@ extends Node3D
 ## woods are added afterwards by _outer_woods(), so nothing in the first forest moves.
 
 const CELL := 4.0
+const FLOWER_TALL := 0.22
 const DEN := Vector2(22.0, -25.0)  # the bear's cave
 const MEADOW := Vector2(21.0, 24.0)  # an open field the deer like
-const OUTER_BUSHES: Array[Vector2] = [Vector2(17.5, 27.5), Vector2(26.0, 19.5), Vector2(31.0, -6.0), Vector2(2.0, -31.0), Vector2(-3.0, 32.0)]
+const FAR_MEADOWS: Array[Vector2] = [Vector2(-52.0, 14.0), Vector2(8.0, 62.0), Vector2(57.0, -14.0)]
+const STONE_CIRCLE := Vector2(-6.0, -60.0)  # an old ring of standing stones to find
+const OUTER_BUSHES: Array[Vector2] = [Vector2(17.5, 27.5), Vector2(26.0, 19.5), Vector2(31.0, -6.0), Vector2(2.0, -31.0), Vector2(-3.0, 32.0),
+		Vector2(-46.0, 18.0), Vector2(-57.0, 9.0), Vector2(13.0, 57.0), Vector2(3.0, 67.0), Vector2(52.0, -9.0), Vector2(62.0, -18.0),
+		Vector2(-1.0, -55.0), Vector2(48.0, 38.0), Vector2(-38.0, -42.0), Vector2(44.0, -48.0), Vector2(-33.0, 58.0)]
 
 var terrain: Terrain
 var _rng := RandomNumberGenerator.new()
-var _taken: Array[Vector3] = []  # x, z, radius
+var _taken := {}  # square of the map -> [x, z, radius] of everything planted near it
+var surface: Callable  # how high a built floor is at (x, z), or -INF; set by the game
+var _faded: Array[Harvestable] = []
+var _pines: Array[ArrayMesh] = []
+var _rounds: Array[ArrayMesh] = []
 var harvestables: Array[Harvestable] = []
 var pickups: Array[Pickup] = []
+var cleared := {}  # where trees, boulders and bushes were removed for good
+var _meadows: Array[MultiMesh] = []  # all the grass
+var _hidden := {}  # grass and flowers under a floor -> their size, to put back later
 var _grid := {}  # square of the map -> the trees and boulders in it
 var _trunk_mat := Make.mat(Color(0.40, 0.25, 0.15))
 var _pine_mats: Array[Material] = [
@@ -36,36 +48,45 @@ func _ready() -> void:
 	_flowers()
 	_loose_things()
 	_outer_woods()
+	_far_woods()
 	for h in harvestables:
 		_grid.get_or_add(_cell(h.position.x, h.position.z), []).append(h)
 
 
-## Trees between the camera and the camper drop to bare trunks, so turning the view never hides them.
+## Trees between the camera and the camper fade, so you can see where you are and still feel the forest.
 func clear_view(camper: Vector3, yaw: float) -> void:
 	var toward := Vector2(sin(yaw), cos(yaw))
-	for h in harvestables:
-		if h.kind != "tree":
+	var hiding: Array[Harvestable] = []
+	# The trees in the way are all in a strip toward the camera.
+	for h in near(camper.x + toward.x * 6.0, camper.z + toward.y * 6.0, 2):
+		if h.tree == null or not h.alive:
 			continue
 		var from := Vector2(h.position.x - camper.x, h.position.z - camper.z)
 		var along := from.dot(toward)
-		var blocking := along > -0.5 and along < 13.0 and absf(from.cross(toward)) < 2.6
-		if blocking == h.see_through:
-			continue
-		h.see_through = blocking
-		var parts := h.visual.get_children()
-		for i in range(1, parts.size()):  # the first part is the trunk
-			parts[i].visible = not blocking
+		if along > -0.5 and along < 9.0 and absf(from.cross(toward)) < 2.1:
+			hiding.append(h)
+			if not h.see_through:
+				h.see_through = true
+				Make.fade(h.tree, true)
+	for h in _faded:
+		if h not in hiding:
+			h.see_through = false
+			Make.fade(h.tree, false)
+	_faded = hiding
 
 
 ## Marks a spot as used so nothing else is planted on top of it.
 func reserve(x: float, z: float, radius: float) -> void:
-	_taken.append(Vector3(x, z, radius))
+	var r := radius + 1.5  # nothing asks for more room than this
+	for cx in range(floori((x - r) / CELL), floori((x + r) / CELL) + 1):
+		for cz in range(floori((z - r) / CELL), floori((z + r) / CELL) + 1):
+			_taken.get_or_add(Vector2i(cx, cz), []).append(Vector3(x, z, radius))
 
 
 func _free_spot(x: float, z: float, radius: float) -> bool:
 	if terrain.pond_distance(x, z) < Terrain.POND_RADIUS + radius + 0.4:
 		return false
-	for t in _taken:
+	for t: Vector3 in _taken.get(_cell(x, z), []):
 		if Vector2(x - t.x, z - t.y).length() < radius + t.z:
 			return false
 	return true
@@ -73,6 +94,14 @@ func _free_spot(x: float, z: float, radius: float) -> bool:
 
 func _ground(x: float, z: float) -> Vector3:
 	return Vector3(x, terrain.height(x, z), z)
+
+
+## The ground, or the floor of a house if one has been built here.
+func _on_top(x: float, z: float) -> Vector3:
+	var at := _ground(x, z)
+	if surface.is_valid():
+		at.y = maxf(at.y, surface.call(x, z))
+	return at
 
 
 func _trees() -> void:
@@ -106,19 +135,26 @@ func _tree(x: float, z: float) -> void:
 	var tree := node.visual
 	tree.rotation.y = _rng.randf() * TAU
 	tree.scale = Vector3.ONE * _rng.randf_range(0.8, 1.35)
-	if _rng.randf() < 0.68:
-		var m: Material = _pine_mats[_rng.randi() % _pine_mats.size()]
-		Make.part(tree, Make.cylinder(0.14, 0.24, 1.3), _trunk_mat, Vector3(0, 0.6, 0))
+	if _pines.is_empty():
+		_tree_shapes()
+	var kinds := _pines if _rng.randf() < 0.68 else _rounds
+	node.tree = MeshInstance3D.new()
+	node.tree.mesh = kinds[_rng.randi() % kinds.size()]
+	node.tree.visibility_range_end = 85.0  # the fog has swallowed it by then
+	tree.add_child(node.tree)
+
+
+## The six kinds of tree. Every tree in the forest shares one of these, which keeps a big forest quick to draw.
+func _tree_shapes() -> void:
+	for m in _pine_mats:
+		var pieces: Array = [[Make.cylinder(0.14, 0.24, 1.3), _trunk_mat, Vector3(0, 0.6, 0)]]
 		for i in 3:
-			Make.part(tree, Make.cylinder(0.0, 1.35 - i * 0.3, 1.5 - i * 0.15), m,
-					Vector3(0, 1.6 + i * 0.8, 0), Vector3(0, i * 0.6, 0))
-	else:
-		var m: Material = _round_mats[_rng.randi() % _round_mats.size()]
-		Make.part(tree, Make.cylinder(0.16, 0.28, 2.0), _trunk_mat, Vector3(0, 0.95, 0))
-		Make.part(tree, Make.sphere(1.15), m, Vector3(0, 2.7, 0))
-		Make.part(tree, Make.sphere(0.8), m, Vector3(0.75, 2.3, 0.2))
-		Make.part(tree, Make.sphere(0.75), m, Vector3(-0.65, 2.4, -0.35))
-		Make.part(tree, Make.sphere(0.65), m, Vector3(0.1, 3.5, 0.15))
+			pieces.append([Make.cylinder(0.0, 1.35 - i * 0.3, 1.5 - i * 0.15), m, Vector3(0, 1.6 + i * 0.8, 0), Vector3(0, i * 0.6, 0)])
+		_pines.append(Make.merged(pieces))
+	for m in _round_mats:
+		_rounds.append(Make.merged([[Make.cylinder(0.16, 0.28, 2.0), _trunk_mat, Vector3(0, 0.95, 0)],
+			[Make.sphere(1.15), m, Vector3(0, 2.7, 0)], [Make.sphere(0.8), m, Vector3(0.75, 2.3, 0.2)],
+			[Make.sphere(0.75), m, Vector3(-0.65, 2.4, -0.35)], [Make.sphere(0.65), m, Vector3(0.1, 3.5, 0.15)]]))
 
 
 ## Everything beyond the first forest: more woods, a meadow for the deer and the bear's cave.
@@ -153,17 +189,79 @@ func _outer_woods() -> void:
 		var at := _outer_spot(19.0, 38.0)
 		if _free_spot(at.x, at.y, 0.5) and not terrain.in_river(at.x, at.y, 0.5):
 			_pickup("stick" if i % 5 < 3 else "stone", at.x, at.y)
-	_outer_grass()
+	_outer_grass(5200, 28.0, 43.0)
+	_meadow_flowers(MEADOW)
 
-	var colors: Array[Material] = [
-		Make.mat(Color(1.0, 0.88, 0.35)), Make.mat(Color(0.95, 0.95, 0.92)), Make.mat(Color(0.75, 0.55, 0.95))]
-	var head := Make.sphere(0.07, 7)
+
+## Flowers all over an open field.
+func _meadow_flowers(middle: Vector2) -> void:
+	var heads := [[], [], []]
 	for i in 90:
 		var a := _rng.randf() * TAU
 		var d := sqrt(_rng.randf()) * 7.0
-		var x := MEADOW.x + cos(a) * d
-		var z := MEADOW.y + sin(a) * d
-		Make.part(self, head, colors[i % 3], _ground(x, z) + Vector3(0, 0.22, 0), Vector3.ZERO, Vector3(1.2, 0.7, 1.2))
+		var x := middle.x + cos(a) * d
+		var z := middle.y + sin(a) * d
+		heads[i % 3].append([_ground(x, z) + Vector3(0, FLOWER_TALL, 0), Vector3(1.2, 0.7, 1.2)])
+	_blossoms(heads)
+
+
+## The furthest woods, from about 40 metres out to the edge of the world. Planted last of all, so
+## everything closer in stays exactly where it was.
+func _far_woods() -> void:
+	for spot in FAR_MEADOWS:
+		reserve(spot.x, spot.y, 6.0)
+	reserve(STONE_CIRCLE.x, STONE_CIRCLE.y, 6.0)
+	for i in range(5, OUTER_BUSHES.size()):
+		reserve(OUTER_BUSHES[i].x, OUTER_BUSHES[i].y, 1.4)
+	# Only trees from the ring before this one could be standing in the new clearings.
+	for h in harvestables.duplicate():
+		var at := Vector2(h.position.x, h.position.z)
+		var clearings: Array[Vector2] = FAR_MEADOWS + ([STONE_CIRCLE] as Array[Vector2])
+		if clearings.any(func(c: Vector2) -> bool: return at.distance_to(c) < 6.5) or \
+				OUTER_BUSHES.slice(5).any(func(c: Vector2) -> bool: return at.distance_to(c) < 1.8):
+			harvestables.erase(h)
+			h.free()
+	_stone_circle()
+
+	var grey := Make.mat(Color(0.48, 0.47, 0.50))
+	var warm := Make.mat(Color(0.55, 0.49, 0.44))
+	for i in 95:
+		var at := _outer_spot(41.0, 80.0)
+		if _free_spot(at.x, at.y, 1.2) and not terrain.in_river(at.x, at.y, 1.5):
+			_boulder(at.x, at.y, _rng.randf_range(0.5, 1.4), grey if i % 2 == 0 else warm)
+	var placed := 0
+	var tries := 0
+	while placed < 760 and tries < 6000:
+		tries += 1
+		var at := _outer_spot(42.0, 95.0)
+		if _free_spot(at.x, at.y, 1.4) and not terrain.in_river(at.x, at.y, 1.2):
+			placed += 1
+			_tree(at.x, at.y)
+	for i in 110:
+		var at := _outer_spot(38.0, 78.0)
+		if _free_spot(at.x, at.y, 0.5) and not terrain.in_river(at.x, at.y, 0.5):
+			_pickup("stick" if i % 5 < 3 else "stone", at.x, at.y)
+	_outer_grass(10500, 42.0, 84.0)
+	for spot in FAR_MEADOWS:
+		_meadow_flowers(spot)
+
+
+func _stone_circle() -> void:
+	var grey := Make.mat(Color(0.50, 0.50, 0.55))
+	var moss := Make.mat(Color(0.34, 0.45, 0.24))
+	for i in 9:
+		var a := i * TAU / 9.0
+		var x := STONE_CIRCLE.x + cos(a) * 4.2
+		var z := STONE_CIRCLE.y + sin(a) * 4.2
+		var fallen := i == 4
+		var at := _ground(x, z) + Vector3(0, 0.25 if fallen else 0.9, 0)
+		var lean := Vector3(PI / 2 if fallen else 0.06 * sin(i * 2.0), -a, 0.07 * cos(i * 3.0))
+		Make.part(self, Make.rock(90 + i, 0.8), grey, at, lean, Vector3(0.6, 1.7, 0.95))
+		if not fallen:
+			Make.part(self, Make.rock(90 + i, 0.8), moss, at + Vector3(0, 0.75, 0), lean, Vector3(0.62, 0.85, 0.97))
+		var shape := SphereShape3D.new()
+		shape.radius = 0.65
+		Make.solid(self, shape, _ground(x, z) + Vector3(0, 0.6, 0))
 
 
 ## A random spot in the ring between two distances from camp, spread evenly.
@@ -207,16 +305,76 @@ func _cell(x: float, z: float) -> Vector2i:
 
 
 ## The trees and boulders close to a spot (all those within CELL metres, and some a bit further).
-func near(x: float, z: float) -> Array[Harvestable]:
+func near(x: float, z: float, squares := 1) -> Array[Harvestable]:
 	var out: Array[Harvestable] = []
 	var c := _cell(x, z)
-	for i in range(-1, 2):
-		for j in range(-1, 2):
+	for i in range(-squares, squares + 1):
+		for j in range(-squares, squares + 1):
 			out.append_array(_grid.get(c + Vector2i(i, j), []))
 	return out
 
 
 ## Planted first and cleared after, so the rest of the forest stays exactly where it was.
+## Takes a stump or boulder out of the world for good.
+func remove(h: Harvestable) -> void:
+	cleared["%.1f,%.1f" % [h.position.x, h.position.z]] = true
+	harvestables.erase(h)
+	_faded.erase(h)
+	_grid[_cell(h.position.x, h.position.z)].erase(h)
+	h.queue_free()
+
+
+## Tidies up after a floor or anything else is built or taken away here: grass and flowers are hidden
+## under boards and follow the ground when it is levelled, and loose things wait until there's room again.
+func settle(at: Vector3, built: Structure = null) -> void:
+	if built:
+		for p in pickups:
+			if built.over(p.position):
+				if p.once:
+					p.position = _on_top(p.position.x, p.position.z)
+				elif p.ready_to_take:
+					p.take()
+		if built.kind != "floor":
+			return
+	for k in _meadows.size():
+		var mm := _meadows[k]
+		var box := mm.get_aabb().grow(Terrain.PAD_REACH)
+		if not Rect2(box.position.x, box.position.z, box.size.x, box.size.z).has_point(Vector2(at.x, at.z)):
+			continue
+		for i in mm.instance_count:
+			var t := mm.get_instance_transform(i)
+			if Vector2(t.origin.x - at.x, t.origin.z - at.z).length() > Terrain.PAD_REACH:
+				continue
+			var key := Vector2i(k, i)
+			var covered := is_finite(surface.call(t.origin.x, t.origin.z, 0.15))
+			if covered and not _hidden.has(key):
+				_hidden[key] = t.basis
+				t.basis = t.basis.scaled(Vector3.ONE * 0.001)
+			elif not covered and _hidden.has(key):
+				t.basis = _hidden[key]
+				_hidden.erase(key)
+			t.origin.y = terrain.height(t.origin.x, t.origin.z) + (FLOWER_TALL if mm.mesh is SphereMesh else 0.0)
+			mm.set_instance_transform(i, t)
+
+
+## Flower heads: one lot for each colour, as [position, size].
+func _blossoms(by_color: Array) -> void:
+	var colors: Array[Material] = [
+		Make.mat(Color(1.0, 0.88, 0.35)), Make.mat(Color(0.95, 0.95, 0.92)), Make.mat(Color(0.75, 0.55, 0.95))]
+	for c in 3:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = Make.sphere(0.07, 7)
+		mm.instance_count = by_color[c].size()
+		for i in mm.instance_count:
+			mm.set_instance_transform(i, Transform3D(Basis.from_scale(by_color[c][i][1]), by_color[c][i][0]))
+		_meadows.append(mm)
+		var inst := MultiMeshInstance3D.new()
+		inst.multimesh = mm
+		inst.material_override = colors[c]
+		add_child(inst)
+
+
 func _clear_river() -> void:
 	for h in harvestables.duplicate():
 		var x: float = h.position.x
@@ -346,7 +504,7 @@ func _drop(item: String, amount: int, x: float, z: float) -> void:
 	p.item = item
 	p.amount = amount
 	p.once = true
-	var ground := _ground(x, z)
+	var ground := _on_top(x, z)
 	p.position = ground + Vector3(0, 0.7, 0)
 	p.rotation.y = randf() * TAU
 	add_child(p)
@@ -360,7 +518,7 @@ func leave(item: String, amount: int, x: float, z: float) -> Pickup:
 	p.item = item
 	p.amount = amount
 	p.once = true
-	p.position = _ground(x, z)
+	p.position = _on_top(x, z)
 	p.rotation.y = randf() * TAU
 	add_child(p)
 	pickups.append(p)
@@ -374,7 +532,7 @@ func discard(item: String, amount: int, x: float, z: float) -> Pickup:
 	p.amount = amount
 	p.once = true
 	p.discarded = true
-	p.position = _ground(x, z)
+	p.position = _on_top(x, z)
 	p.rotation.y = randf() * TAU
 	p.expired.connect(func() -> void: pickups.erase(p))
 	add_child(p)
@@ -412,14 +570,14 @@ func _grass_tuft() -> ArrayMesh:
 
 
 ## Grass for the outer woods, in squares so the ones out of sight cost nothing to draw.
-func _outer_grass() -> void:
+func _outer_grass(tufts: int, inner: float, outer: float) -> void:
 	var tuft := _grass_tuft()
 	var leaf := Make.leaves(Color(0.42, 0.60, 0.20), 0.25)
 	var squares := {}
-	for i in 5200:
-		var x := _rng.randf_range(-43.0, 43.0)
-		var z := _rng.randf_range(-43.0, 43.0)
-		if maxf(absf(x), absf(z)) < 28.0 or terrain.in_river(x, z, 0.35):
+	for i in tufts:
+		var x := _rng.randf_range(-outer, outer)
+		var z := _rng.randf_range(-outer, outer)
+		if maxf(absf(x), absf(z)) < inner or terrain.in_river(x, z, 0.35):
 			continue
 		squares.get_or_add(Vector2i(floori(x / 14.0), floori(z / 14.0)), []).append(Vector2(x, z))
 	for square: Vector2i in squares:
@@ -434,6 +592,7 @@ func _outer_grass() -> void:
 			mm.set_instance_transform(i, Transform3D(b, _ground(spots[i].x, spots[i].y)))
 			var shade := _rng.randf_range(0.8, 1.2)
 			mm.set_instance_color(i, Color(shade, shade, shade * 0.9))
+		_meadows.append(mm)
 		var inst := MultiMeshInstance3D.new()
 		inst.multimesh = mm
 		inst.material_override = leaf
@@ -463,6 +622,7 @@ func _grass() -> void:
 		mm.set_instance_transform(i, spots[i])
 		var shade := _rng.randf_range(0.8, 1.2)
 		mm.set_instance_color(i, Color(shade, shade, shade * 0.9))
+	_meadows.append(mm)
 	var inst := MultiMeshInstance3D.new()
 	inst.multimesh = mm
 	inst.material_override = Make.leaves(Color(0.42, 0.60, 0.20), 0.25)
@@ -471,15 +631,13 @@ func _grass() -> void:
 
 
 func _flowers() -> void:
-	var colors: Array[Material] = [
-		Make.mat(Color(1.0, 0.88, 0.35)), Make.mat(Color(0.95, 0.95, 0.92)), Make.mat(Color(0.75, 0.55, 0.95))]
-	var head := Make.sphere(0.07, 7)
+	var heads := [[], [], []]
 	for c in 26:
 		var cx := _rng.randf_range(-18.0, 18.0)
 		var cz := _rng.randf_range(-18.0, 18.0)
-		var mat: Material = colors[c % colors.size()]
 		for i in 7:
 			var x := cx + _rng.randf_range(-1.0, 1.0)
 			var z := cz + _rng.randf_range(-1.0, 1.0)
 			if not terrain.in_river(x, z, 0.4) and Vector2(x, z).length() > 4.0 and terrain.pond_distance(x, z) > Terrain.POND_RADIUS + 0.8:
-				Make.part(self, head, mat, _ground(x, z) + Vector3(0, 0.22, 0), Vector3.ZERO, Vector3(1, 0.6, 1))
+				heads[c % 3].append([_ground(x, z) + Vector3(0, FLOWER_TALL, 0), Vector3(1, 0.6, 1)])
+	_blossoms(heads)

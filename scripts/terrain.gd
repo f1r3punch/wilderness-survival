@@ -3,8 +3,12 @@ extends Node3D
 ## Rolling forest ground with a flat camp clearing, a pond, and a river that drops off a cliff,
 ## runs through the pond and leaves the forest.
 
-const HALF := 62.0
-const STEP := 0.5
+const HALF := 102.0
+const CHUNK := 17.0  # the ground is built in squares, so the ones out of sight cost nothing
+const FINE := 0.5  # how detailed the ground is near camp and along the river, and further out
+const COARSE := 1.0
+const RIVER_CELL := 4.0
+const RIVER_REACH := 13.0  # the river shapes the ground no further away than this
 const POND := Vector2(-8.0, 0.0)
 const POND_RADIUS := 4.6
 const WATER_LEVEL := -0.22
@@ -17,7 +21,18 @@ var cliff_back := (FALLS - POND).normalized()
 var cliff_side := cliff_back.orthogonal()
 var inflow := _smooth([FALLS - cliff_back * 0.05, Vector2(-11.6, -6.6), Vector2(-10.6, -4.6), Vector2(-9.7, -2.4)])
 var outflow := _smooth([Vector2(-9.4, 2.6), Vector2(-10.6, 5.2), Vector2(-11.2, 9.0), Vector2(-13.8, 13.5),
-		Vector2(-18.5, 17.5), Vector2(-22.5, 23.5), Vector2(-29.0, 28.5), Vector2(-34.0, 36.0), Vector2(-42.0, 44.0), Vector2(-52.0, 53.0), Vector2(-62.0, 63.0)])
+		Vector2(-18.5, 17.5), Vector2(-22.5, 23.5), Vector2(-29.0, 28.5), Vector2(-34.0, 36.0), Vector2(-42.0, 44.0), Vector2(-52.0, 53.0), Vector2(-62.0, 63.0), Vector2(-74.0, 76.0), Vector2(-88.0, 88.0), Vector2(-104.0, 104.0)])
+var _river_cells := {}  # square of the map -> the bits of river near it: [leaving, index]
+const PAD_SLOPE := 0.8  # how steep the banks around levelled ground are; gentle enough to walk up
+const PAD_EDGE := 0.75  # flat ground this far out from a floor
+const PAD_REACH := 6.0  # nothing further than this from the middle of a floor is changed
+const PAD_DEEP := 2.5  # the most the ground is dug away or filled in
+
+var _pads := {}  # floor -> [middle, direction it faces, height of the ground under it]
+var _pad_cells := {}  # square of the map -> the pads that shape it
+var _chunks := {}  # corner -> its piece of ground
+var _stale := {}  # corners to build again
+var _material := StandardMaterial3D.new()
 var _last_spot := Vector2.INF
 var _last_river := Vector3.ZERO
 
@@ -30,6 +45,14 @@ func _init() -> void:
 	_hills.frequency = 0.055
 	_patches.seed = 21
 	_patches.frequency = 0.14
+	for leaving in [false, true]:
+		var path := outflow if leaving else inflow
+		for i in path.size() - 1:
+			var low := path[i].min(path[i + 1]) - Vector2.ONE * RIVER_REACH
+			var high := path[i].max(path[i + 1]) + Vector2.ONE * RIVER_REACH
+			for cx in range(floori(low.x / RIVER_CELL), floori(high.x / RIVER_CELL) + 1):
+				for cz in range(floori(low.y / RIVER_CELL), floori(high.y / RIVER_CELL) + 1):
+					_river_cells.get_or_add(Vector2i(cx, cz), []).append([leaving, i])
 
 
 ## Distance to the pond centre, wobbled so the shore isn't a perfect circle.
@@ -73,24 +96,26 @@ func top_bend(u: float) -> float:
 
 
 ## Nearest bit of river: x = metres from its middle, y = its water level, z = its half width.
+## Far from any river, x is just a very big number.
 func river_at(x: float, z: float) -> Vector3:
 	var p := Vector2(x, z)
 	if p == _last_spot:
 		return _last_river
-	var best := Vector3(INF, 0, 1)
+	var best := Vector3(1e6, 0, 1)
 	var from_falls := p - FALLS
 	var u := from_falls.dot(cliff_back)
 	if u > 0.0:
 		best = Vector3(absf(from_falls.dot(cliff_side) - top_bend(u)), top_level(u), TOP_HALF)
 	elif x < 0.0:
-		for leaving in [false, true]:
+		for bit: Array in _river_cells.get(Vector2i(floori(x / RIVER_CELL), floori(z / RIVER_CELL)), []):
+			var leaving: bool = bit[0]
+			var i: int = bit[1]
 			var path := outflow if leaving else inflow
-			for i in path.size() - 1:
-				var near := Geometry2D.get_closest_point_to_segment(p, path[i], path[i + 1])
-				var d := near.distance_to(p)
-				if d < best.x:
-					var t := (i + near.distance_to(path[i]) / path[i].distance_to(path[i + 1])) / (path.size() - 1)
-					best = Vector3(d, level(t, leaving), half_width(t, leaving))
+			var near := Geometry2D.get_closest_point_to_segment(p, path[i], path[i + 1])
+			var d := near.distance_to(p)
+			if d < best.x:
+				var t := (i + near.distance_to(path[i]) / path[i].distance_to(path[i + 1])) / (path.size() - 1)
+				best = Vector3(d, level(t, leaving), half_width(t, leaving))
 	_last_spot = p
 	_last_river = best
 	return best
@@ -123,14 +148,90 @@ func ground_kind(at: Vector3) -> String:
 	return "grass"
 
 
+## Levels the ground under a floor, with gentle banks around it, so a house can stand on a hillside.
+func add_pad(key: Object, at: Vector3, turned: float) -> void:
+	var pad := [Vector2(at.x, at.z), Vector2.from_angle(turned), at.y - 0.12]
+	_pads[key] = pad
+	for cell in _pad_squares(pad[0]):
+		_pad_cells.get_or_add(cell, []).append(pad)
+	_reshape(pad[0])
+
+
+func remove_pad(key: Object) -> void:
+	if not _pads.has(key):
+		return
+	var pad: Array = _pads[key]
+	_pads.erase(key)
+	for cell in _pad_squares(pad[0]):
+		_pad_cells[cell].erase(pad)
+		if _pad_cells[cell].is_empty():
+			_pad_cells.erase(cell)
+	_reshape(pad[0])
+
+
+func _pad_squares(at: Vector2) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for cx in range(floori((at.x - PAD_REACH) / RIVER_CELL), floori((at.x + PAD_REACH) / RIVER_CELL) + 1):
+		for cz in range(floori((at.y - PAD_REACH) / RIVER_CELL), floori((at.y + PAD_REACH) / RIVER_CELL) + 1):
+			out.append(Vector2i(cx, cz))
+	return out
+
+
+## Builds the squares of ground around a spot again, once, at the end of this frame.
+func _reshape(at: Vector2) -> void:
+	if _stale.is_empty():
+		_rebuild.call_deferred()
+	for corner: Vector2 in _chunks:
+		if Rect2(corner, Vector2.ONE * CHUNK).grow(PAD_REACH + 1.0).has_point(at):
+			_stale[corner] = true
+
+
+func _rebuild() -> void:
+	for corner: Vector2 in _stale:
+		_chunks[corner].free()
+		_chunk(corner, _material)
+	_stale.clear()
+
+
+## The ground as it is now, levelled wherever something has been built.
 func height(x: float, z: float) -> float:
+	var h := natural_height(x, z)
+	if _pad_cells.is_empty():
+		return h
+	var pads: Array = _pad_cells.get(Vector2i(floori(x / RIVER_CELL), floori(z / RIVER_CELL)), [])
+	if pads.is_empty():
+		return h
+	var p := Vector2(x, z)
+	var shaped := h
+	var closest := 0.4
+	var under := INF
+	for pad: Array in pads:
+		var from: Vector2 = p - pad[0]
+		var way: Vector2 = pad[1]
+		# Turning by rotation.y goes the other way round from Vector2's angles.
+		var local := Vector2(from.x * way.x - from.y * way.y, from.x * way.y + from.y * way.x).abs() - Vector2.ONE * Structure.CELL / 2.0
+		var d := local.max(Vector2.ZERO).length()
+		var spread := maxf(d - PAD_EDGE, 0.0) * PAD_SLOPE
+		shaped = clampf(shaped, pad[2] - spread, pad[2] + spread)
+		if d < closest:
+			closest = d
+			under = pad[2]
+	if under != INF:
+		shaped = under
+	# Leave the banks of the river and the pond alone.
+	var r := river_at(x, z)
+	var keep := smoothstep(r.z + 0.6, r.z + 1.9, r.x) * smoothstep(POND_RADIUS + 0.6, POND_RADIUS + 1.7, pond_distance(x, z))
+	return lerpf(h, shaped, keep)
+
+
+func natural_height(x: float, z: float) -> float:
 	var camp := Vector2(x, z).length()
 	var pd := pond_distance(x, z)
 	var h := _hills.get_noise_2d(x, z) * 1.6
 	h *= smoothstep(4.0, 12.0, camp) * smoothstep(POND_RADIUS + 0.5, POND_RADIUS + 6.0, pd)
 	var from_falls := Vector2(x, z) - FALLS
 	h *= smoothstep(3.0, 12.0, from_falls.length())
-	h += smoothstep(37.0, 56.0, camp) * 5.0
+	h += smoothstep(77.0, 96.0, camp) * 5.0
 	var u := from_falls.dot(cliff_back)
 	h += smoothstep(0.0, 1.2, u) * (1.0 - smoothstep(4.0, 10.0, absf(from_falls.dot(cliff_side)))) * CLIFF_HEIGHT
 	h -= (1.0 - smoothstep(POND_RADIUS * 0.35, POND_RADIUS + 0.4, pd)) * 1.5
@@ -166,35 +267,88 @@ func _color(x: float, z: float) -> Color:
 	return c
 
 
-func _ready() -> void:
-	var count := int(HALF * 2.0 / STEP) + 1
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for j in count:
-		for i in count:
-			var x := -HALF + i * STEP
-			var z := -HALF + j * STEP
-			st.set_color(_color(x, z))
-			st.add_vertex(Vector3(x, height(x, z), z))
-	for j in count - 1:
-		for i in count - 1:
-			var a := j * count + i
-			var b := a + 1
-			var c := a + count
-			var d := c + 1
-			for index in [a, b, c, b, d, c]:
-				st.add_index(index)
-	st.generate_normals()
+## Is this square close enough to camp or the river to need fine detail?
+func _needs_detail(corner: Vector2) -> bool:
+	for pad: Array in _pads.values():
+		if Rect2(corner, Vector2.ONE * CHUNK).grow(PAD_REACH).has_point(pad[0]):
+			return true
+	var middle := corner + Vector2.ONE * CHUNK / 2.0
+	if middle.length() < 45.0:
+		return true
+	for k in 25:
+		var p := corner + Vector2(k % 5, k / 5) * CHUNK / 4.0
+		if river_at(p.x, p.y).x < 5.0:
+			return true
+	return false
 
+
+## One square of ground. Its edges hang down a little, which hides any crack between fine and coarse squares.
+func _chunk(corner: Vector2, material: Material) -> void:
+	var step := FINE if _needs_detail(corner) else COARSE
+	var cells := int(CHUNK / step)
+	var wide := cells + 3  # one extra row all round, to work out the slope at the edges
+	var heights := PackedFloat32Array()
+	heights.resize(wide * wide)
+	for j in wide:
+		for i in wide:
+			heights[j * wide + i] = height(corner.x + (i - 1) * step, corner.y + (j - 1) * step)
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	var row := cells + 1
+	for j in row:
+		for i in row:
+			var at := (j + 1) * wide + i + 1
+			var x := corner.x + i * step
+			var z := corner.y + j * step
+			verts.append(Vector3(x, heights[at], z))
+			normals.append(Vector3(heights[at - 1] - heights[at + 1], step * 2.0, heights[at - wide] - heights[at + wide]).normalized())
+			colors.append(_color(x, z))
+	for j in cells:
+		for i in cells:
+			var a := j * row + i
+			indices.append_array([a, a + 1, a + row, a + 1, a + row + 1, a + row])
+	var faces := PackedVector3Array()
+	for index in indices:
+		faces.append(verts[index])
+	for side in 4:
+		var first := verts.size()
+		for k in row:
+			var from: int = [k, cells * row + cells - k, (cells - k) * row, k * row + cells][side]
+			verts.append(verts[from] - Vector3(0, 0.5, 0))
+			normals.append(normals[from])
+			colors.append(colors[from])
+			if k > 0:
+				var before: int = [k - 1, cells * row + cells - k + 1, (cells - k + 1) * row, (k - 1) * row + cells][side]
+				var low := first + k
+				indices.append_array([before, low - 1, from, from, low - 1, low])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var ground := MeshInstance3D.new()
-	ground.mesh = st.commit()
-	var m := StandardMaterial3D.new()
-	m.vertex_color_use_as_albedo = true
-	m.vertex_color_is_srgb = true
-	m.roughness = 1.0
-	ground.material_override = m
+	ground.mesh = mesh
+	ground.material_override = material
 	add_child(ground)
-	ground.create_trimesh_collision()
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(faces)
+	Make.solid(ground, shape, Vector3.ZERO)
+	_chunks[corner] = ground
+
+
+func _ready() -> void:
+	_material.vertex_color_use_as_albedo = true
+	_material.vertex_color_is_srgb = true
+	_material.roughness = 1.0
+	var across := int(HALF * 2.0 / CHUNK)
+	for j in across:
+		for i in across:
+			_chunk(Vector2(-HALF + i * CHUNK, -HALF + j * CHUNK), _material)
 
 	var water := MeshInstance3D.new()
 	var plane := PlaneMesh.new()

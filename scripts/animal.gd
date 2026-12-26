@@ -6,7 +6,7 @@ var hunting: Hunting
 var alive := true
 var girth := 0.0  # how much further out than a rabbit it can be hit
 var tall := 1.0
-var meat := 1  # left behind when it's caught
+var loot := {}  # left behind when it's caught: item -> how many
 
 
 ## Something loud or sudden happened close by.
@@ -17,6 +17,11 @@ func startle() -> void:
 ## A spear or an arrow landed on it.
 func struck() -> void:
 	pass
+
+
+## Too far away to be seen, so it doesn't need to move.
+func out_of_sight() -> bool:
+	return position.distance_squared_to(hunting.player.position) > 70.0 * 70.0
 
 
 static func pivot(parent: Node3D, at: Vector3) -> Node3D:

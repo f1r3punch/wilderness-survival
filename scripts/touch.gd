@@ -61,7 +61,9 @@ func buttons() -> Dictionary:
 		out["throw"] = {"at": side, "r": 54.0, "text": "Throw", "icon": "spear"}
 	elif held == "bow":
 		out["shoot"] = {"at": side, "r": 54.0, "text": "Shoot", "icon": "arrow"}
-	elif _game._action == "structure":
+	elif _game._action in ["remove", "bush"] and _game._removable():
+		out["pack"] = {"at": side, "r": 54.0, "text": "Remove", "icon": ""}
+	elif _game._action in ["structure", "door", "chest"]:
 		out["pack"] = {"at": side, "r": 54.0, "text": "Pack up", "icon": ""}
 	return out
 
@@ -105,6 +107,10 @@ func _plan() -> Array:
 	match action:
 		"pickup":
 			return ["Pick up", (_game._target as Pickup).item, "", "interact"]
+		"door":
+			return ["Close" if (_game._target as Structure).open else "Open", "door", "", "interact"]
+		"chest":
+			return ["Open", "chest", "", "interact"]
 		"bush":
 			return ["Pick", "berries", "", "interact"]
 		"fire":
@@ -177,7 +183,7 @@ func _press(name_: String) -> void:
 
 ## True when the finger is on a panel or the hotbar, which look after themselves.
 func _on_panel(at: Vector2) -> bool:
-	for panel: Control in [_game.settings.panel, _game.debug.panel, _hud._bag, _hud._craft, _hud._cook]:
+	for panel: Control in [_game.settings.panel, _game.debug.panel, _hud._bag, _hud._chest, _hud._craft, _hud._cook]:
 		if panel.visible and panel.get_global_rect().has_point(at):
 			return true
 	return false

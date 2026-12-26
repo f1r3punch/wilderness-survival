@@ -1,16 +1,52 @@
 class_name Structure
 extends Node3D
-## Anything the player can build, put down and pack up again. Add new kinds to KINDS and _build().
+## Anything the player can build, put down and pack up again. Add new kinds to KINDS and give them a
+## shape in _pieces() (or their own function, like the tent).
+## House pieces snap together on squares CELL metres wide; Builder works out where they go.
 
-## footprint = how much room it needs (metres from its middle).
+const CELL := 2.5
+const WALL := 2.7  # wall height: a good head and shoulders above the camper, who is 1.7 tall
+const DOOR_WIDE := 1.2
+const DOOR_TALL := 2.16
+const RISE := 1.3  # how much a sloped roof climbs over one square
+const CHEST_SLOTS := 16
+
+## slot = how it's placed: "free" anywhere, "floor" next to other floors, "edge" on the side of a floor,
+## "roof" above a floor, "furniture" on a floor or the ground.
+## footprint = how much room it needs (metres from its middle). half = half its width and length.
 const KINDS := {
-	"tent": {"footprint": 1.45, "spawn": true},
+	"tent": {"slot": "free", "footprint": 1.45, "spawn": true},
+	"bed": {"slot": "furniture", "footprint": 1.1, "half": Vector2(0.55, 1.0), "spawn": true},
+	"chest": {"slot": "furniture", "footprint": 0.7, "half": Vector2(0.5, 0.35)},
+	"floor": {"slot": "floor", "footprint": 1.75},
+	"wall": {"slot": "edge", "footprint": 1.3},
+	"window": {"slot": "edge", "footprint": 1.3},
+	"door": {"slot": "edge", "footprint": 1.3},
+	"roof_slope": {"slot": "roof", "footprint": 1.6},
+	"roof_corner": {"slot": "roof", "footprint": 1.6},
+	"roof_peak": {"slot": "roof", "footprint": 1.6},
+	"roof_point": {"slot": "roof", "footprint": 1.6},
+	"roof_flat": {"slot": "roof", "footprint": 1.6},
 }
+
+static var _shapes := {}  # kind -> its mesh, shared by every one of them
+static var _leaf: ArrayMesh  # the part of a door that swings
 
 var kind := "tent"
 var footprint := 1.45
 var ghost := false  # see-through preview while choosing a spot
+var open := false  # doors
+var items: Array[Dictionary] = []  # chests: like Inventory.slots
+var faded := false
 var _tints: Array[StandardMaterial3D] = []
+var _body: MeshInstance3D
+var _hinge: Node3D
+var _door: MeshInstance3D
+var _door_block: CollisionShape3D
+
+
+static func slot_of(what: String) -> String:
+	return KINDS[what]["slot"] if KINDS.has(what) else ""
 
 
 static func create(new_kind: String, as_ghost := false) -> Structure:
@@ -18,11 +54,22 @@ static func create(new_kind: String, as_ghost := false) -> Structure:
 	s.kind = new_kind
 	s.ghost = as_ghost
 	s.footprint = KINDS[new_kind]["footprint"]
+	if new_kind == "chest":
+		for i in CHEST_SLOTS:
+			s.items.append({})
 	return s
+
+
+func slot() -> String:
+	return KINDS[kind]["slot"]
 
 
 func is_spawn() -> bool:
 	return KINDS[kind].get("spawn", false)
+
+
+func is_empty() -> bool:
+	return items.all(func(i: Dictionary) -> bool: return i.is_empty())
 
 
 ## Where someone stands when they step out of it.
@@ -30,10 +77,49 @@ func front() -> Vector3:
 	return position + basis.z * (footprint + 0.6)
 
 
-func _ready() -> void:
+## A spot on the ground, seen from this piece: x across it, y along it.
+func inside(p: Vector3) -> Vector2:
+	var d := (p - position).rotated(Vector3.UP, -rotation.y)
+	return Vector2(d.x, d.z)
+
+
+## True if this square of floor (or roof) is over or under a spot.
+func covers(p: Vector3, extra := 0.02) -> bool:
+	var at := inside(p)
+	return absf(at.x) <= CELL / 2.0 + extra and absf(at.y) <= CELL / 2.0 + extra
+
+
+## Is this spot on the ground taken up by it?
+func over(p: Vector3) -> bool:
+	match slot():
+		"floor":
+			return covers(p, 0.1)
+		"free", "furniture":
+			return inside(p).length() < footprint
+	return false
+
+
+## Would an arrow at this spot hit it?
+func stops(p: Vector3) -> bool:
+	var at := inside(p)
+	var high := p.y - position.y
 	match kind:
 		"tent":
-			_tent()
+			return at.length() < footprint - 0.25
+		"wall":
+			return absf(at.y) < 0.16 and absf(at.x) < CELL / 2.0 and high < WALL
+		"window":
+			return absf(at.y) < 0.16 and absf(at.x) < CELL / 2.0 and high < WALL and (absf(at.x) > 0.6 or high < 0.9 or high > DOOR_TALL)
+		"door":
+			return absf(at.y) < 0.16 and absf(at.x) < CELL / 2.0 and high < WALL and (not open or absf(at.x) > DOOR_WIDE / 2.0 or high > DOOR_TALL)
+	return false
+
+
+func _ready() -> void:
+	if kind == "tent":
+		_tent()
+	else:
+		_build()
 	if not ghost:
 		add_to_group("structures")
 
@@ -52,6 +138,250 @@ func _mat(color: Color) -> StandardMaterial3D:
 func tint(ok: bool) -> void:
 	for m in _tints:
 		m.albedo_color = Color(0.55, 1.0, 0.45, 0.45) if ok else Color(1.0, 0.3, 0.2, 0.45)
+
+
+## Fades it while it stands between the camera and the camper.
+func fade(on: bool) -> void:
+	if faded == on or _body == null:
+		return
+	faded = on
+	Make.fade(_body, on, 0.2)
+	if _door:
+		Make.fade(_door, on, 0.2)
+
+
+func swing_door(now := false) -> void:
+	open = not open
+	_door_block.disabled = open
+	var angle := -1.75 if open else 0.0
+	if now:
+		_hinge.rotation.y = angle
+	else:
+		create_tween().tween_property(_hinge, "rotation:y", angle, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _build() -> void:
+	if not _shapes.has(kind):
+		_shapes[kind] = Make.merged(_pieces())
+	_body = MeshInstance3D.new()
+	_body.mesh = _shapes[kind]
+	add_child(_body)
+	if kind == "door":
+		if _leaf == null:
+			_leaf = Make.merged(_door_pieces())
+		_hinge = Node3D.new()
+		_hinge.position = Vector3(-DOOR_WIDE / 2.0 + 0.04, 0, 0)
+		add_child(_hinge)
+		_door = MeshInstance3D.new()
+		_door.mesh = _leaf
+		_hinge.add_child(_door)
+	if ghost:
+		var paint := _mat(Color.WHITE)
+		_body.material_override = paint
+		if _door:
+			_door.material_override = paint
+		return
+	match kind:
+		"wall", "window":
+			_block(Vector3(CELL, WALL, 0.26), Vector3(0, WALL / 2.0, 0))
+		"door":
+			var side := (CELL - DOOR_WIDE) / 2.0
+			for x in [-1.0, 1.0]:
+				_block(Vector3(side, WALL, 0.26), Vector3(x * (CELL - side) / 2.0, WALL / 2.0, 0))
+			_door_block = _block(Vector3(DOOR_WIDE, DOOR_TALL, 0.12), Vector3(0, DOOR_TALL / 2.0, 0))
+		"bed":
+			_block(Vector3(1.05, 0.5, 1.95), Vector3(0, 0.25, 0))
+		"chest":
+			_block(Vector3(0.95, 0.7, 0.62), Vector3(0, 0.35, 0))
+
+
+func _block(size: Vector3, at: Vector3) -> CollisionShape3D:
+	var body := StaticBody3D.new()
+	var col := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	col.shape = shape
+	body.position = at
+	body.add_child(col)
+	add_child(body)
+	return col
+
+
+## Every shape that makes up this kind, for Make.merged().
+func _pieces() -> Array:
+	match kind:
+		"floor":
+			return _floor_pieces()
+		"wall", "window", "door":
+			return _wall_pieces()
+		"bed":
+			return _bed_pieces()
+		"chest":
+			return _chest_pieces()
+	return _roof_pieces()
+
+
+## Boards side by side with a skirt below, down into the ground.
+func _floor_pieces() -> Array:
+	var tones: Array[Material] = [Make.wood(Color(0.80, 0.56, 0.33)), Make.wood(Color(0.72, 0.49, 0.28)), Make.wood(Color(0.85, 0.62, 0.38))]
+	var dark := Make.wood(Color(0.46, 0.29, 0.17))
+	var out: Array = []
+	var wide := CELL / 6.0
+	for i in 6:
+		out.append([Make.box(Vector3(wide - 0.025, 0.09, CELL)), tones[i % 3], Vector3(-CELL / 2.0 + wide * (i + 0.5), -0.045, 0)])
+	out.append([Make.box(Vector3(CELL - 0.06, 0.05, CELL - 0.06)), dark, Vector3(0, -0.08, 0)])
+	for side in 4:
+		out.append([Make.box(Vector3(0.07, 1.5, CELL - 0.02)), dark, Vector3(CELL / 2.0 - 0.05, -0.84, 0).rotated(Vector3.UP, side * PI / 2.0), Vector3(0, side * PI / 2.0, 0)])
+	return out
+
+
+## Logs lying on top of each other. Windows and doors leave a gap in the middle.
+func _wall_pieces() -> Array:
+	var tones: Array[Material] = [Make.wood(Color(0.62, 0.40, 0.23)), Make.wood(Color(0.70, 0.47, 0.27))]
+	var cut := Make.mat(Color(0.88, 0.69, 0.44))
+	var trim := Make.wood(Color(0.42, 0.26, 0.15))
+	var out: Array = []
+	var lying := Vector3(0, 0, PI / 2.0)
+	var gap := 0.0 if kind == "wall" else DOOR_WIDE
+	var first := 3 if kind == "window" else 0  # rows of logs with the gap in them
+	for i in 10:
+		var y := 0.14 + i * 0.27
+		var tone := tones[i % 2]
+		var over := 0.14
+		if gap > 0.0 and i >= first and i < 8:
+			var length := (CELL - gap) / 2.0 + over
+			for side in [-1.0, 1.0]:
+				out.append([Make.cylinder(0.145, 0.145, length, 10), tone, Vector3(side * (gap / 2.0 + length / 2.0), y, 0), lying])
+		else:
+			out.append([Make.cylinder(0.145, 0.145, CELL + over * 2.0, 10), tone, Vector3(0, y, 0), lying])
+		for side in [-1.0, 1.0]:
+			out.append([Make.cylinder(0.12, 0.12, 0.02, 10), cut, Vector3(side * (CELL / 2.0 + over + 0.005), y, 0), lying])
+	if gap > 0.0:
+		var low := 0.0 if kind == "door" else 0.86
+		var tall := DOOR_TALL - low
+		for side in [-1.0, 1.0]:
+			out.append([Make.box(Vector3(0.1, tall, 0.36)), trim, Vector3(side * (gap / 2.0), low + tall / 2.0, 0)])
+		out.append([Make.box(Vector3(0.36, 0.1, gap + 0.2)), trim, Vector3(0, DOOR_TALL, 0), Vector3(0, PI / 2.0, 0)])
+		if kind == "window":
+			out.append([Make.box(Vector3(0.46, 0.09, gap + 0.3)), trim, Vector3(0, low, 0), Vector3(0, PI / 2.0, 0)])
+			out.append([Make.box(Vector3(0.06, tall, 0.06)), trim, Vector3(0, low + tall / 2.0, 0)])
+			out.append([Make.box(Vector3(0.06, 0.06, gap)), trim, Vector3(0, low + tall / 2.0, 0), Vector3(0, PI / 2.0, 0)])
+	return out
+
+
+## The door itself, measured from its hinge.
+func _door_pieces() -> Array:
+	var tones: Array[Material] = [Make.wood(Color(0.82, 0.56, 0.31)), Make.wood(Color(0.75, 0.50, 0.27))]
+	var trim := Make.wood(Color(0.42, 0.26, 0.15))
+	var wide := DOOR_WIDE - 0.1
+	var upright := Vector3(PI / 2.0, 0, 0)
+	var out: Array = []
+	for i in 4:
+		out.append([Make.box(Vector3(wide / 4.0 - 0.015, 0.08, DOOR_TALL - 0.08)), tones[i % 2], Vector3(wide / 4.0 * (i + 0.5), DOOR_TALL / 2.0, 0), upright])
+	for y in [0.4, 1.7]:
+		out.append([Make.box(Vector3(0.14, 0.14, wide)), trim, Vector3(wide / 2.0, y, 0), Vector3(0, PI / 2.0, 0)])
+	for z in [-0.09, 0.09]:
+		out.append([Make.sphere(0.06, 8), Make.mat(Color(0.95, 0.75, 0.30), 0.4), Vector3(wide - 0.14, 1.05, z)])
+	return out
+
+
+## Rows of boards climbing a slope. The low edge is at +Z before turning by `yaw`; `span` gives how far
+## a row reaches left and right, from the bottom (0) to the top (1).
+func _shingles(out: Array, tones: Array[Material], yaw: float, run: float, rise: float, span: Callable) -> void:
+	var rows := 6 if run > 2.0 else 4
+	var tilt := atan2(rise, run)
+	var uphill := Vector3(0, sin(tilt), -cos(tilt))
+	var along := Vector3.RIGHT
+	var turn := Basis(Vector3.UP, yaw)
+	var deep := Vector2(run, rise).length() / rows
+	for k in range(-1, rows):
+		var t := (k + 0.5) / rows
+		if k < 0:
+			t = -0.25 / rows  # the eaves, sticking out a little
+		var reach: Vector2 = span.call(clampf(t, 0.0, 1.0))
+		var length := reach.y - reach.x
+		if length < 0.06:
+			continue
+		var at := Vector3((reach.x + reach.y) / 2.0, WALL + 0.06 + rise * t, CELL / 2.0 - run * t)
+		# Each row is tipped up a touch so it overlaps the one below.
+		var facing := turn * Basis(uphill, along.cross(uphill), along) * Basis(Vector3(0, 0, 1), -0.07)
+		out.append([Make.box(Vector3(deep * 1.18, 0.07, length)), tones[(k + 1) % tones.size()], turn * at, facing])
+
+
+func _roof_pieces() -> Array:
+	var tones: Array[Material] = [Make.wood(Color(0.70, 0.31, 0.19)), Make.wood(Color(0.61, 0.25, 0.16)), Make.wood(Color(0.75, 0.36, 0.22))]
+	var logs := Make.wood(Color(0.66, 0.44, 0.25))
+	var half := CELL / 2.0
+	var full := func(_t: float) -> Vector2: return Vector2(-half - 0.06, half + 0.06)
+	var out: Array = []
+	match kind:
+		"roof_slope":
+			_shingles(out, tones, 0.0, CELL, RISE, full)
+			for side in [-1.0, 1.0]:
+				for i in 4:  # logs filling the triangle at each end
+					var y := 0.14 + i * 0.27
+					var length := CELL * (1.0 - (y + 0.12) / RISE)
+					if length > 0.15:
+						out.append([Make.cylinder(0.12, 0.12, length, 8), logs, Vector3(side * half, WALL + y, -half + length / 2.0), Vector3(PI / 2.0, 0, 0)])
+		"roof_corner":
+			_shingles(out, tones, 0.0, CELL, RISE, func(t: float) -> Vector2: return Vector2(-half - 0.06, half - CELL * t + 0.05))
+			_shingles(out, tones, PI / 2.0, CELL, RISE, func(t: float) -> Vector2: return Vector2(CELL * t - half - 0.05, half + 0.06))
+		"roof_peak":
+			for yaw in [0.0, PI]:
+				_shingles(out, tones, yaw, half, RISE, full)
+			for side in [-1.0, 1.0]:
+				for i in 4:
+					var y := 0.14 + i * 0.27
+					var length := CELL * (1.0 - (y + 0.12) / RISE)
+					if length > 0.15:
+						out.append([Make.cylinder(0.12, 0.12, length, 8), logs, Vector3(side * half, WALL + y, 0), Vector3(PI / 2.0, 0, 0)])
+			out.append([Make.cylinder(0.08, 0.08, CELL + 0.2, 8), logs, Vector3(0, WALL + RISE + 0.1, 0), Vector3(0, 0, PI / 2.0)])
+		"roof_point":
+			for i in 4:
+				_shingles(out, tones, i * PI / 2.0, half, RISE, func(t: float) -> Vector2: return Vector2(-half * (1.0 - t) - 0.05, half * (1.0 - t) + 0.05))
+			out.append([Make.sphere(0.13, 8), logs, Vector3(0, WALL + RISE + 0.12, 0)])
+		"roof_flat":
+			for i in 6:
+				var wide := CELL / 6.0
+				out.append([Make.box(Vector3(wide - 0.02, 0.1, CELL + 0.1)), tones[i % 3], Vector3(-half + wide * (i + 0.5), WALL + 0.07, 0)])
+	return out
+
+
+func _bed_pieces() -> Array:
+	var wood := Make.wood(Color(0.55, 0.35, 0.20))
+	var hide := Make.mat(Color(0.63, 0.39, 0.22))
+	var fur := Make.mat(Color(0.90, 0.82, 0.70))
+	var pillow := Make.mat(Color(0.98, 0.95, 0.88))
+	var out: Array = [
+		[Make.box(Vector3(1.0, 0.14, 1.9)), wood, Vector3(0, 0.26, 0)],
+		[Make.box(Vector3(0.92, 0.16, 1.8)), hide, Vector3(0, 0.40, 0)],
+		[Make.capsule(0.14, 0.7), pillow, Vector3(0, 0.55, -0.68), Vector3(0, 0, PI / 2.0), Vector3(1, 1, 1.3)],
+		[Make.box(Vector3(0.12, 0.09, 1.0)), wood, Vector3(0, 0.85, -0.95), Vector3(0, PI / 2.0, 0)],
+		[Make.box(Vector3(0.09, 0.09, 1.0)), wood, Vector3(0, 0.62, -0.95), Vector3(0, PI / 2.0, 0)]]
+	for x in [-0.46, 0.46]:
+		out.append([Make.cylinder(0.06, 0.07, 1.0, 8), wood, Vector3(x, 0.5, -0.95)])
+		out.append([Make.cylinder(0.06, 0.07, 0.55, 8), wood, Vector3(x, 0.27, 0.95)])
+	# A fluffy fur blanket over the foot end.
+	for i in 5:
+		for k in 4:
+			out.append([Make.sphere(0.17, 8), fur, Vector3(-0.42 + k * 0.28, 0.48, -0.1 + i * 0.23), Vector3.ZERO, Vector3(1.1, 0.55, 1.1)])
+	return out
+
+
+func _chest_pieces() -> Array:
+	var tones: Array[Material] = [Make.wood(Color(0.72, 0.47, 0.26)), Make.wood(Color(0.65, 0.41, 0.22))]
+	var trim := Make.wood(Color(0.36, 0.22, 0.13))
+	var gold := Make.mat(Color(1.0, 0.78, 0.30), 0.4)
+	var sideways := Vector3(0, PI / 2.0, 0)
+	var out: Array = []
+	for i in 3:
+		out.append([Make.box(Vector3(0.58, 0.155, 0.9)), tones[i % 2], Vector3(0, 0.09 + i * 0.16, 0), sideways])
+	out.append([Make.cylinder(0.3, 0.3, 0.92, 12), tones[0], Vector3(0, 0.49, 0), Vector3(0, 0, PI / 2.0), Vector3(0.75, 1, 1)])
+	for x in [-0.36, 0.36]:
+		out.append([Make.box(Vector3(0.08, 0.5, 0.62)), trim, Vector3(x, 0.25, 0)])
+		out.append([Make.cylinder(0.32, 0.32, 0.08, 12), trim, Vector3(x, 0.49, 0), Vector3(0, 0, PI / 2.0), Vector3(0.75, 1, 1)])
+	out.append([Make.box(Vector3(0.16, 0.2, 0.06)), gold, Vector3(0, 0.46, 0.32)])
+	return out
 
 
 ## A canvas ridge tent with its opening toward +Z.

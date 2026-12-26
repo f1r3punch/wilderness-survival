@@ -7,7 +7,7 @@ signal changed
 const HOTBAR := 8
 const SIZE := 32
 const STACK := 99
-const MATERIALS: Array[String] = ["stick", "stone", "wood", "arrow"]
+const MATERIALS: Array[String] = ["stick", "stone", "wood", "arrow", "fur", "hide"]
 
 var slots: Array[Dictionary] = []  # {} when empty, else {"id": ..., "count": ...}
 

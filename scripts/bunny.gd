@@ -7,6 +7,7 @@ const HEARS_RUNNING := 7.0
 const HEARS_WALKING := 4.5
 const SAFE := 10.0
 
+var far := false  # lives in the far woods
 var alarm := 0.0  # 0 = calm, 1 = bolts
 var fleeing := false
 var _wait := 1.0
@@ -23,6 +24,7 @@ var _legs: Array[Node3D] = []
 
 
 func _ready() -> void:
+	loot = {"meat": 1, "fur": 1}
 	var tones: Array[Color] = [Color(0.72, 0.56, 0.40), Color(0.88, 0.84, 0.78), Color(0.55, 0.45, 0.38)]
 	var fur := Make.mat(tones.pick_random())
 	var white := Make.mat(Color(0.97, 0.95, 0.92))
@@ -60,6 +62,8 @@ func _process(delta: float) -> void:
 		_gone += delta
 		if _gone >= Tuning.num("bunny_return"):
 			_come_back()
+		return
+	if out_of_sight():
 		return
 	_time += delta
 	_listen(delta)
@@ -155,7 +159,7 @@ func struck() -> void:
 
 
 func _come_back() -> void:
-	var spot := hunting.random_spot()
+	var spot := hunting.random_spot(33.0, 74.0) if far else hunting.random_spot()
 	if spot == Vector3.INF:
 		return
 	position = spot

@@ -28,7 +28,7 @@ static func write(game: Node3D) -> void:
 			"slots": game.inventory.slots.duplicate(true), "selected": game.hud.selected, "spear_slot": game._spear_slot}
 	var built: Array = []
 	for s: Structure in game.builder.structures:
-		built.append([s.kind, s.position, s.rotation.y])
+		built.append([s.kind, s.position, s.rotation.y, {"open": s.open, "items": s.items.duplicate(true)}])
 	data["built"] = built
 	var gone := {}
 	for h: Harvestable in game.scenery.harvestables:
@@ -52,6 +52,9 @@ static func write(game: Node3D) -> void:
 		if shot["kind"] == "spear":
 			dropped.append(["spear", 1, shot["to"], false, 0.0])
 	data["taken"] = taken
+	data["cleared"] = game.scenery.cleared.duplicate()
+	if not game.hunting.bear.alive:
+		data["bear_gone"] = game.hunting.bear._gone
 	data["dropped"] = dropped
 
 	# Written beside the old one first, so a crash half-way never ruins a good save.
@@ -101,7 +104,15 @@ static func restore(game: Node3D) -> bool:
 	game.hud.select(data["selected"])
 	for s: Array in data["built"]:
 		if Structure.KINDS.has(s[0]):
-			game.builder.restore(s[0], s[1], s[2])
+			game.builder.restore(s[0], s[1], s[2], s[3] if s.size() > 3 else {})
+	# Things removed for good, before anything looks at what is left.
+	var cleared: Dictionary = data.get("cleared", {})
+	for h: Harvestable in game.scenery.harvestables.duplicate():
+		if cleared.has(_spot(h)):
+			game.scenery.remove(h)
+	for b: BerryBush in game.bushes.duplicate():
+		if cleared.has(_spot(b)):
+			game.clear_bush(b)
 	for h: Harvestable in game.scenery.harvestables:
 		if data["gone"].has(_spot(h)):
 			h.restore_gone(data["gone"][_spot(h)])
@@ -116,5 +127,7 @@ static func restore(game: Node3D) -> bool:
 			continue
 		var p: Pickup = game.scenery.discard(d[0], d[1], d[2].x, d[2].z) if d[3] else game.scenery.leave(d[0], d[1], d[2].x, d[2].z)
 		p._waited = d[4]
+	if data.has("bear_gone"):
+		game.hunting.bear.restore_gone(data["bear_gone"])
 	game.inventory.changed.emit()
 	return true

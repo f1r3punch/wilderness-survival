@@ -7,6 +7,7 @@ var reach := 1.6
 var alive := true
 var see_through := false  # its leaves are hidden so the camper can be seen
 var visual := Node3D.new()
+var tree: MeshInstance3D  # nothing for a boulder
 var _tilt := Node3D.new()
 var _stump: MeshInstance3D
 var _collision := CollisionShape3D.new()

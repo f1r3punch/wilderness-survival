@@ -90,6 +90,8 @@ func _ready() -> void:
 	builder.terrain = _terrain
 	builder.scenery = scenery
 	builder.player = player
+	player.floor_height = builder.floor_height
+	scenery.surface = builder.floor_height
 	builder.obstacles.assign(bushes)
 	builder.obstacles.append(campfire)
 	add_child(builder)
@@ -103,7 +105,7 @@ func _ready() -> void:
 		sounds.play(what, at, volume, 0.08, "Effects", reach))
 	hunting.bear.warned.connect(func() -> void: hud.message("A bear! This is its home. Run away!"))
 	hunting.bear.bit.connect(_bitten)
-	hunting.bear.scared_off.connect(func() -> void: hud.message("You scared the bear off!"))
+	hunting.bear.beaten.connect(func() -> void: hud.message("You beat the bear!"))
 	hunting.landed.connect(func(at: Vector3) -> void: sounds.play("thud", at, -5.0))
 	hunting.caught.connect(func(at: Vector3) -> void: sounds.play("thud", at, -1.0))
 
@@ -250,6 +252,7 @@ func _process(delta: float) -> void:
 	# Stand still while the menu is up, so pressing a new key doesn't walk off.
 	player.frozen = dead or settings.is_open()
 	scenery.clear_view(player.position, _yaw)
+	builder.clear_view(player.position, _yaw)
 	_busy = maxf(_busy - delta, 0.0)
 	hunting.truce = dead or settings.is_open()
 	if dead:
@@ -279,6 +282,8 @@ func _process(delta: float) -> void:
 		hud.message("Tap Shoot to fire an arrow." if touch else "Left click to shoot where you point.")
 
 	_update_cooking(delta)
+	if hud.chest_open() and builder.usable(player.position) == null:
+		hud.close_menus()  # walked away from it
 
 	# Moving away or putting the pole down ends fishing.
 	if fishing.state != Fishing.State.IDLE and (held_item() != "rod" or Vector2(player.velocity.x, player.velocity.z).length() > 0.5):
@@ -392,8 +397,7 @@ func _pass_out(by_bear := false) -> void:
 	player.velocity = Vector3.ZERO
 	player.position = CAMP_SPAWN
 	if tent:
-		var at := tent.front()
-		player.position = Vector3(at.x, _terrain.height(at.x, at.z) + 0.2, at.z)
+		player.position = builder.wake_spot(tent)
 		player.body.rotation.y = tent.rotation.y
 	player.body.rotation.x = 0.0
 	player.body.position.y = 0.0
@@ -410,7 +414,7 @@ func _pass_out(by_bear := false) -> void:
 	dead = false
 	save_game()
 	hud.fade(false)
-	hud.message("You woke up %s.%s" % ["at your tent" if tent else "by the campfire",
+	hud.message("You woke up %s.%s" % ["at your %s" % tent.kind if tent else "by the campfire",
 			" Your food and materials are gone." if lost else ""])
 
 
@@ -442,6 +446,13 @@ func _touch_aim() -> Vector3:
 	if held_item() == "bow":
 		var animal := hunting.nearest(player.position, 17.0)
 		return animal.position if animal else player.position + ahead * 14.0
+	match Structure.slot_of(held_item()):
+		"edge", "roof":
+			return player.position + ahead * 1.5
+		"floor":
+			return player.position + ahead * 2.4
+		"furniture":
+			return player.position + ahead * 1.7
 	return player.position + ahead * 3.0
 
 
@@ -452,16 +463,66 @@ func _place_structure() -> void:
 	if builder.place() == null:
 		hud.message(builder.problem)
 		return
-	_busy = 0.6
+	_busy = 0.35
 	inventory.remove(id, 1)
 	player.play("gather")
 	sounds.play("logs_drop", Vector3.INF, -9.0)
 	hud.message("You'll wake up here if you collapse." if Structure.KINDS[id].get("spawn", false) else "%s placed." % Items.title(id))
 
 
+## A stump or berry bush right beside the camper that X would remove, or null.
+func _removable() -> Node3D:
+	var best: Node3D = null
+	var closest := 1.5
+	for h in scenery.near(player.position.x, player.position.z):
+		var d := _flat_distance(h.position, player.position)
+		if h.kind == "tree" and not h.alive and h._waited > 1.0 and d < closest:
+			closest = d
+			best = h
+	for bush in bushes:
+		var d := _flat_distance(bush.position, player.position)
+		if d < closest:
+			closest = d
+			best = bush
+	return best
+
+
+## Clears a stump or bush away for good, to make room for building.
+func _remove(what: Node3D) -> void:
+	if _busy > 0.0:
+		return
+	_busy = 0.6
+	player.face(what.position)
+	player.play("gather")
+	sounds.play("pick_wood", what.position, -3.0)
+	if what is BerryBush:
+		_gain({"stick": 2}, what.position, false)
+		clear_bush(what)
+		hud.message("Bush removed.")
+	else:
+		_gain({"wood": 1}, what.position, false)
+		scenery.remove(what)
+		hud.message("Stump removed.")
+
+
+func clear_bush(bush: BerryBush) -> void:
+	scenery.cleared[SaveGame._spot(bush)] = true
+	bushes.erase(bush)
+	builder.obstacles.erase(bush)
+	bush.queue_free()
+
+
 func _pack_up() -> void:
+	var waste := _removable()
+	if waste:
+		_remove(waste)
+		return
 	var s := builder.nearest(player.position)
 	if s == null or _busy > 0.0:
+		return
+	var why := builder.stuck(s)
+	if why != "":
+		hud.message(why)
 		return
 	if not inventory.add(s.kind, 1):
 		hud.message("Your backpack is full.")
@@ -591,11 +652,16 @@ func _find_action() -> void:
 			best = d
 			_target = bush
 			_action = "bush"
+	if _action == "":
+		var s := builder.usable(here)
+		if s:
+			_target = s
+			_action = s.kind
 	if _action == "" and _flat_distance(here, campfire.position) < FIRE_RANGE:
 		_action = "fire"
 	if _action == "":
 		var closest := 0.0
-		for h in scenery.harvestables:
+		for h in scenery.near(here.x, here.z):
 			# How far inside its reach we are; the deepest one wins.
 			var inside := h.reach - _flat_distance(h.position, here)
 			if h.alive and inside > closest:
@@ -608,18 +674,27 @@ func _find_action() -> void:
 		if _action == "" or held_item() != (_target as Harvestable).tool_needed():
 			_action = "drink"
 
+	if _action == "" and _removable():
+		_target = _removable()
+		_action = "remove"
 	if _action == "" and builder.nearest(here):
 		_action = "structure"
 
 	match _action:
 		"structure":
 			hud.show_prompt("X  Pack up %s" % Items.title(builder.nearest(here).kind).to_lower())
+		"remove":
+			hud.show_prompt("X  Remove %s" % ("bush" if _target is BerryBush else "stump"))
+		"door":
+			hud.show_prompt("F  %s the door" % ("Close" if (_target as Structure).open else "Open"))
+		"chest":
+			hud.show_prompt("F  Open the chest")
 		"drink":
 			hud.show_prompt("F  Drink water")
 		"pickup":
-			hud.show_prompt("F  Pick up %s" % {"stick": "sticks", "stone": "stones", "wood": "log", "meat": "meat", "spear": "spear"}.get((_target as Pickup).item, Items.title((_target as Pickup).item).to_lower()))
+			hud.show_prompt("F  Pick up %s" % {"stick": "sticks", "stone": "stones", "wood": "log", "spear": "spear"}.get((_target as Pickup).item, Items.title((_target as Pickup).item).to_lower()))
 		"bush":
-			hud.show_prompt("F  Pick berries")
+			hud.show_prompt("F  Pick berries     (X to remove the bush)")
 		"fire":
 			if held_item() == "wood":
 				hud.show_prompt("F  Add wood to the fire")
@@ -639,6 +714,10 @@ func _find_action() -> void:
 func interact() -> void:
 	if hud.cooking_open():
 		hud.set_cooking(false)
+		return
+	if hud.chest_open():
+		hud.close_menus()
+		sounds.play("close", Vector3.INF, -10.0)
 		return
 	_find_action()
 	match _action:
@@ -663,6 +742,14 @@ func interact() -> void:
 				bush.harvest()
 		"build":
 			_place_structure()
+		"door":
+			if _busy <= 0.0:
+				_busy = 0.35
+				(_target as Structure).swing_door()
+				sounds.play("open" if (_target as Structure).open else "close", _target.position, -4.0)
+		"chest":
+			hud.open_chest((_target as Structure).items)
+			sounds.play("open", _target.position, -5.0)
 		"hunt":
 			_stab()
 		"fire":
@@ -777,9 +864,9 @@ func _gain(loot: Dictionary, at: Vector3, bonus := true) -> bool:
 
 ## Drops a whole slot on the ground just in front of the camper.
 func discard(index: int) -> void:
-	if dead or inventory.id_at(index) == "":
+	if dead or hud.stack(index).is_empty():
 		return
-	var stack := inventory.take_slot(index)
+	var stack := hud.take(index)
 	var at := player.position + Vector3(sin(player.body.rotation.y), 0, cos(player.body.rotation.y)).rotated(Vector3.UP, randf_range(-0.9, 0.9)) * randf_range(0.7, 1.1)
 	if _terrain.pond_distance(at.x, at.z) < Terrain.POND_RADIUS + 0.3 or _terrain.in_river(at.x, at.z, 0.3):
 		at = player.position  # not into the water
@@ -852,7 +939,10 @@ func eat(id: String) -> void:
 		player.eat(id)
 		sounds.eating()
 		hunger = minf(hunger + Items.food(id) * Tuning.num("food_gain"), 100.0)
-		hud.message("You ate: %s" % Items.title(id).to_lower())
+		var water := Items.water(id)
+		thirst = clampf(thirst + water, 0.0, 100.0)
+		hud.message("You ate: %s%s" % [Items.title(id).to_lower(),
+				"" if water == 0 else ". Juicy!" if water > 0 else ". It made you a bit thirsty."])
 
 
 ## Left click: eat food in hand, or swing the tool in hand.

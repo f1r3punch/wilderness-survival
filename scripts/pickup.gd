@@ -51,6 +51,22 @@ func _ready() -> void:
 		food.position = Vector3(0, 0.14, 0)
 		food.scale = Vector3.ONE * 1.4
 		add_child(food)
+	elif item == "fur":
+		var fluff := Make.mat(Color(0.84, 0.75, 0.63))
+		for i in 6:
+			Make.part(self, Make.sphere(0.12, 8), fluff, Vector3(cos(i * TAU / 6.0) * 0.16, 0.06, sin(i * TAU / 6.0) * 0.13), Vector3.ZERO, Vector3(1, 0.5, 1))
+		Make.part(self, Make.sphere(0.15, 8), Make.mat(Color(0.93, 0.87, 0.77)), Vector3(0, 0.08, 0), Vector3.ZERO, Vector3(1.1, 0.5, 1))
+	elif item == "hide":
+		var skin := Make.mat(Color(0.62, 0.38, 0.21))
+		Make.part(self, Make.sphere(0.34, 9), skin, Vector3(0, 0.03, 0), Vector3.ZERO, Vector3(1.2, 0.12, 0.9))
+		for corner: Vector2 in [Vector2(1, 1), Vector2(1, -1), Vector2(-1, 1), Vector2(-1, -1)]:
+			Make.part(self, Make.sphere(0.12, 8), skin, Vector3(corner.x * 0.34, 0.03, corner.y * 0.26), Vector3.ZERO, Vector3(1.3, 0.3, 1.0))
+	elif Items.is_structure(item) and item != "tent":
+		# A tied bundle of boards.
+		for i in 3:
+			Make.part(self, Make.box(Vector3(0.9, 0.07, 0.34)), Make.mat(Color(0.70, 0.48, 0.27).lightened(i * 0.06)), Vector3(0, 0.05 + i * 0.08, 0), Vector3(0, i * 0.05, 0))
+		for side in [-0.25, 0.25]:
+			Make.part(self, Make.box(Vector3(0.05, 0.27, 0.38)), Make.mat(Color(0.38, 0.23, 0.12)), Vector3(side, 0.13, 0))
 	elif Items.is_structure(item):
 		# Rolled up and tied.
 		Make.part(self, Make.cylinder(0.2, 0.2, 0.9, 12), Make.mat(Color(0.80, 0.62, 0.38)), Vector3(0, 0.2, 0), Vector3(0, 0, PI / 2))
@@ -94,6 +110,9 @@ func restore_taken(waited: float) -> void:
 
 
 func regrow() -> void:
+	for s: Structure in get_tree().get_nodes_in_group("structures"):
+		if s.over(position):
+			return  # something is built here; tries again next moment
 	set_process(false)
 	ready_to_take = true
 	visible = true

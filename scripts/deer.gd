@@ -29,7 +29,7 @@ var _legs: Array[Node3D] = []
 func _ready() -> void:
 	girth = 0.45
 	tall = 1.9
-	meat = 3
+	loot = {"venison": 3, "hide": 1}
 	var fur := Make.mat(Color(0.66, 0.42, 0.24) if not stag else Color(0.55, 0.34, 0.20))
 	var cream := Make.mat(Color(0.96, 0.90, 0.78))
 	var dark := Make.mat(Color(0.24, 0.16, 0.12))
@@ -73,6 +73,8 @@ func _process(delta: float) -> void:
 		_gone += delta
 		if _gone >= Tuning.num("deer_return"):
 			_come_back()
+		return
+	if out_of_sight():
 		return
 	_time += delta
 	_listen(delta)
@@ -155,7 +157,7 @@ func struck() -> void:
 
 
 func _come_back() -> void:
-	var spot := hunting.random_spot(24.0, 37.0, 16.0)
+	var spot := hunting.random_spot(24.0, 72.0, 16.0)
 	if spot == Vector3.INF:
 		return
 	position = spot

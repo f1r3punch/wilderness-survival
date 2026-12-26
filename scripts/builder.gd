@@ -2,8 +2,11 @@ class_name Builder
 extends Node3D
 ## Putting structures down and packing them up. While one is in hand, a see-through copy
 ## follows the mouse: green where it fits, red where it doesn't.
+## House pieces click into place: floors beside floors, walls on the sides of floors, roofs above them.
 
 const REACH := 6.0
+const CLICKS := 2.6  # how close to a free place you need to point for a house piece to jump there
+const SIDES: Array[Vector3] = [Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(-1, 0, 0)]
 
 var terrain: Terrain
 var scenery: Scenery
@@ -13,6 +16,7 @@ var structures: Array[Structure] = []
 var problem := ""  # why it can't go here, or ""
 var _ghost: Structure
 var _turn := 0.0
+var _quarters := 0  # extra turns for house pieces and furniture
 
 
 ## Shows the preview of `kind` near `aim`, or hides it when kind is "".
@@ -25,35 +29,232 @@ func preview(kind: String, aim: Vector3) -> void:
 	if _ghost == null:
 		_ghost = Structure.create(kind, true)
 		_turn = player.camera_yaw
+		_quarters = 0
 		add_child(_ghost)
-	# Within reach, but never on top of the camper.
-	var away := Vector2(aim.x - player.position.x, aim.z - player.position.z)
-	if away.length() < 0.1:
-		away = Vector2(0, 0.1)
-	away = away.normalized() * clampf(away.length(), _ghost.footprint + 0.5, REACH)
-	var x := player.position.x + away.x
-	var z := player.position.z + away.y
-	_ghost.position = Vector3(x, terrain.height(x, z), z)
-	_ghost.rotation.y = _turn
-	problem = _check(_ghost)
+	# Within reach.
+	var away := Vector2(aim.x - player.position.x, aim.z - player.position.z).limit_length(REACH)
+	aim = Vector3(player.position.x + away.x, 0, player.position.z + away.y)
+	match _ghost.slot():
+		"floor":
+			problem = _aim_floor(aim)
+		"edge":
+			problem = _aim_edge(aim)
+		"roof":
+			problem = _aim_roof(aim)
+		"furniture":
+			problem = _aim_furniture(aim)
+		_:
+			problem = _aim_free(aim)
 	_ghost.tint(problem == "")
 
 
 func turn() -> void:
 	_turn = wrapf(_turn + PI / 4.0, 0.0, TAU)
+	_quarters = (_quarters + 1) % 4
 
 
 func _flat(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()
 
 
-func _check(s: Structure) -> String:
-	var at := s.position
-	var r := s.footprint
+func _of(slot: String) -> Array[Structure]:
+	return structures.filter(func(s: Structure) -> bool: return s.slot() == slot)
+
+
+## Something of this sort already standing at (almost) this exact spot, or null.
+func _at(slot: String, spot: Vector3) -> Structure:
+	for s in structures:
+		if s.slot() == slot and _flat(s.position, spot) < 0.4:
+			return s
+	return null
+
+
+## Never on top of the camper: moves the ghost out to at least `closest` metres away.
+func _put_ghost(aim: Vector3, closest: float) -> void:
+	var away := Vector2(aim.x - player.position.x, aim.z - player.position.z)
+	if away.length() < 0.1:
+		away = Vector2(sin(player.body.rotation.y), cos(player.body.rotation.y)) * 0.1
+	away = away.normalized() * clampf(away.length(), closest, REACH)
+	var x := player.position.x + away.x
+	var z := player.position.z + away.y
+	_ghost.position = Vector3(x, terrain.height(x, z), z)
+	_ghost.rotation.y = _turn
+
+
+func _aim_free(aim: Vector3) -> String:
+	_put_ghost(aim, _ghost.footprint + 0.5)
+	return _check(_ghost)
+
+
+## Beside another floor if there's one to join, otherwise the start of a new house.
+func _aim_floor(aim: Vector3) -> String:
+	var best := CLICKS
+	var snapped_to: Structure = null
+	for f in _of("floor"):
+		if _flat(f.position, aim) > REACH:
+			continue
+		for side in SIDES:
+			var spot := f.position + f.basis * side * Structure.CELL
+			var d := _flat(spot, aim)
+			if d < best and _at("floor", spot) == null:
+				best = d
+				snapped_to = f
+				_ghost.position = spot
+	if snapped_to:
+		_ghost.rotation.y = snapped_to.rotation.y
+	else:
+		_put_ghost(aim, 0.0)
+	# The ground is levelled to suit, so all that matters is that it isn't a cliff.
+	var low := INF
+	var high := -INF
+	var total := 0.0
+	for i in 9:
+		var p := _ghost.position + _ghost.basis * Vector3((i % 3 - 1) * 1.2, 0, (i / 3 - 1) * 1.2)
+		var h := terrain.height(p.x, p.z)
+		low = minf(low, h)
+		high = maxf(high, h)
+		total += h
+	if snapped_to == null:
+		_ghost.position.y = total / 9.0 + 0.12
+		for f in _of("floor"):
+			if _flat(f.position, _ghost.position) < Structure.CELL * 1.7:
+				return "Point next to your other floor."
+	if high > _ghost.position.y + Terrain.PAD_DEEP or low < _ghost.position.y - Terrain.PAD_DEEP:
+		return "The ground is too steep here."
+	var place := _bad_place(_ghost.position)
+	if place != "":
+		return place
+	if Vector2(_ghost.position.x, _ghost.position.z).distance_to(Terrain.FALLS) < 9.0:
+		return "That's too close to the waterfall."
+	for i in 9:
+		var p := _ghost.position + _ghost.basis * Vector3((i % 3 - 1) * 1.25, 0, (i / 3 - 1) * 1.25)
+		if terrain.pond_distance(p.x, p.z) < Terrain.POND_RADIUS + 1.75 or terrain.in_river(p.x, p.z, 1.95):
+			return "That's too close to the water."
+	for h in scenery.near(_ghost.position.x, _ghost.position.z):
+		if (h.alive or h.kind == "tree") and _ghost.covers(h.position, 0.3 if h.kind == "tree" else h.reach - 1.0):
+			return _blocker(h)
+	for o in obstacles:
+		if _ghost.covers(o.position, 0.6):
+			return "Remove that bush first." if o is BerryBush else "Something is in the way."
+	for s in structures:
+		if (s.slot() == "free" or (s.slot() == "furniture" and _flat(s.position, _ghost.position) < 3.0)) and _ghost.covers(s.position, s.footprint - 0.2):
+			return "Something is in the way."
+	return ""
+
+
+## Onto the nearest free side of a floor.
+func _aim_edge(aim: Vector3) -> String:
+	var best := CLICKS
+	var found := false
+	for f in _of("floor"):
+		if _flat(f.position, aim) > REACH:
+			continue
+		for i in 4:
+			var spot := f.position + f.basis * SIDES[i] * Structure.CELL / 2.0
+			var d := _flat(spot, aim)
+			if d < best and _at("edge", spot) == null:
+				best = d
+				found = true
+				_ghost.position = spot
+				_ghost.rotation.y = f.rotation.y + i * PI / 2.0 + _quarters * PI
+	if found:
+		return ""
+	_put_ghost(aim, 1.2)
+	return "Build a wooden floor first. Walls go on its sides."
+
+
+func _aim_roof(aim: Vector3) -> String:
+	var best := CLICKS
+	var base: Structure = null
+	for f in _of("floor"):
+		var d := _flat(f.position, aim)
+		if d < best and _at("roof", f.position) == null and _holds_roof(f):
+			best = d
+			base = f
+	if base == null:
+		_put_ghost(aim, 1.2)
+		return "A roof needs a floor with a wall."
+	_ghost.position = base.position
+	_ghost.rotation.y = base.rotation.y + (_best_roof_turn(base) + _quarters) * PI / 2.0
+	return ""
+
+
+func _holds_roof(f: Structure) -> bool:
+	for side in SIDES:
+		if _at("edge", f.position + f.basis * side * Structure.CELL / 2.0) or _at("roof", f.position + f.basis * side * Structure.CELL):
+			return true
+	return false
+
+
+## Turns a sloped roof so its low side is over an outside wall.
+func _best_roof_turn(f: Structure) -> int:
+	var outside: Array[int] = []
+	for side in SIDES:
+		var wall := _at("edge", f.position + f.basis * side * Structure.CELL / 2.0) != null
+		var next_door := _at("floor", f.position + f.basis * side * Structure.CELL) != null
+		outside.append((1 if wall else 0) + (0 if next_door else 2))
+	var best := 0
+	var score := -1
+	for q in 4:
+		# Side q is the low one; a corner roof is low on the next side round as well.
+		var s := outside[q] * 2 - outside[(q + 2) % 4]
+		if _ghost.kind == "roof_corner":
+			s = outside[q] + outside[(q + 1) % 4]
+		if s > score:
+			score = s
+			best = q
+	return best
+
+
+## Beds and chests: squared up with the house when indoors, anywhere flat outside.
+func _aim_furniture(aim: Vector3) -> String:
+	var half: Vector2 = Structure.KINDS[_ghost.kind]["half"]
+	var home := floor_under(aim)
+	if home == null:
+		_put_ghost(aim, _ghost.footprint + 0.5)
+		return _check(_ghost)
+	if _quarters % 2 == 1:
+		half = Vector2(half.y, half.x)
+	var room := Vector2.ONE * (Structure.CELL / 2.0 - 0.17) - half
+	var at := home.inside(aim)
+	at = at.clamp(-room, room)
+	_ghost.position = home.position + home.basis * Vector3(at.x, 0, at.y)
+	_ghost.rotation.y = home.rotation.y + _quarters * PI / 2.0
+	var here := home.inside(player.position)
+	if absf(here.x - at.x) < half.x + 0.28 and absf(here.y - at.y) < half.y + 0.28:
+		return "You're standing in the way."
+	for s in _of("furniture"):
+		if not home.covers(s.position):
+			continue
+		var theirs: Vector2 = Structure.KINDS[s.kind]["half"]
+		if absi(roundi((s.rotation.y - home.rotation.y) / (PI / 2.0))) % 2 == 1:
+			theirs = Vector2(theirs.y, theirs.x)
+		var gap := (home.inside(s.position) - at).abs() - half - theirs
+		if gap.x < 0.0 and gap.y < 0.0:
+			return "Something is in the way."
+	return ""
+
+
+func _blocker(h: Harvestable) -> String:
+	if h.kind == "tree":
+		return "Chop that tree down first." if h.alive else "Remove that stump first."
+	return "Mine that boulder first."
+
+
+func _bad_place(at: Vector3) -> String:
 	if Vector2(at.x, at.z).length() > Player.LIMIT - 2.0:
 		return "That's too far into the woods."
 	if Vector2(at.x, at.z).distance_to(Scenery.DEN) < 23.0:
 		return "That's too close to the bear's cave."
+	return ""
+
+
+func _check(s: Structure) -> String:
+	var at := s.position
+	var r := s.footprint
+	var place := _bad_place(at)
+	if place != "":
+		return place
 	var low := at.y
 	var high := at.y
 	for i in 8:
@@ -65,13 +266,13 @@ func _check(s: Structure) -> String:
 		var room := r if p == at else 0.4
 		if terrain.pond_distance(p.x, p.z) < Terrain.POND_RADIUS + room or terrain.in_river(p.x, p.z, room):
 			return "That's too close to the water."
-		for h in scenery.harvestables:
+		for h in scenery.near(p.x, p.z):
 			# Broken boulders leave clear ground; stumps are still in the way.
 			if (h.alive or h.kind == "tree") and _flat(h.position, p) < room + (0.4 if h.kind == "tree" else h.reach - 0.9):
-				return "Something is in the way."
+				return _blocker(h)
 		for o in obstacles:
 			if _flat(o.position, p) < room + 0.8:
-				return "Something is in the way."
+				return "Remove that bush first." if o is BerryBush else "Something is in the way."
 		for other in structures:
 			if _flat(other.position, p) < room + other.footprint:
 				return "Something is in the way."
@@ -84,46 +285,188 @@ func _check(s: Structure) -> String:
 func place() -> Structure:
 	if _ghost == null or problem != "":
 		return null
-	var s := Structure.create(_ghost.kind)
-	s.position = _ghost.position
-	s.rotation = _ghost.rotation
-	add_child(s)
-	structures.append(s)
+	var s := _add(_ghost.kind, _ghost.position, _ghost.rotation.y)
 	s.scale = Vector3(1.0, 0.1, 1.0)
-	s.create_tween().tween_property(s, "scale", Vector3.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	s.create_tween().tween_property(s, "scale", Vector3.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	return s
 
 
-## Puts back something built in a saved game.
-func restore(kind: String, at: Vector3, turned: float) -> void:
+func _add(kind: String, at: Vector3, turned: float) -> Structure:
 	var s := Structure.create(kind)
-	s.position = Vector3(at.x, terrain.height(at.x, at.z), at.z)
+	s.position = at
 	s.rotation.y = turned
 	add_child(s)
 	structures.append(s)
+	if kind == "floor":
+		_level(s, true)
+	scenery.settle(at, s)
+	return s
+
+
+## Levels the ground for a floor, or lets it go back to how it was. Whatever stands nearby moves with it.
+func _level(s: Structure, on: bool) -> void:
+	var moving: Array[Node3D] = []
+	moving.append_array(scenery.near(s.position.x, s.position.z, 2))
+	moving.append_array(obstacles)
+	moving.append_array(scenery.pickups)
+	for other in structures:
+		if other.slot() in ["free", "furniture"] and floor_under(other.position) == null:
+			moving.append(other)
+	var before := {}
+	for n in moving:
+		if _flat(n.position, s.position) < Terrain.PAD_REACH:
+			before[n] = terrain.height(n.position.x, n.position.z)
+	if on:
+		terrain.add_pad(s, s.position, s.rotation.y)
+	else:
+		terrain.remove_pad(s)
+	for n: Node3D in before:
+		n.position.y += terrain.height(n.position.x, n.position.z) - before[n]
+	if _flat(player.position, s.position) < Terrain.PAD_REACH:
+		player.position.y = maxf(player.position.y, terrain.height(player.position.x, player.position.z) + 0.05)
+
+
+## Puts back something built in a saved game.
+func restore(kind: String, at: Vector3, turned: float, extra: Dictionary) -> void:
+	if kind == "tent":
+		at.y = terrain.height(at.x, at.z)
+	var s := _add(kind, at, turned)
+	if extra.get("open", false) and kind == "door":
+		s.swing_door(true)
+	var kept: Array = extra.get("items", [])
+	for i in mini(kept.size(), s.items.size()):
+		if Items.INFO.has(kept[i].get("id", "")):
+			s.items[i] = kept[i]
+
+
+## Why this can't be packed up right now, or "".
+func stuck(s: Structure) -> String:
+	if not s.is_empty():
+		return "Empty the chest first."
+	if s.kind == "floor":
+		for other in structures:
+			if other == s or other.slot() in ["floor", "free"]:
+				continue
+			if other.slot() == "edge":
+				# A wall shared with the next floor can stay standing on that one.
+				var shared := _of("floor").any(func(f: Structure) -> bool: return f != s and f.covers(other.position, 0.1))
+				if not s.covers(other.position, 0.1) or shared:
+					continue
+			elif not s.covers(other.position, -0.05):
+				continue
+			return "Take down what's standing on it first."
+	return ""
 
 
 func pack_up(s: Structure) -> void:
 	structures.erase(s)
+	if s.kind == "floor":
+		_level(s, false)
+		scenery.settle(s.position)
 	s.remove_from_group("structures")
 	s.queue_free()
 
 
-## The structure close enough to pack up, or null.
+## The structure close enough to pack up, or null. Prefers what the camper is facing; roofs and floors
+## come last, because you're nearly always near those indoors.
 func nearest(here: Vector3) -> Structure:
+	var ahead := here + Vector3(sin(player.body.rotation.y), 0, cos(player.body.rotation.y)) * 0.8
 	var best: Structure = null
 	var closest := INF
 	for s in structures:
-		var d := _flat(s.position, here) - s.footprint
-		if d < 0.9 and d < closest:
+		var d := INF
+		match s.slot():
+			"free":
+				d = _flat(s.position, here) - s.footprint
+				if d > 0.9:
+					continue
+			"furniture":
+				d = _flat(s.position, ahead) - s.footprint
+				if d > 0.6:
+					continue
+			"edge":
+				var at := s.inside(ahead)
+				d = Vector2(maxf(absf(at.x) - Structure.CELL / 2.0, 0.0), at.y).length()
+				if d > 0.9:
+					continue
+			"roof", "floor":
+				if not s.covers(ahead):
+					continue
+				d = 2.0 if s.slot() == "roof" else 3.0
+		if d < closest:
 			closest = d
 			best = s
 	return best
 
 
-## The newest tent still standing, or null.
+## The nearest door or chest within reach, or null.
+func usable(here: Vector3) -> Structure:
+	var best: Structure = null
+	var closest := 1.7
+	for s in structures:
+		if s.kind in ["door", "chest"]:
+			var d := _flat(s.position, here)
+			if d < closest:
+				closest = d
+				best = s
+	return best
+
+
+func floor_under(at: Vector3, extra := 0.02) -> Structure:
+	for s in structures:
+		if s.kind == "floor" and s.covers(at, extra):
+			return s
+	return null
+
+
+## Height of the floor built here, or -INF where there is none.
+func floor_height(x: float, z: float, extra := 0.02) -> float:
+	var f := floor_under(Vector3(x, 0, z), extra)
+	return f.position.y if f else -INF
+
+
+## True under a roof, on a floor: the bear can't get you there.
+func indoors(at: Vector3) -> bool:
+	var f := floor_under(at)
+	return f != null and _at("roof", f.position) != null
+
+
+## Fades the roof when the camper is inside, and any piece that hides them from the camera.
+func clear_view(camper: Vector3, yaw: float) -> void:
+	var toward := Vector2(sin(yaw), cos(yaw))
+	var home := floor_under(camper) != null
+	for s in structures:
+		var slot := s.slot()
+		if slot != "edge" and slot != "roof":
+			continue
+		var from := Vector2(s.position.x - camper.x, s.position.z - camper.z)
+		var along := from.dot(toward)
+		var beside := absf(from.cross(toward))
+		if slot == "roof":
+			s.fade((home and from.length() < 9.0) or (along > -1.0 and along < 6.5 and beside < 2.4))
+		else:
+			s.fade(along > 0.15 and along < 4.2 and beside < 2.0)
+
+
+## The newest tent or bed still standing, or null.
 func spawn_point() -> Structure:
 	for i in range(structures.size() - 1, -1, -1):
 		if structures[i].is_spawn():
 			return structures[i]
 	return null
+
+
+## A clear spot to stand beside a tent or bed.
+func wake_spot(s: Structure) -> Vector3:
+	var home := floor_under(s.position)
+	if home:
+		var half: Vector2 = Structure.KINDS[s.kind]["half"]
+		for step: Vector2 in [Vector2(half.x + 0.4, 0), Vector2(-half.x - 0.4, 0), Vector2(0, half.y + 0.4), Vector2(half.x + 0.4, 0.6), Vector2(-half.x - 0.4, 0.6)]:
+			var p := s.position + s.basis.orthonormalized() * Vector3(step.x, 0, step.y)
+			var under := floor_under(p)
+			if under == null or (under == home and maxf(absf(home.inside(p).x), absf(home.inside(p).y)) > Structure.CELL / 2.0 - 0.45):
+				continue
+			if not _of("furniture").any(func(f: Structure) -> bool: return f != s and _flat(f.position, p) < f.footprint):
+				return p + Vector3(0, 0.05, 0)
+	var at := s.front()
+	return Vector3(at.x, maxf(terrain.height(at.x, at.z), floor_height(at.x, at.z)) + 0.2, at.z)

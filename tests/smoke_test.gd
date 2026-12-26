@@ -1,7 +1,7 @@
 extends SceneTree
 ## Automatic check: plays through gathering, crafting, chopping, mining, fishing,
 ## cooking and eating, saving screenshots along the way.
-## Run with:  godot --path . -s res://tests/smoke_test.gd -- <folder for screenshots> [gather|camp|world|moves|sound|survive|discard|wild|save]
+## Run with:  godot --path . -s res://tests/smoke_test.gd -- <folder for screenshots> [gather|camp|world|moves|sound|survive|discard|wild|bear|house|save]
 ## Leave the last word off to run everything, or run the parts side by side to save time.
 
 var _failures := 0
@@ -245,6 +245,39 @@ func _touching(inv) -> void:
 	await _wait(1.0)
 	_check(inv.count("arrow") == 2, "Shoot button fires an arrow")
 
+	# House pieces, a door and clearing a bush with the buttons.
+	inv.add("floor", 1)
+	inv.add("door", 1)
+	await _go(_ground(7.0, 12.0))
+	touch._take_out("floor")
+	await _wait(0.4)
+	await _shot("t11_floor.png")
+	await _tap("action")
+	await _wait(0.6)
+	touch._take_out("door")
+	await _wait(0.4)
+	await _shot("t12_door.png")
+	await _tap("action")
+	await _wait(0.6)
+	var doors: Array = _game.builder.structures.filter(func(s): return s.kind == "door")
+	_check(doors.size() == 1, "big button places a floor and a door")
+	if doors.size() == 1:
+		_game.hud.select(7)
+		await _go(doors[0].position + doors[0].basis.z * 0.9)
+		for i in 3:
+			if not doors[0].open:
+				await _tap("action")
+				await _wait(0.5)
+		_check(doors[0].open, "big button opens the door")
+	var some_bush = _game.bushes[2]
+	var how_many: int = _game.bushes.size()
+	await _go(some_bush.position + Vector3(0, 0.2, 1.0))
+	await _wait(0.3)
+	await _shot("t13_remove.png")
+	await _tap("pack")
+	await _wait(0.3)
+	_check(_game.bushes.size() == how_many - 1, "Remove button clears a bush")
+
 	# Swap to mouse and keyboard from the menu, and back again.
 	await _tap("menu")
 	_game.settings._grown.button_down.emit()
@@ -337,6 +370,10 @@ func _run() -> void:
 		await _survive(inv)
 	if part in ["all", "discard"]:
 		await _discarding(inv)
+	if part in ["all", "bear"]:
+		await _bear(inv)
+	if part in ["all", "house"]:
+		await _house(inv)
 	if part in ["all", "wild"]:
 		await _wild(inv)
 	if part in ["all", "save"]:
@@ -442,7 +479,7 @@ func _survive(inv) -> void:
 	await _wait(0.5)
 	_check(not b.alive, "a jab gets a rabbit up close")
 	await _collect_drops()
-	_check(inv.count("meat") == 1, "it leaves meat")
+	_check(inv.count("meat") == 1 and inv.count("fur") == 1, "it leaves meat and fur")
 	await _go(spot)
 	b = hunt.bunnies[1]
 	_put(b, spot + Vector3(6.0, 0, 0))
@@ -734,10 +771,10 @@ func _world() -> void:
 	_check(_game.debug.panel.visible, "F1 opens the debug menu")
 	var slider: HSlider = _game.debug.sliders["food_drain"]
 	await _click(slider)
-	_check(Tuning.num("food_drain") > 3.0, "clicking a slider changes the number")
+	_check(Tuning.num("food_drain") > 0.45, "clicking a slider changes the number")
 	var food: float = _game.hunger
 	await _wait(1.0)
-	_check(food - _game.hunger > 0.7, "food really drains faster")
+	_check(food - _game.hunger > 0.04, "food really drains (%.2f)" % (food - _game.hunger))
 	await _shot("w5_debug.png")
 	var tree = _game.scenery.harvestables.filter(func(h): return h.kind == "tree")[0]
 	_game.debug.sliders["hits"].value = 1
@@ -751,7 +788,7 @@ func _world() -> void:
 	await create_timer(1.6, true, false, true).timeout
 	_check(tree.alive, "regrow time and game speed sliders work")
 	_game.debug.reset()
-	_check(Tuning.num("food_drain") == 1.0 and Engine.time_scale == 1.0, "Reset puts everything back to normal")
+	_check(Tuning.num("food_drain") == 0.4 and Engine.time_scale == 1.0, "Reset puts everything back to normal")
 	await _press(KEY_F1)
 
 
@@ -891,13 +928,13 @@ func _wild(inv) -> void:
 	var bear = hunt.bear
 	_check(hunt.deer.size() >= 5, "deer live in the forest")
 	for view in [["x_meadow", Scenery.MEADOW], ["x_den", Vector2(17.5, -14.0)], ["x_far_west", Vector2(-34.0, -8.0)],
-			["x_far_south", Vector2(-4.0, 36.0)], ["x_river_end", Vector2(-24.0, 29.0)], ["x_top", Vector2(-24.0, -28.0)]]:
+			["x_far_south", Vector2(-4.0, 36.0)], ["x_stones", Vector2(-6.0, -57.0)], ["x_field", Vector2(-52.0, 14.0)], ["x_edge", Vector2(70.0, 20.0)], ["x_river_end", Vector2(-24.0, 29.0)], ["x_top", Vector2(-24.0, -28.0)]]:
 		bear._calm = 30.0
 		await _go(_ground(view[1].x, view[1].y))
 		await _wait(1.0)
 		await _shot(view[0] + ".png")
 		_check(Vector2(player.position.x, player.position.z).distance_to(view[1]) < 1.0, "can stand at " + view[0])
-	await _go(_ground(0.0, 38.0))
+	await _go(_ground(0.0, 78.0))
 	Input.action_press("move_down")
 	await _wait(1.5)
 	Input.action_release("move_down")
@@ -944,9 +981,8 @@ func _wild(inv) -> void:
 	await _wait(0.8)
 	_check(not deer.alive and inv.count("arrow") == 3, "an arrow gets a deer and is used up")
 	await _wait(0.8)
-	var had: int = inv.count("meat")
 	await _collect_drops()
-	_check(inv.count("meat") == had + 3, "a deer leaves three meat")
+	_check(inv.count("venison") == 3 and inv.count("hide") == 1, "a deer leaves venison and a hide")
 	_game._aim_override = _ground(3.0, 25.0)
 	await _go(_ground(3.0, 15.0))
 	await _wait(0.8)
@@ -966,6 +1002,19 @@ func _wild(inv) -> void:
 	await _shot("x_deer_runs.png")
 	Input.action_release("move_right")
 	Input.action_release("run")
+
+	Input.action_release("run")
+	_game._aim_override = Vector3.INF
+
+
+## The bear on its own.
+func _bear(inv) -> void:
+	var player = _game.player
+	var hunt = _game.hunting
+	var bear = hunt.bear
+	inv.add("bow", 1)
+	inv.add("stone", 2)
+	await _hold("bow")
 
 	# The bear: roars first, then chases, bites a little, and stays in its territory.
 	bear._calm = 0.0
@@ -1005,25 +1054,9 @@ func _wild(inv) -> void:
 	bear._calm = 0.0
 	bear.position = hunt.ground(bear.mouth.x, bear.mouth.y)
 	bear._set_state(Bear.State.ROAM)
-	inv.add("arrow", 5)
-	bear._calm = 0.0
-	await _go(_ground(close.x, close.y))
-	for i in 3:
-		_game._aim_override = bear.position
-		_game._busy = 0.0
-		_game.use_held()
-		await _wait(0.75)
-	_check(bear.courage <= 0 and bear.alive, "three arrows scare the bear off, unharmed")
-	t = 0.0
-	while bear.state != Bear.State.NAP and t < 8.0:
-		await _wait(0.2)
-		t += 0.2
-	_check(bear.state == Bear.State.NAP, "it goes home for a nap")
-	await _wait(1.0)
-	await _shot("x_bear_naps.png")
+	await _fight(inv, close)
 	# Knocked out by the bear: nothing is lost.
-	bear._set_state(Bear.State.ROAM)
-	bear.courage = 3
+	bear.come_back()
 	bear._calm = 0.0
 	_game.health = 5.0
 	var wood: int = inv.count("stone") + inv.count("wood") + inv.count("arrow")
@@ -1036,8 +1069,348 @@ func _wild(inv) -> void:
 	_game._aim_override = Vector3.INF
 
 
+## Fighting back: it turns angry, follows far beyond its territory, gives up, returns when shot, and can be beaten.
+func _fight(inv, close: Vector2) -> void:
+	var bear = _game.hunting.bear
+	inv.add("arrow", 20)
+	var far: Vector2 = bear.mouth - bear.mouth.normalized() * 10.0 + Vector2(-14.0, -8.0)
+	_game.health = 100.0
+	bear._calm = 30.0
+	await _go(_ground(far.x, far.y))
+	var gap: float = bear._flat().distance_to(far)
+	_check(gap > Bear.NOTICES, "shooting from outside its notice (%.1f m)" % gap)
+	# Straight at it: trees between them are not what this checks.
+	bear.struck()
+	await _wait(0.2)
+	_check(bear.angry and bear.state in [Bear.State.WARN, Bear.State.CHASE], "a hit makes it angry")
+	await _wait(1.6)
+	await _shot("x_bear_angry.png")
+	_check(bear._flat().distance_to(far) < gap - 3.0, "and it comes after you")
+	# Get right away from it.
+	await _go(_ground(far.x - 45.0, far.y))
+	await _wait(0.3)
+	_check(bear.state == Bear.State.HOME and not bear.angry, "it goes home once you're far away")
+	await _go(_ground(far.x, far.y))
+	bear.struck()
+	await _wait(0.2)
+	_check(bear.angry, "and attacks again when shot again")
+	# A real shot from close by.
+	bear.position = _ground(close.x + 1.0, close.y - 1.0)
+	await _go(_ground(close.x - 5.0, close.y + 4.0))
+	var before: float = bear.health
+	_game.health = 100.0
+	for i in 12:
+		if not bear.alive:
+			break
+		_game.health = 100.0
+		_game._aim_override = bear.position
+		_game._busy = 0.0
+		_game.use_held()
+		await _wait(0.75)
+		if i == 1:
+			await _shot("x_bear_bar.png")
+	_check(before <= 6.5 and not bear.alive, "arrows bring the bear down (%.1f left)" % bear.health)
+	await _wait(1.8)
+	await _shot("x_bear_loot.png")
+	await _collect_drops()
+	_check(inv.count("steak") == 4 and inv.count("hide") == 2, "it leaves steaks and hides")
+	_game._aim_override = Vector3.INF
+	bear._gone = Tuning.num("bear_return")
+	await _wait(0.2)
+	_check(bear.alive and bear.visible and bear.health == Bear.TOUGH, "another bear moves in later")
+
+
+## Puts down whatever is named, pointing at a spot.
+func _build(id: String, at: Vector3) -> bool:
+	var inv = _game.inventory
+	if inv.count(id) == 0:
+		inv.add(id, 1)
+	for i in 8:
+		if inv.id_at(i) == id:
+			_game.hud.select(i)
+	_game._aim_override = at
+	await _wait(0.12)
+	var before: int = _game.builder.structures.size()
+	_game._busy = 0.0
+	_game._place_structure()
+	await _wait(0.35)
+	if _game.builder.structures.size() == before:
+		print("      not built: ", id, " - ", _game.builder.problem)
+	return _game.builder.structures.size() == before + 1
+
+
+## A two-room cabin, a bed and a chest.
+func _house(inv) -> void:
+	var player = _game.player
+	var b = _game.builder
+	inv.add("wood", 40)
+	inv.add("stick", 10)
+	inv.add("stone", 2)
+	inv.add("hide", 2)
+	inv.add("fur", 2)
+	await _go(Vector3(3.0, 0.2, 7.0))
+	await _press(KEY_C)
+	await _click(_game.hud._tabs["House"])
+	await _wait(0.2)
+	await _shot("h_menu.png")
+	for id in ["floor", "wall", "door"]:
+		await _click_recipe(id)
+	await _click(_game.hud._tabs["Structures"])
+	await _wait(0.2)
+	await _shot("h_menu2.png")
+	await _click_recipe("bed")
+	await _click_recipe("chest")
+	await _press(KEY_C)
+	_check(inv.count("floor") == 1 and inv.count("door") == 1 and inv.count("bed") == 1 and inv.count("chest") == 1, "house pieces, a bed and a chest can be made")
+
+	_check(not await _build("wall", player.position + Vector3(2.0, 0, 0)), "a wall needs a floor")
+	# Somewhere flat with room for two floors.
+	var spot := Vector3.INF
+	for i in 400:
+		var a := i * 0.7
+		var c := Vector2(cos(a), sin(a)) * (7.0 + i * 0.05)
+		await _go_quick(_ground(c.x, c.y + 4.0))
+		_game._yaw = 0.0
+		inv.add("floor", 1) if inv.count("floor") == 0 else null
+		b._turn = 0.0
+		b.preview("floor", _ground(c.x, c.y))
+		b._turn = 0.0
+		b.preview("floor", _ground(c.x, c.y))
+		if b.problem == "" and _clear_around(c, 4.6):
+			spot = _ground(c.x, c.y)
+			break
+	_check(spot != Vector3.INF, "found room for a house")
+	if spot == Vector3.INF:
+		return
+	_check(await _build("floor", spot), "a first floor goes down")
+	var f = b.structures[0]
+	var side: Vector3 = f.basis.x * Structure.CELL
+	_game._aim_override = f.position + side * 0.8
+	_check(await _build("floor", f.position + side * 0.8), "a second one snaps beside it")
+	var g = b.structures[1]
+	_check(g.position.distance_to(f.position + side) < 0.01, "exactly in line")
+	var back: Vector3 = f.basis.z * -Structure.CELL / 2.0
+	for piece in [["wall", f.position + back], ["window", g.position + back], ["wall", f.position - side / 2.0], ["window", g.position + side / 2.0],
+			["door", f.position - back], ["wall", g.position - back]]:
+		_check(await _build(piece[0], piece[1]), "a %s snaps on" % piece[0])
+	await _shot("h_walls.png")
+	_check(b.structures.slice(2).all(func(s): return absf(fposmod(s.rotation.y - f.rotation.y + 0.01, PI / 2.0)) < 0.05), "walls are square with the floor")
+	_check(Structure.WALL > 2.2 and Structure.DOOR_TALL > 2.0, "walls and doors are taller than the camper")
+
+	# In through the door.
+	var out: Vector3 = f.position - back * 2.2
+	await _go(Vector3(out.x, _ground(out.x, out.z).y + 0.1, out.z))
+	var door = b.structures.filter(func(s): return s.kind == "door")[0]
+	await _walk_to(f.position, 1.2)
+	_check(not f.covers(player.position, -0.3), "a shut door keeps you out")
+	for i in 3:  # a stick lying by the door may come first
+		if not door.open:
+			await _press(KEY_F)
+			await _wait(0.5)
+	_check(door.open, "F opens the door")
+	await _walk_to(f.position, 1.6)
+	print("      camper ", player.position, " floor ", f.position)
+	_check(f.covers(player.position) and absf(player.position.y - f.position.y) < 0.06, "you can walk in and stand on the floor")
+	await _shot("h_inside.png")
+	_check(await _build("bed", g.position + Vector3(0.5, 0, 0)), "a bed goes indoors")
+	await _go(f.position + Vector3(0.4, 0.05, 0.3))
+	_check(await _build("chest", f.position + back * 0.7 - side * 0.3), "a chest goes indoors")
+	_check(await _build("roof_slope", f.position), "a sloped roof goes on")
+	_check(await _build("roof_slope", g.position), "and another")
+	_check(b.indoors(player.position), "now it's indoors")
+	await _wait(0.4)
+	await _shot("h_roof_inside.png")
+	await _press(KEY_F)
+	await _wait(0.3)
+	if not _game.hud.chest_open():
+		_game.hud.open_chest(b.structures.filter(func(s): return s.kind == "chest")[0].items)
+	var steaks_at := -1
+	inv.add("steak", 5)
+	for i in inv.slots.size():
+		if inv.slots[i].get("id", "") == "steak":
+			steaks_at = i
+	await _wait(0.2)
+	await _click(_game.hud._slots.filter(func(s): return s.index == steaks_at and s.is_visible_in_tree()).back())
+	await _shot("h_chest.png")
+	var chest = b.structures.filter(func(s): return s.kind == "chest")[0]
+	_check(inv.count("steak") == 0 and chest.items.any(func(s): return s.get("id", "") == "steak" and s["count"] == 5), "a click puts things in the chest")
+	_check(b.stuck(chest) != "", "a full chest can't be packed up")
+	_game.hud.send_across(100 + chest.items.find_custom(func(s): return s.get("id", "") == "steak"))
+	_check(inv.count("steak") == 5 and chest.is_empty(), "and it comes back out")
+	_game.hud.close_menus()
+	_check(b.stuck(f) != "", "a floor with walls on it stays put")
+
+	# From outside.
+	await _go(Vector3(out.x, _ground(out.x, out.z).y + 0.1, out.z) + f.basis.z * 2.5)
+	_game.hud.select(7)
+	await _wait(0.5)
+	await _shot("h_outside.png")
+
+	# Asleep, awake: the bed is where you come back to.
+	_game._pass_out()
+	await _wait(4.8)
+	_check(not _game.dead and g.covers(player.position, 0.6) or f.covers(player.position), "you wake up by the bed")
+	await _shot("h_wake.png")
+
+	# Making room: a tree with its stump, and a bush.
+	var tree = _game.scenery.harvestables.filter(func(h): return h.kind == "tree" and h.alive and Vector2(h.position.x, h.position.z).length() < 25.0)[2]
+	var where: Vector3 = tree.position
+	var many: int = _game.scenery.harvestables.size()
+	for i in 3:
+		tree.hit()
+	await _wait(1.2)
+	await _go(where + Vector3(0.9, 0.3, 0))
+	_game.hud.select(7)
+	await _collect_drops()
+	await _go(where + Vector3(0.9, 0.3, 0))
+	await _shot("h_stump.png")
+	_game._busy = 0.0
+	await _press(KEY_X)
+	await _wait(0.3)
+	_check(_game.scenery.harvestables.size() == many - 1, "X removes a stump for good")
+	var bush = _game.bushes[1]
+	var bush_at: Vector3 = bush.position
+	await _go(bush_at + Vector3(0, 0.3, 1.0))
+	await _wait(0.4)
+	await _shot("h_bush.png")
+	var bush_count: int = _game.bushes.size()
+	_game._busy = 0.0
+	await _press(KEY_X)
+	await _wait(0.3)
+	_check(_game.bushes.size() == bush_count - 1, "X removes a bush for good")
+	var stick = _game.scenery.pickups.filter(func(p): return not p.once and p.ready_to_take)[0]
+	var hidden: int = _game.scenery._hidden.size()
+	var over = b._add("floor", stick.position + Vector3(0, 0.3, 0), 0.0)
+	_check(not stick.ready_to_take, "a floor clears the sticks under it")
+	stick.regrow()
+	_check(not stick.ready_to_take, "and none grow back through it")
+	_check(_game.scenery._hidden.size() > hidden, "the grass under it is hidden (%d tufts)" % _game.scenery._hidden.size())
+	b.pack_up(over)
+	_check(_game.scenery._hidden.size() == hidden, "and comes back")
+	stick.regrow()
+	_check(stick.ready_to_take, "they return once it's packed up")
+
+	var row := Vector3(f.position.x, 0, f.position.z)
+	await _hillside()
+	# Every roof shape, side by side.
+	for s in b.structures.duplicate():
+		b.pack_up(s)
+	var kinds := ["roof_flat", "roof_slope", "roof_corner", "roof_peak", "roof_point"]
+	for i in kinds.size():
+		var at := row + Vector3(i * 3.4 - 6.8, 0, -2.0)
+		at.y = _ground(at.x, at.z).y + 0.4
+		b._add("floor", at, 0.0)
+		b._add("wall", at + Vector3(0, 0, 1.25), 0.0)
+		b._add(kinds[i], at, 0.0)
+	await _go(Vector3(row.x, _ground(row.x, row.z + 4.0).y + 0.2, row.z + 4.0))
+	_game._zoom = 1.45
+	await _wait(1.0)
+	await _shot("h_roofs.png")
+	_game._aim_override = Vector3.INF
+
+
+## A long floor on the steepest open ground there is: always level, nothing pokes through, and you can walk on.
+func _hillside() -> void:
+	var b = _game.builder
+	var land = _game._terrain
+	for s in b.structures.duplicate():
+		b.pack_up(s)
+	await _wait(0.1)
+	var best := Vector2.INF
+	var steepest := 0.0
+	for i in 1500:
+		var a := i * 2.4
+		var c := Vector2(cos(a), sin(a)) * (12.0 + i * 0.035)
+		if c.distance_to(Scenery.DEN) < 32.0 or c.distance_to(Terrain.FALLS) < 16.0 or land.river_at(c.x, c.y).x < 11.0 or not _clear_around(c, 3.6):
+			continue
+		var slope: float = absf(land.height(c.x + 2.0, c.y) - land.height(c.x - 2.0, c.y))
+		if slope > steepest:
+			steepest = slope
+			best = c
+	print("      hillside ", best, " rises ", steepest, " over 4 m")
+	var natural: float = land.height(best.x + 3.0, best.y)
+	await _go(_ground(best.x - 3.2, best.y + 3.0))
+	_game._yaw = 0.0
+	await _wait(0.3)
+	await _shot("h_hill_before.png")
+	inv_floor()
+	b.preview("wall", _ground(best.x, best.y))
+	b._turn = 0.0
+	_check(await _build("floor", _ground(best.x, best.y)), "a floor goes on a hillside")
+	if b.structures.is_empty():
+		return
+	var f = b.structures[0]
+	for step in [1, -1, 2]:
+		var at: Vector3 = f.position + f.basis.x * Structure.CELL * step
+		b._add("floor", at, f.rotation.y)
+	b._add("wall", f.position - f.basis.z * 1.25, f.rotation.y)
+	b._add("door", f.position + f.basis.z * 1.25, f.rotation.y)
+	await _wait(0.4)
+	var worst := -INF
+	var gap := 0.0
+	for s in b.structures:
+		if s.kind != "floor":
+			continue
+		for i in 49:
+			var p: Vector3 = s.position + s.basis * Vector3((i % 7 - 3) * 0.41, 0, (i / 7 - 3) * 0.41)
+			var ray := PhysicsRayQueryParameters3D.create(p + Vector3(0, 6, 0), p - Vector3(0, 6, 0))
+			ray.exclude = [_game.player.get_rid()]
+			var hit: Dictionary = _game.get_world_3d().direct_space_state.intersect_ray(ray)
+			if not hit.is_empty() and land.is_ancestor_of(hit["collider"]):
+				worst = maxf(worst, hit["position"].y - s.position.y)
+				gap = maxf(gap, s.position.y - hit["position"].y)
+	_check(worst < -0.02 and gap < 0.5, "no ground shows through the floors (%.2f below)" % -worst)
+	await _shot("h_hill_after.png")
+	var out: Vector3 = f.position + f.basis.z * 2.6
+	await _go(Vector3(out.x, _ground(out.x, out.z).y + 0.2, out.z))
+	_check(absf(_ground(out.x, out.z).y - f.position.y) < 0.9, "the door can be reached from outside")
+	for s in b.structures.duplicate():
+		b.pack_up(s)
+	await _wait(0.2)
+	_check(absf(land.height(best.x + 3.0, best.y) - natural) < 0.01, "the hill comes back when it's packed up")
+
+
+func inv_floor() -> void:
+	if _game.inventory.count("floor") == 0:
+		_game.inventory.add("floor", 1)
+
+
+func _go_quick(at: Vector3) -> void:
+	_game.player.position = at
+
+
+func _clear_around(c: Vector2, r: float) -> bool:
+	for h in _game.scenery.harvestables:
+		if Vector2(h.position.x, h.position.z).distance_to(c) < r:
+			return false
+	return c.length() > r + 1.0 and _game.bushes.all(func(b): return Vector2(b.position.x, b.position.z).distance_to(c) > r) \
+			and _game._terrain.pond_distance(c.x, c.y) > 7.0 + r and _game._terrain.river_at(c.x, c.y).x > r + 2.0
+
+
+## Walks with the keys, whichever way the camera faces.
+func _walk_to(at: Vector3, seconds: float) -> void:
+	var t := 0.0
+	while t < seconds:
+		var d: Vector3 = at - _game.player.position
+		d.y = 0.0
+		var flat := Vector2(d.x, d.z).rotated(_game._yaw)
+		for pair in [["move_right", flat.x > 0.25], ["move_left", flat.x < -0.25], ["move_down", flat.y > 0.25], ["move_up", flat.y < -0.25]]:
+			if pair[1]:
+				Input.action_press(pair[0])
+			else:
+				Input.action_release(pair[0])
+		await _wait(0.05)
+		t += 0.05
+	for key in ["move_right", "move_left", "move_down", "move_up"]:
+		Input.action_release(key)
+
+
 ## Saving, coming back to a saved game, and starting over.
 func _saving(inv) -> void:
+	_game.builder._add("floor", _ground(-6.0, 7.0) + Vector3(0, 0.3, 0), 0.0)
+	var box = _game.builder._add("chest", _ground(-6.0, 7.0) + Vector3(0, 0.3, 0), 0.0)
+	box.items[3] = {"id": "steak", "count": 4}
+	_game.hunting.bear.restore_gone(50.0)
 	inv.add("axe", 1)
 	inv.add("wood", 9)
 	inv.add("arrow", 7)
@@ -1050,8 +1423,8 @@ func _saving(inv) -> void:
 	await _press(KEY_F)
 	await _wait(0.6)
 	_game._aim_override = Vector3.INF
-	_check(_game.builder.structures.size() == 1, "a tent is up")
-	var tent_at: Vector3 = _game.builder.structures[0].position
+	_check(_game.builder.structures.size() == 3, "a tent is up")
+	var tent_at: Vector3 = _game.builder.structures[2].position
 	var tree = _game.scenery.harvestables.filter(func(h): return h.kind == "tree")[4]
 	for i in 3:
 		tree.hit()
@@ -1064,6 +1437,11 @@ func _saving(inv) -> void:
 	_game.health = 72.0
 	_game.campfire.fuel = 33.0
 	await _go(_ground(12.0, 9.0))
+	var gone_tree = _game.scenery.harvestables[_game.scenery.harvestables.size() - 1]
+	var gone_at: String = SaveGame._spot(gone_tree)
+	_game.scenery.remove(gone_tree)
+	_game.clear_bush(_game.bushes[3])
+	var bush_count: int = _game.bushes.size()
 	SaveGame.erase()
 	_game._save_wait = 0.5
 	await _wait(1.0)
@@ -1079,11 +1457,15 @@ func _saving(inv) -> void:
 	_check(inv.count("axe") == 1 and inv.count("wood") == 9 and inv.count("arrow") == 7, "with the same backpack")
 	_check(absf(_game.hunger - 61.0) < 3.0 and absf(_game.thirst - 47.0) < 3.0 and absf(_game.health - 72.0) < 5.0, "the same bars")
 	_check(absf(_game.campfire.fuel - 33.0) < 3.0, "the same fire")
-	_check(_game.builder.structures.size() == 1 and _game.builder.structures[0].position.distance_to(tent_at) < 0.1, "and the tent still up")
+	_check(_game.builder.structures.size() == 3 and _game.builder.structures[2].position.distance_to(tent_at) < 0.1, "and the tent still up")
+	_check(_game.builder.structures[1].items[3].get("count", 0) == 4, "the chest still holds its things")
+	_check(not _game.hunting.bear.alive and _game.hunting.bear._gone > 49.0, "the bear is still gone")
 	_check(not _game.scenery.harvestables.filter(func(h): return h.kind == "tree")[4].alive, "the felled tree is still down")
 	_check(_game.scenery.harvestables.filter(func(h): return not h.alive).size() == 1, "and only that one")
 	_check(not _game.bushes[0].ripe and not _game.scenery.pickups[0].ready_to_take, "picked things are still picked")
 	_check(_game.scenery.pickups.filter(func(p): return p.discarded and p.item == "berries" and p.amount == 5).size() == 1, "dropped things still lie there")
+
+	_check(_game.bushes.size() == bush_count and not _game.scenery.harvestables.any(func(h): return SaveGame._spot(h) == gone_at), "removed trees and bushes stay removed")
 
 	# A broken file must not stop the game; the one before it is used.
 	_game.save_game()

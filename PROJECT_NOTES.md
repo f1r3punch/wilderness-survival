@@ -39,8 +39,11 @@ A cosy forest survival game made in Godot 4.8.
 9. Hunt bunnies with the spear. Running scares them; walking straight up leaves just enough time to stab, or throw from further away. Cook the meat.
 10. The campfire burns wood: a full fire lasts 8 minutes and each log adds 2. If it goes out you can't cook until you add wood (F at the fire, or F with wood in hand).
 11. Make a bow (5 sticks, 1 wood) and arrows (2 sticks and 1 stone make 4). Each arrow works once. The number on the bow is how many are left.
-12. Deer live in the outer woods, most of them in the flower meadow to the south-east (down and right from camp). They hear you from far away. One arrow gets a deer, which leaves 3 meat.
-13. A bear lives in a rock cave to the north-east (up and right). Come close and it stands up and roars: run! A bite takes 15 health, then it waits 3 seconds. It never comes near camp. Three hits scare it into a 45 second nap; it can't be killed. If it knocks you out you keep all your things.
+12. Deer live in the outer woods, most of them in the flower meadow to the south-east (down and right from camp). They hear you from far away. One arrow gets a deer, which leaves 3 venison and a hide.
+13. A bear lives in a rock cave to the north-east (up and right). Come close and it stands up and roars: run! A bite takes 15 health. If you shoot it, it gets angry and chases you anywhere until you're far away, at camp or under your own roof; shoot again and it comes back. Eight hits kill it (a bar shows how it's doing) and it leaves 4 steaks and 2 hides. Another moves in after 5 minutes. If it knocks you out you keep all your things.
+14. Meats differ: rabbit is a small meal, venison is juicy and helps thirst, bear steak fills you up most but makes you thirsty. Rabbits also leave fur.
+15. Build a house (Make, then House): floors first, then walls, windows and doors on the sides of a floor, then roofs (sloped, corner, peaked, pointed, flat). Pieces snap together and the ground levels itself under a floor. F opens doors and chests. A bed (needs hide and fur) is where you wake up. A chest holds 16 stacks.
+16. X packs up anything you built, digs out a stump, or removes a berry bush for good. Nothing grows back through a building.
 
 The game saves by itself every 10 seconds and when it is closed. Menu, then Start over, begins a new game (it asks first).
 
@@ -62,10 +65,10 @@ Waiting for the user:
 
 1. Do the new drinking, hotbar click and spear thud sounds feel right? (Claude can't hear them.)
 2. How do the numbers feel: bunny speed, fire burn time, health loss?
-3. Do the bear's roar and the bow sound right, and is the bear too scary or too easy for the kids?
-4. Is the game still smooth on the iPads? The bigger map draws about 40% more.
+3. Do the bear's roar and the bow sound right, and is the angry bear too scary or too easy for the kids?
+4. Is the game still smooth on the iPads? The map is now twice as wide again (80 metres from camp each way), but simpler to draw than before.
 
-Saving, bow, deer, bear and bigger map were built on 2026-12-25 and are not on GitHub or the iPads yet.
+Saving, bow, deer, bear, bigger map and houses were built on 2026-12-25 and are not on GitHub or the iPads yet.
 
 ## iPad version (started 2026-12-25)
 
@@ -84,7 +87,8 @@ Saving, bow, deer, bear and bigger map were built on 2026-12-25 and are not on G
 
 ## Agreed for later
 
-- Everything built can be taken apart, including the starting campfire and its log seats, with many more structures to build, so the whole place is customizable
+- Everything built can be taken apart, including the starting campfire and its log seats, with many more structures to build, so the whole place is customizable (houses, bed and chest are done; the campfire can't be moved yet)
+- Farming, the next batch (talked through by voice on 2026-12-25, confirm the details before building): a hoe that turns ground into soil anywhere, vegetables that need watering, soil that can be removed again, a faraway trader who buys what you gather for coins and sells seeds, and crows that ruin crops unless there's a scarecrow
 - Wolves (the bear is done)
 - Birds to hunt (deer and the bow are done)
 - Day and night (on hold; crickets should get louder at night)
@@ -103,15 +107,15 @@ Carved wood and cream, set in `scripts/look.gd`. Health, food and water sit bott
 - `scripts/touch.gd` is the iPad controls, `scripts/settings.gd` the game menu. `-- --touch` turns touch mode on; the `touch` test part needs it.
 - `scripts/sounds.gd` plays everything. Files named `chop_1`, `chop_2` and so on in `sounds/` are picked at random by `play("chop")`.
 
-- `scripts/structure.gd` holds every kind of building (add to KINDS and give it a shape); `builder.gd` previews, places and packs them up. The campfire is not a Structure yet.
+- `scripts/structure.gd` holds every kind of building (add to KINDS and give it a shape); `builder.gd` previews, places and packs them up. The campfire is not a Structure yet. `Terrain.add_pad()` levels the ground under each floor, and `Scenery.settle()` moves grass and flowers to match.
 - `scripts/hunting.gd` runs the animals (`bunny.gd`, `deer.gd`, `bear.gd`, all built on `animal.gd`) and everything thrown or shot.
 - `scripts/save_game.gd` saves to `user://saved_game.dat`. Trees, bushes and loose things are remembered by position, so don't move existing ones in an update; add new ones instead. Anything new that should be remembered has to be added there.
-- The outer woods, meadow and cave are made by `_outer_woods()` in `scenery.gd`, after the first forest, so the first forest stays put. The player can walk 40 metres from camp (`Player.LIMIT`).
+- The outer woods, meadow and cave are made by `_outer_woods()` in `scenery.gd`, after the first forest, so the first forest stays put. The far woods, three more meadows and the stone circle are made last by `_far_woods()`. The player can walk 80 metres from camp (`Player.LIMIT`).
 - The debug menu's defaults in `scripts/tuning.gd` are the real game balance. Debug changes are not saved, so ask the user for numbers they like and put them there.
 - `terrain.gd` decides where the river runs; `river.gd` draws it.
 - All shapes and icons are built by the scripts in `scripts/`; there are no imported art files (only sounds).
 - Automatic play test (saves screenshots):
-  `godot --path . -s res://tests/smoke_test.gd -- <screenshot folder> [gather|camp|world|moves|sound|survive|discard|wild|save|touch --touch]`  (add `--audio-driver Dummy` so tests stay silent; run the parts side by side, about four at a time, to save time)
+  `godot --path . -s res://tests/smoke_test.gd -- <screenshot folder> [gather|camp|world|moves|sound|survive|discard|wild|bear|house|save|touch --touch]`  (add `--audio-driver Dummy` so tests stay silent; run the parts side by side, about four at a time, to save time)
 
 ## Discarding items (added 2026-12-25)
 - With the backpack open, drag an item outside the panels to drop the whole stack in front of you. F picks it up again.

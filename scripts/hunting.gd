@@ -2,8 +2,8 @@ class_name Hunting
 extends Node3D
 ## The rabbits, the deer and the bear, and hitting them with a spear or an arrow.
 
-const HOW_MANY := 10
-const HOW_MANY_DEER := 6
+const HOW_MANY := 18  # the first 10 live around camp, the rest in the far woods
+const HOW_MANY_DEER := 14
 const STAB_REACH := 2.4
 const THROW_RANGE := 13.0
 const SPEAR_SPEED := 18.0
@@ -29,21 +29,24 @@ var _shots: Array[Dictionary] = []  # in the air: {"kind", "node", "from", "to",
 
 func _ready() -> void:
 	for i in HOW_MANY:
-		var spot := random_spot()
+		var far := i >= 10
+		var spot := random_spot(33.0, 74.0) if far else random_spot()
 		if spot == Vector3.INF:
 			continue
 		var b := Bunny.new()
+		b.far = far
 		b.hunting = self
 		b.position = spot
 		add_child(b)
 		bunnies.append(b)
 	for i in HOW_MANY_DEER:
-		# Half of them live in the meadow, the rest anywhere in the outer woods.
+		# Half of them live in the meadows, the rest anywhere in the outer woods.
 		var spot := Vector3.INF
 		if i % 2 == 0:
-			spot = ground(Scenery.MEADOW.x + (i - 2) * 1.8, Scenery.MEADOW.y + (i % 3) * 2.0 - 2.0)
+			var field: Vector2 = Scenery.MEADOW if i < 6 else Scenery.FAR_MEADOWS[(i / 2) % Scenery.FAR_MEADOWS.size()]
+			spot = ground(field.x + (i % 6 - 2) * 1.8, field.y + (i % 3) * 2.0 - 2.0)
 		else:
-			spot = random_spot(22.0, 36.0)
+			spot = random_spot(22.0, 72.0)
 		if spot == Vector3.INF:
 			continue
 		var one := Deer.new()
@@ -90,6 +93,15 @@ func _blocked(p: Vector2, room: float) -> bool:
 		if p.distance_to(Vector2(s.position.x, s.position.z)) < room + s.footprint - 0.3:
 			return true
 	return false
+
+
+## Has something in flight run into a trunk, a boulder or a wall? Windows and open doors let it through.
+func _stopped(p: Vector3) -> bool:
+	var flat := Vector2(p.x, p.z)
+	for h in scenery.near(p.x, p.z):
+		if h.alive and flat.distance_to(Vector2(h.position.x, h.position.z)) < 0.05 + (0.35 if h.kind == "tree" else h.reach - 0.95):
+			return true
+	return builder.structures.any(func(s: Structure) -> bool: return s.stops(p))
 
 
 ## Somewhere clear and out of the player's sight-line, or INF if unlucky.
@@ -188,7 +200,7 @@ func _fly(shot: Dictionary, delta: float) -> void:
 			_catch(b)
 			_land(shot, p, true)
 			return
-		if t >= 1.0 or _blocked(Vector2(p.x, p.z), 0.05):
+		if t >= 1.0 or _stopped(p):
 			_place_shot(shot, t)
 			_land(shot, p, false)
 			return
@@ -224,8 +236,11 @@ func _leave_spear(at: Vector3) -> void:
 
 func _catch(b: Animal) -> void:
 	b.struck()
-	if b.meat > 0:
-		scenery.leave("meat", b.meat, b.position.x + 0.25, b.position.z)
+	if not b.alive:
+		var i := 0
+		for item: String in b.loot:
+			scenery.leave(item, b.loot[item], b.position.x + 0.25 - i * 0.6, b.position.z + i * 0.35)
+			i += 1
 	caught.emit(b.position)
 	for other in animals():
 		if other != b and other.alive and other.position.distance_to(b.position) < 5.0:

@@ -5,7 +5,7 @@ extends CharacterBody3D
 signal stepped(ground: String, running: bool)
 
 const SPEED := 4.2
-const LIMIT := 40.0
+const LIMIT := 80.0
 const SWINGS := {"axe": "chop", "pickaxe": "mine", "spear": "thrust", "rod": "cast", "bow": "shoot"}
 
 var camera_yaw := 0.0
@@ -13,10 +13,12 @@ var speed_scale := 1.0
 var running := false
 var frozen := false  # passed out
 var terrain: Terrain
+var floor_height: Callable  # height of a built floor at (x, z), or -INF; set by the game
 var body := Camper.new()
 var _tool: Node3D
 var _food: Node3D
 var _held_id := ""
+var _on_boards := false
 var _dust: GPUParticles3D
 var _splash: GPUParticles3D
 
@@ -66,7 +68,7 @@ func _physics_process(delta: float) -> void:
 	var pace := SPEED * speed_scale * (Tuning.num("run_speed") if running else 1.0)
 	velocity.x = move_toward(velocity.x, dir.x * pace, 30.0 * delta)
 	velocity.z = move_toward(velocity.z, dir.z * pace, 30.0 * delta)
-	velocity.y = -1.0 if is_on_floor() else velocity.y - 20.0 * delta
+	velocity.y = -1.0 if is_on_floor() or _on_boards else velocity.y - 20.0 * delta
 	move_and_slide()
 
 	# Stay out of the deep water and inside the forest.
@@ -78,6 +80,15 @@ func _physics_process(delta: float) -> void:
 	position.x = flat.x
 	position.z = flat.y
 
+	# Built floors: step up onto them instead of bumping into the edge.
+	_on_boards = false
+	if floor_height.is_valid():
+		var boards: float = floor_height.call(position.x, position.z)
+		if position.y < boards + 0.03 and boards - position.y < 1.6:
+			_on_boards = true
+			position.y = move_toward(position.y, boards, 7.0 * delta)
+			velocity.y = 0.0
+
 	if dir.length() > 0.1:
 		body.rotation.y = lerp_angle(body.rotation.y, atan2(dir.x, dir.z), 14.0 * delta)
 	body.animate(delta, Vector2(velocity.x, velocity.z).length() / SPEED, running, body.rotation.y)
@@ -85,6 +96,8 @@ func _physics_process(delta: float) -> void:
 
 ## What's underfoot: "water", "stone", "dirt" or "grass".
 func ground_kind() -> String:
+	if _on_boards:
+		return "stone"  # hard underfoot
 	return "grass" if terrain == null else terrain.ground_kind(position)
 
 

@@ -3,11 +3,11 @@ class_name Tuning
 
 ## key, label, lowest, highest, step, unit, default
 const SLIDERS: Array[Array] = [
-	["food_drain", "Food drain", 0.0, 10.0, 0.1, "x", 1.0],
-	["water_drain", "Water drain", 0.0, 10.0, 0.1, "x", 1.0],
+	["food_drain", "Food drain", 0.0, 1.0, 0.1, "x", 0.4],
+	["water_drain", "Water drain", 0.0, 1.0, 0.1, "x", 0.4],
 	["health_drain", "Health lost, starving", 0.0, 10.0, 0.1, "x", 1.0],
 	["health_heal", "Healing speed", 0.0, 10.0, 0.1, "x", 1.0],
-	["fire_burn", "Campfire burns wood", 0.0, 10.0, 0.1, "x", 1.0],
+	["fire_burn", "Campfire burns wood", 0.0, 1.0, 0.1, "x", 0.2],
 	["food_gain", "Food from eating", 0.1, 5.0, 0.1, "x", 1.0],
 	["water_gain", "Water per drink", 5.0, 100.0, 5.0, "", 25.0],
 	["walk_speed", "Walking speed", 0.3, 4.0, 0.1, "x", 1.0],
@@ -21,8 +21,9 @@ const SLIDERS: Array[Array] = [
 	["drop_life", "Dropped items vanish", 5.0, 900.0, 5.0, "s", 120.0],
 	["bunny_return", "Bunnies return", 5.0, 900.0, 5.0, "s", 180.0],
 	["deer_return", "Deer return", 5.0, 900.0, 5.0, "s", 240.0],
+	["bear_return", "Bear returns", 5.0, 900.0, 5.0, "s", 300.0],
 	["bear_bite", "Health a bear bite takes", 0.0, 100.0, 1.0, "", 15.0],
-	["bear_speed", "Bear's running speed", 1.0, 10.0, 0.1, "", 4.9],
+	["bear_speed", "Angry bear's speed", 1.0, 10.0, 0.1, "", 6.0],
 	["cook_time", "Cooking time", 0.5, 20.0, 0.5, "s", 2.0],
 	["bite_time", "Longest wait for a fish", 0.5, 30.0, 0.5, "s", 5.0],
 	["nature_volume", "Nature volume", 0.0, 200.0, 5.0, "%", 100.0],

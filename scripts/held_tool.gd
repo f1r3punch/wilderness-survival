@@ -47,6 +47,20 @@ static func build_food(id: String) -> Node3D:
 		var skin := Make.mat(Color(0.42, 0.72, 0.86) if id == "fish" else Color(0.86, 0.54, 0.20), 0.5)
 		Make.part(root, Make.sphere(0.11), skin, Vector3.ZERO, Vector3.ZERO, Vector3(1.7, 0.85, 0.5))
 		Make.part(root, Make.cylinder(0.0, 0.09, 0.12, 4), skin, Vector3(0.2, 0, 0), Vector3(0, 0, PI / 2), Vector3(1, 1, 0.35))
+	elif id in ["venison", "cooked_venison"]:
+		var flesh := Make.mat(Color(0.66, 0.15, 0.22) if id == "venison" else Color(0.40, 0.18, 0.09), 0.5)
+		Make.part(root, Make.sphere(0.11), flesh, Vector3(-0.05, 0, 0), Vector3.ZERO, Vector3(1.5, 0.85, 0.9))
+		Make.part(root, Make.cylinder(0.07, 0.03, 0.2, 8), flesh, Vector3(0.13, 0, 0), Vector3(0, 0, PI / 2))
+		Make.part(root, Make.cylinder(0.018, 0.018, 0.24, 6), Make.mat(Color(0.97, 0.93, 0.85)), Vector3(0.27, 0, 0), Vector3(0, 0, PI / 2))
+		Make.part(root, Make.sphere(0.035, 7), Make.mat(Color(0.97, 0.93, 0.85)), Vector3(0.39, 0, 0))
+	elif id in ["steak", "cooked_steak"]:
+		var flesh := Make.mat(Color(0.86, 0.20, 0.20) if id == "steak" else Color(0.48, 0.24, 0.11), 0.5)
+		var fat := Make.mat(Color(1.0, 0.90, 0.80) if id == "steak" else Color(0.86, 0.66, 0.38), 0.5)
+		var bone := Make.mat(Color(0.99, 0.96, 0.9))
+		Make.part(root, Make.cylinder(0.2, 0.2, 0.07, 12), fat, Vector3.ZERO, Vector3.ZERO, Vector3(1.0, 1.0, 0.8))
+		Make.part(root, Make.cylinder(0.165, 0.165, 0.085, 12), flesh, Vector3.ZERO, Vector3.ZERO, Vector3(1.0, 1.0, 0.78))
+		Make.part(root, Make.box(Vector3(0.24, 0.1, 0.035)), bone, Vector3(0, 0, -0.04))
+		Make.part(root, Make.box(Vector3(0.035, 0.1, 0.14)), bone, Vector3(0, 0, 0.03))
 	elif id in ["meat", "cooked_meat"]:
 		var flesh := Make.mat(Color(0.86, 0.38, 0.34) if id == "meat" else Color(0.55, 0.29, 0.13), 0.5)
 		Make.part(root, Make.sphere(0.12), flesh, Vector3.ZERO, Vector3.ZERO, Vector3(1.2, 0.9, 0.9))

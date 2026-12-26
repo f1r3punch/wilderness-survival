@@ -14,7 +14,7 @@ signal slot_clicked
 
 const CONTROLS := [
 	["W A S D", "Walk"], ["Shift", "Run"], ["F", "Interact"], ["1 - 8", "Hold an item"],
-	["Left click", "Eat, swing, shoot or place"], ["Right click", "Throw the spear"], ["R", "Turn what you're placing"], ["X", "Pack up a structure"], ["Tab", "Backpack"], ["C", "Crafting"],
+	["Left click", "Eat, swing, shoot or place"], ["Right click", "Throw the spear"], ["R", "Turn what you're placing"], ["X", "Pack up or remove"], ["Tab", "Backpack"], ["C", "Crafting"],
 	["Mouse wheel", "Zoom"], ["Esc", "Close, or Menu"], ["F1", "Debug sliders"], ["H", "Show or hide this"]]
 
 var inventory: Inventory
@@ -36,9 +36,13 @@ var _prompt_label: Label
 var _prompt_key: Label
 var _toast: Label
 var _toast_time := 0.0
+const CHEST := 100  # slots from this number up belong to the open chest
 var _slots: Array[ItemSlot] = []
 var _slot_size := Vector2.ZERO
 var _bag: PanelContainer
+var _chest: PanelContainer
+var _chest_items: Array[Dictionary] = []  # what is in the chest that is open
+var _chest_hint: Label
 var _craft: PanelContainer
 var _sections := {}  # category name -> its block in the crafting menu
 var _tabs := {}  # category name -> its button
@@ -60,6 +64,7 @@ func _ready() -> void:
 	_build_status()
 	_build_hotbar()
 	_build_bag()
+	_build_chest()
 	_build_crafting()
 	_build_cooking()
 
@@ -111,6 +116,7 @@ func apply_controls() -> void:
 	_hotbar.offset_top = -18
 	_hotbar.offset_bottom = -18
 	_bag_hint.text = "Drag items to move them, or outside to drop them. %s food to eat it." % ("Tap" if touch else "Right-click")
+	_chest_hint.text = "%s something to move it across." % ("Tap" if touch else "Click")
 	_cook_hint.text = "Tap Close when done" if touch else "F or Esc to close"
 	refresh()
 
@@ -241,6 +247,92 @@ func _build_bag() -> void:
 	_bag.visible = false
 
 
+## A storage chest, shown beside the backpack.
+func _build_chest() -> void:
+	_chest = _bubble(Control.PRESET_CENTER, Vector2(-310, -60))
+	var column := _column(_chest, 10)
+	_label(column, "Chest", 30)
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	column.add_child(grid)
+	for i in Structure.CHEST_SLOTS:
+		_slot(grid, CHEST + i)
+	_chest_hint = _label(column, "", 17)
+	_chest.visible = false
+
+
+func chest_open() -> bool:
+	return _chest.visible
+
+
+func open_chest(items: Array[Dictionary]) -> void:
+	close_menus()
+	_chest_items = items
+	_chest.visible = true
+	_bag.visible = true
+	_bag.offset_left = 190
+	_bag.offset_right = 190
+	refresh()
+
+
+## What is in a backpack, hotbar or chest slot: {} when empty.
+func stack(index: int) -> Dictionary:
+	if index < CHEST:
+		return inventory.slots[index]
+	return _chest_items[index - CHEST] if index - CHEST < _chest_items.size() else {}
+
+
+func _set_stack(index: int, to: Dictionary) -> void:
+	if index < CHEST:
+		inventory.slots[index] = to
+	else:
+		_chest_items[index - CHEST] = to
+
+
+## Empties a slot and returns what was in it.
+func take(index: int) -> Dictionary:
+	var had := stack(index)
+	_set_stack(index, {})
+	inventory.changed.emit()
+	return had
+
+
+func _move(from: int, to: int) -> void:
+	var a := stack(from)
+	var b := stack(to)
+	if from == to or a.is_empty():
+		return
+	if a["id"] == b.get("id", "") and not Items.is_tool_item(a["id"]):
+		var some := mini(Inventory.STACK - int(b["count"]), a["count"])
+		b["count"] += some
+		a["count"] -= some
+		_set_stack(from, a if a["count"] > 0 else {})
+	else:
+		_set_stack(from, b)
+		_set_stack(to, a)
+	inventory.changed.emit()
+
+
+## Moves a whole slot between the backpack and the open chest, onto matching items first.
+func send_across(from: int) -> void:
+	var id: String = stack(from).get("id", "")
+	if id == "":
+		return
+	var targets: Array = range(CHEST, CHEST + _chest_items.size()) if from < CHEST \
+			else range(Inventory.HOTBAR, Inventory.SIZE) + range(Inventory.HOTBAR)
+	if not Items.is_tool_item(id):
+		for to: int in targets:
+			if stack(to).get("id", "") == id and not stack(from).is_empty() and int(stack(to)["count"]) < Inventory.STACK:
+				_move(from, to)
+	for to: int in targets:
+		if stack(to).is_empty() and not stack(from).is_empty():
+			_move(from, to)
+	if not stack(from).is_empty():
+		message("There's no room for that.")
+
+
 ## Crafting menu: category buttons on the left, everything you can make on the right.
 func _build_crafting() -> void:
 	_craft = _bubble(Control.PRESET_CENTER, Vector2(0, -60))
@@ -347,17 +439,20 @@ func _slot(parent: Node, index: int) -> ItemSlot:
 	parent.add_child(slot)
 	slot.pressed.connect(_slot_pressed.bind(index))
 	slot.index = index
-	slot.dropped.connect(func(from: int) -> void: inventory.swap(from, index))
+	slot.dropped.connect(func(from: int) -> void: _move(from, index))
 	slot.gui_input.connect(func(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
-			if Items.food(inventory.id_at(index)) > 0:
+			if index < CHEST and Items.food(inventory.id_at(index)) > 0:
 				eat_pressed.emit(inventory.id_at(index)))
 	_slots.append(slot)
 	return slot
 
 
 func _slot_pressed(index: int) -> void:
-	if index < Inventory.HOTBAR:
+	if chest_open():
+		send_across(index)
+		slot_clicked.emit()
+	elif index < Inventory.HOTBAR:
 		select(index)
 		slot_clicked.emit()
 	elif TouchControls.on and Items.food(inventory.id_at(index)) > 0:
@@ -367,7 +462,7 @@ func _slot_pressed(index: int) -> void:
 func refresh() -> void:
 	for slot in _slots:
 		var index := slot.index
-		var data := inventory.slots[index]
+		var data := stack(index)
 		slot.selected = index == selected
 		var id: String = data.get("id", "")
 		# The bow shows how many arrows are left.
@@ -396,11 +491,14 @@ func craft_open() -> bool:
 
 
 func menu_open() -> bool:
-	return _bag.visible or _craft.visible or _cook.visible
+	return _bag.visible or _chest.visible or _craft.visible or _cook.visible
 
 
 func close_menus() -> void:
 	_bag.visible = false
+	_chest.visible = false
+	_bag.offset_left = 0
+	_bag.offset_right = 0
 	_craft.visible = false
 	_cook.visible = false
 	refresh()
@@ -413,18 +511,16 @@ func toggle_crafting() -> void:
 
 
 func toggle_bag() -> void:
-	_bag.visible = not _bag.visible
-	_craft.visible = false
-	_cook.visible = false
+	var open := not _bag.visible
+	close_menus()
+	_bag.visible = open
 	refresh()
 
 
 func set_cooking(open: bool) -> void:
-	_cook.visible = open
 	if open:
-		_bag.visible = false
-		_craft.visible = false
-		refresh()
+		close_menus()
+	_cook.visible = open
 
 
 func set_cook_progress(fraction: float) -> void:
@@ -486,6 +582,7 @@ func show_prompt(text: String) -> void:
 			text = ""
 	elif text != "":
 		text = text.replace("   F  stop", "   %s  stop" % SettingsMenu.key_name("interact"))
+		text = text.replace("(X to remove", "(%s to remove" % SettingsMenu.key_name("pack"))
 		text = text.replace("(R to turn it)", "(%s to turn it)" % SettingsMenu.key_name("turn"))
 	_prompt.visible = text != "" and not menu_open()
 	# "F  Pick berries" shows F as a key cap.

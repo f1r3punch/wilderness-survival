@@ -9,9 +9,26 @@ const INFO := {
 	"fish": {"name": "Raw fish", "food": 8},
 	"cooked_fish": {"name": "Cooked fish", "food": 45},
 	"roast_berries": {"name": "Roasted berries", "food": 40},
-	"meat": {"name": "Raw meat", "food": 8},
-	"cooked_meat": {"name": "Cooked meat", "food": 60},
+	"meat": {"name": "Raw rabbit", "food": 8, "water": -3},
+	"cooked_meat": {"name": "Roast rabbit", "food": 40, "water": 5},
+	"venison": {"name": "Raw venison", "food": 10, "water": -3},
+	"cooked_venison": {"name": "Venison", "food": 55, "water": 15},
+	"steak": {"name": "Raw bear steak", "food": 12, "water": -8},
+	"cooked_steak": {"name": "Bear steak", "food": 85, "water": -10},
+	"fur": {"name": "Fur"},
+	"hide": {"name": "Hide"},
 	"tent": {"name": "Tent", "structure": true},
+	"bed": {"name": "Bed", "structure": true},
+	"chest": {"name": "Storage chest", "structure": true},
+	"floor": {"name": "Wooden floor", "structure": true},
+	"wall": {"name": "Log wall", "structure": true},
+	"window": {"name": "Log window", "structure": true},
+	"door": {"name": "Door", "structure": true},
+	"roof_slope": {"name": "Sloped roof", "structure": true},
+	"roof_corner": {"name": "Corner roof", "structure": true},
+	"roof_peak": {"name": "Peaked roof", "structure": true},
+	"roof_point": {"name": "Pointed roof", "structure": true},
+	"roof_flat": {"name": "Flat roof", "structure": true},
 	"axe": {"name": "Axe", "tool": true},
 	"pickaxe": {"name": "Pickaxe", "tool": true},
 	"spear": {"name": "Spear", "tool": true},
@@ -20,7 +37,7 @@ const INFO := {
 	"arrow": {"name": "Arrow"},
 }
 
-const CATEGORIES: Array[String] = ["Tools", "Weapons", "Structures", "Food"]
+const CATEGORIES: Array[String] = ["Tools", "Weapons", "Structures", "House", "Food"]
 
 const CRAFT: Array[Dictionary] = [
 	{"makes": "axe", "category": "Tools", "needs": {"stick": 3, "stone": 2}},
@@ -30,12 +47,25 @@ const CRAFT: Array[Dictionary] = [
 	{"makes": "tent", "category": "Structures", "needs": {"stick": 6, "wood": 8}},
 	{"makes": "bow", "category": "Weapons", "needs": {"stick": 5, "wood": 1}},
 	{"makes": "arrow", "category": "Weapons", "needs": {"stick": 2, "stone": 1}, "count": 4},
+	{"makes": "bed", "category": "Structures", "needs": {"wood": 4, "hide": 2, "fur": 2}},
+	{"makes": "chest", "category": "Structures", "needs": {"wood": 5, "stone": 1}},
+	{"makes": "floor", "category": "House", "needs": {"wood": 2}},
+	{"makes": "wall", "category": "House", "needs": {"wood": 3}},
+	{"makes": "window", "category": "House", "needs": {"wood": 2, "stick": 2}},
+	{"makes": "door", "category": "House", "needs": {"wood": 3, "stick": 1}},
+	{"makes": "roof_slope", "category": "House", "needs": {"wood": 2, "stick": 1}},
+	{"makes": "roof_corner", "category": "House", "needs": {"wood": 2, "stick": 1}},
+	{"makes": "roof_peak", "category": "House", "needs": {"wood": 2, "stick": 1}},
+	{"makes": "roof_point", "category": "House", "needs": {"wood": 2, "stick": 1}},
+	{"makes": "roof_flat", "category": "House", "needs": {"wood": 2}},
 ]
 
 const COOK: Array[Dictionary] = [
 	{"makes": "cooked_fish", "category": "Food", "needs": {"fish": 1}},
 	{"makes": "roast_berries", "category": "Food", "needs": {"berries": 5}},
 	{"makes": "cooked_meat", "category": "Food", "needs": {"meat": 1}},
+	{"makes": "cooked_venison", "category": "Food", "needs": {"venison": 1}},
+	{"makes": "cooked_steak", "category": "Food", "needs": {"steak": 1}},
 ]
 
 
@@ -65,6 +95,11 @@ static func is_structure(id: String) -> bool:
 
 static func food(id: String) -> int:
 	return INFO[id].get("food", 0) if INFO.has(id) else 0
+
+
+## How much a food quenches thirst; some meats make you thirstier instead.
+static func water(id: String) -> int:
+	return INFO[id].get("water", 0) if INFO.has(id) else 0
 
 
 ## Draws an item's icon centred on `c`, fitting a square `s` pixels wide.
@@ -117,6 +152,97 @@ static func draw_icon(ci: CanvasItem, id: String, c: Vector2, s: float) -> void:
 			ci.draw_circle(p.call(-4, -4), 12.5 * u, col, true, -1.0, true)
 			ci.draw_circle(p.call(3, 3), 7.5 * u, col, true, -1.0, true)
 			ci.draw_circle(p.call(-8, -8), 4 * u, col.lightened(0.35), true, -1.0, true)
+		"venison", "cooked_venison":
+			# A long haunch with a slim bone.
+			var col := Color(0.70, 0.16, 0.24) if id == "venison" else Color(0.45, 0.20, 0.10)
+			var bone := Color(0.98, 0.94, 0.86)
+			ci.draw_line(p.call(4, 4), p.call(15, 14), bone, 3.6 * u, true)
+			ci.draw_circle(p.call(16, 13), 3 * u, bone, true, -1.0, true)
+			ci.draw_circle(p.call(13, 16), 3 * u, bone, true, -1.0, true)
+			ci.draw_colored_polygon(PackedVector2Array([p.call(-17, -8), p.call(-9, -16), p.call(1, -14), p.call(8, -4),
+					p.call(8, 6), p.call(2, 8), p.call(-9, 5), p.call(-16, 0)]), col)
+			ci.draw_line(p.call(-11, -7), p.call(0, -3), col.lightened(0.35), 2.4 * u, true)
+			ci.draw_line(p.call(-7, -12), p.call(3, -7), col.lightened(0.35), 2.0 * u, true)
+		"steak", "cooked_steak":
+			# A thick T-bone with a rim of fat.
+			var col := Color(0.88, 0.22, 0.22) if id == "steak" else Color(0.52, 0.27, 0.13)
+			var fat := Color(1.0, 0.90, 0.80) if id == "steak" else Color(0.86, 0.66, 0.38)
+			var outline: Array[Vector2] = [Vector2(-15, -4), Vector2(-9, -14), Vector2(4, -15), Vector2(15, -8), Vector2(16, 3),
+					Vector2(8, 9), Vector2(3, 16), Vector2(-6, 13), Vector2(-9, 5)]
+			for layer: Array in [[1.0, fat], [0.78, col]]:
+				var shape := PackedVector2Array()
+				for v in outline:
+					shape.append(p.call(v.x * layer[0], v.y * layer[0]))
+				ci.draw_colored_polygon(shape, layer[1])
+			ci.draw_line(p.call(-7, -7), p.call(8, -6), Color(0.99, 0.96, 0.9), 3.4 * u, true)
+			ci.draw_line(p.call(0, -6), p.call(-1, 9), Color(0.99, 0.96, 0.9), 3.4 * u, true)
+			if id == "cooked_steak":
+				for x in [-8, 6]:
+					ci.draw_line(p.call(x, -1), p.call(x + 4, 4), dark, 2.0 * u, true)
+		"fur":
+			var grey := Color(0.80, 0.70, 0.58)
+			for i in 11:
+				var a := i * TAU / 11.0
+				ci.draw_circle(p.call(cos(a) * 10, sin(a) * 9), 5.5 * u, grey, true, -1.0, true)
+			ci.draw_circle(c, 11 * u, grey.lightened(0.3), true, -1.0, true)
+			for x in [-5, 0, 5]:
+				ci.draw_line(p.call(x, -4), p.call(x - 1, 4), grey, 1.8 * u, true)
+		"hide":
+			var skin := Color(0.67, 0.42, 0.24)
+			ci.draw_colored_polygon(PackedVector2Array([p.call(-16, -14), p.call(-8, -11), p.call(0, -16), p.call(8, -11), p.call(16, -14),
+					p.call(12, -3), p.call(12, 5), p.call(17, 14), p.call(7, 11), p.call(0, 16), p.call(-7, 11), p.call(-17, 14), p.call(-12, 5), p.call(-12, -3)]), skin)
+			ci.draw_line(p.call(0, -10), p.call(0, 10), skin.darkened(0.25), 2.4 * u, true)
+		"floor":
+			for i in 4:
+				ci.draw_colored_polygon(PackedVector2Array([p.call(-17 + i * 6.5, 6), p.call(-6 + i * 6.5, -10), p.call(0 + i * 6.5, -10), p.call(-11 + i * 6.5, 6)]),
+						wood.lightened(0.12 if i % 2 == 0 else 0.0))
+			ci.draw_line(p.call(-17, 8), p.call(9, 8), dark, 4 * u, true)
+		"wall", "window", "door":
+			for i in 5:
+				var y := -13.0 + i * 6.5
+				ci.draw_line(p.call(-15, y), p.call(15, y), wood if i % 2 == 0 else wood.lightened(0.14), 6 * u, true)
+				ci.draw_circle(p.call(-15, y), 3 * u, Color(0.87, 0.66, 0.40), true, -1.0, true)
+				ci.draw_circle(p.call(15, y), 3 * u, Color(0.87, 0.66, 0.40), true, -1.0, true)
+			if id == "window":
+				ci.draw_rect(Rect2(p.call(-7, -8), Vector2(14, 14) * u), Color(0.55, 0.80, 0.95))
+				ci.draw_rect(Rect2(p.call(-7, -8), Vector2(14, 14) * u), dark, false, 2.4 * u)
+				ci.draw_line(p.call(0, -8), p.call(0, 6), dark, 2 * u)
+				ci.draw_line(p.call(-7, -1), p.call(7, -1), dark, 2 * u)
+			elif id == "door":
+				ci.draw_rect(Rect2(p.call(-7, -10), Vector2(14, 26) * u), dark)
+				ci.draw_rect(Rect2(p.call(-5, -8), Vector2(10, 24) * u), Color(0.80, 0.55, 0.30))
+				ci.draw_circle(p.call(2.5, 5), 1.7 * u, dark, true, -1.0, true)
+		"roof_slope", "roof_corner", "roof_peak", "roof_point", "roof_flat":
+			var tile := Color(0.66, 0.28, 0.17)
+			var shape: Array = {"roof_slope": [Vector2(-17, 10), Vector2(17, -12), Vector2(17, 10)],
+					"roof_corner": [Vector2(-17, 10), Vector2(6, -13), Vector2(17, 10)],
+					"roof_peak": [Vector2(-17, 10), Vector2(-8, -11), Vector2(17, -11), Vector2(8, 10)],
+					"roof_point": [Vector2(-17, 10), Vector2(0, -15), Vector2(17, 10)],
+					"roof_flat": [Vector2(-17, 6), Vector2(-9, -4), Vector2(17, -4), Vector2(9, 6)]}[id]
+			var points := PackedVector2Array()
+			for v: Vector2 in shape:
+				points.append(p.call(v.x, v.y))
+			ci.draw_colored_polygon(points, tile)
+			points.append(points[0])
+			ci.draw_polyline(points, tile.darkened(0.45), 2.4 * u, true)
+			if id == "roof_corner":
+				ci.draw_line(p.call(6, -13), p.call(3, 10), tile.lightened(0.25), 2.2 * u, true)
+			elif id == "roof_point":
+				ci.draw_line(p.call(0, -15), p.call(5, 10), tile.lightened(0.25), 2.2 * u, true)
+			elif id == "roof_peak":
+				ci.draw_line(p.call(8, 10), p.call(17, -11), tile.lightened(0.25), 3.0 * u, true)
+		"bed":
+			ci.draw_line(p.call(-16, -10), p.call(-16, 13), dark, 4 * u, true)
+			ci.draw_line(p.call(16, 0), p.call(16, 13), dark, 4 * u, true)
+			ci.draw_rect(Rect2(p.call(-16, 1), Vector2(32, 8) * u), Color(0.67, 0.42, 0.24))
+			ci.draw_rect(Rect2(p.call(-3, -2), Vector2(18, 7) * u), Color(0.86, 0.76, 0.62))
+			ci.draw_rect(Rect2(p.call(-14, -4), Vector2(9, 6) * u), Color(0.98, 0.95, 0.88))
+		"chest":
+			ci.draw_rect(Rect2(p.call(-16, -3), Vector2(32, 16) * u), wood)
+			ci.draw_rect(Rect2(p.call(-16, -12), Vector2(32, 9) * u), wood.lightened(0.15))
+			ci.draw_rect(Rect2(p.call(-16, -12), Vector2(32, 25) * u), dark, false, 2.6 * u)
+			ci.draw_line(p.call(-16, -3), p.call(16, -3), dark, 2.4 * u)
+			ci.draw_rect(Rect2(p.call(-3, -6), Vector2(6, 7) * u), Color(1.0, 0.80, 0.30))
 		"tent":
 			var canvas := Color(0.92, 0.80, 0.58)
 			ci.draw_colored_polygon(PackedVector2Array([p.call(-17, 13), p.call(0, -13), p.call(17, 13)]), canvas)
