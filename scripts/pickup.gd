@@ -8,6 +8,7 @@ const BLINK_TIME := 10.0  # seconds of flickering before a discarded item vanish
 
 var item := "stick"
 var amount := 2
+var wear := 0  # how used a tool is
 var once := false  # dropped by a tree or boulder: gone for good once taken
 var discarded := false  # thrown out of the backpack: vanishes after a while
 var contents: Array = []  # a "bag": the stacks dropped when the camper was knocked out
@@ -33,15 +34,15 @@ func _ready() -> void:
 		Make.part(self, Make.cylinder(0.15, 0.15, 0.8, 10), Make.mat(Color(0.42, 0.26, 0.15)), Vector3(0, 0.15, 0), Vector3(0, 0, PI / 2))
 		for side in [-0.405, 0.405]:
 			Make.part(self, Make.cylinder(0.12, 0.12, 0.02, 10), Make.mat(Color(0.87, 0.66, 0.40)), Vector3(side, 0.15, 0), Vector3(0, 0, PI / 2))
-	elif item == "spear":
+	elif Items.kind_of(item) == "spear":
 		# Stuck in the ground at a slant.
-		var spear := HeldTool.build("spear")
+		var spear := HeldTool.build(item)
 		spear.position = Vector3(0, 0.95, 0)
 		spear.rotation = Vector3(PI - 0.45, 0, 0)
 		add_child(spear)
-	elif item == "arrow":
+	elif item in ["arrow", "iron_arrow"]:
 		for i in 3:
-			var arrow := HeldTool.build("arrow")
+			var arrow := HeldTool.build(item)
 			arrow.position = Vector3(0, 0.07, (i - 1) * 0.13)
 			arrow.rotation = Vector3(0, (i - 1) * 0.2, PI / 2)
 			add_child(arrow)
@@ -92,6 +93,10 @@ func _ready() -> void:
 		Make.part(self, Make.sphere(0.17, 10), cloth, Vector3(0, 0.13, 0), Vector3.ZERO, Vector3(1.0, 0.9, 1.0))
 		Make.part(self, Make.cylinder(0.1, 0.05, 0.12, 9), cloth, Vector3(0, 0.32, 0))
 		Make.part(self, Make.cylinder(0.065, 0.065, 0.035, 9), Make.mat(Color(0.70, 0.24, 0.18)), Vector3(0, 0.265, 0))
+	elif item == "iron_ore":
+		_heap(Pickup.ore_pieces())
+	elif item == "iron":
+		_heap(Pickup.bar_pieces())
 	elif item == "coin":
 		for i in 4:
 			Make.part(self, Make.cylinder(0.11, 0.11, 0.03, 14), Make.mat(Color(1.0, 0.78, 0.25), 0.3), Vector3([0.0, 0.02, 0.2, -0.12][i], [0.02, 0.05, 0.02, 0.02][i], [0.0, 0.02, 0.06, 0.18][i]))
@@ -114,6 +119,31 @@ func _ready() -> void:
 		Make.part(self, Make.rock(3, 0.17), grey, Vector3(0, 0.08, 0))
 		Make.part(self, Make.rock(8, 0.12), grey, Vector3(0.24, 0.06, 0.1))
 		Make.part(self, Make.rock(11, 0.09), grey, Vector3(-0.1, 0.05, 0.22))
+
+
+## Lumps of rusty rock with bright metal showing.
+static func ore_pieces() -> Array:
+	var stone := Make.mat(Color(0.40, 0.34, 0.33), 0.8)
+	var rust := Make.mat(Color(0.74, 0.37, 0.18), 0.6)
+	var shine := Make.mat(Color(0.88, 0.72, 0.62), 0.25)
+	shine.metallic = 0.5
+	var out: Array = []
+	for lump: Array in [[Vector3(-0.06, 0.12, 0), 0.19, 41], [Vector3(0.21, 0.09, 0.08), 0.14, 47], [Vector3(0.02, 0.07, 0.24), 0.11, 53]]:
+		var at: Vector3 = lump[0]
+		var size: float = lump[1]
+		out.append([Make.rock(lump[2], size), stone, at])
+		for k in 5:
+			var way := Vector3(sin(k * 2.4 + size * 40.0), 0.35 + 0.4 * (k % 2), cos(k * 2.4 + size * 40.0)).normalized()
+			out.append([Make.rock(lump[2] + k, size * 0.36), rust if k % 2 == 0 else shine, at + way * size * 0.78])
+	return out
+
+
+## Three cast bars, two below and one on top.
+static func bar_pieces() -> Array:
+	var metal := Make.mat(Color(0.66, 0.69, 0.75), 0.3)
+	metal.metallic = 0.55
+	var shape := Make.slab(PackedVector2Array([Vector2(-0.24, -0.085), Vector2(0.24, -0.085), Vector2(0.24, 0.085), Vector2(-0.24, 0.085)]), 0.11, 0.03)
+	return [[shape, metal, Vector3(0, 0, -0.1)], [shape, metal, Vector3(0.02, 0, 0.11), Vector3(0, 0.06, 0)], [shape, metal, Vector3(0, 0.112, 0), Vector3(0, 0.5, 0)]]
 
 
 ## A tied sack with its name over it, easy to spot.

@@ -40,7 +40,7 @@ func setup(game: Node3D, hud: Hud) -> void:
 
 	var row := hud._row(column, 8)
 	_button(row, "Give materials", func() -> void:
-		for id in ["stick", "stone", "wood", "coin", "fur", "feather"]:
+		for id in ["stick", "stone", "wood", "coin", "fur", "feather", "hide", "pelt", "iron_ore", "iron"]:
 			_game.inventory.add(id, 20))
 	_button(row, "Regrow all", func() -> void: _game.regrow_everything())
 	_button(row, "Reset", reset)

@@ -149,6 +149,7 @@ func _ready() -> void:
 	_place_camera(1.0)
 	hud.inventory = inventory
 	hud.can_water = func() -> int: return farm.water
+	hunting.spear_broke.connect(_broke)
 	inventory.nearby = _chests_nearby
 	add_child(hud)
 	add_child(debug)
@@ -159,6 +160,8 @@ func _ready() -> void:
 	set_touch(settings.wants_touch())
 	hud.craft_pressed.connect(craft)
 	hud.cook_pressed.connect(start_cooking)
+	hud.smelt_pressed.connect(start_smelting)
+	hud.repair_pressed.connect(repair)
 	hud.eat_pressed.connect(eat)
 	hud.sell_pressed.connect(sell)
 	hud.buy_pressed.connect(buy)
@@ -294,6 +297,35 @@ func held_item() -> String:
 	return inventory.id_at(hud.selected)
 
 
+## What sort of tool is in hand, stone or iron: "axe", "bow" and so on, or "".
+func held_kind() -> String:
+	return Items.kind_of(held_item())
+
+
+## The arrow the bow would shoot now: iron ones first.
+func next_arrow() -> String:
+	return "iron_arrow" if inventory.count("iron_arrow") > 0 else "arrow"
+
+
+func can_holds() -> int:
+	return Farm.CAN_FULL * Items.power(held_item())
+
+
+## The tool in this slot has been used once. Says so when it's nearly done for, or when it breaks.
+func _wear(index: int, id: String) -> void:
+	if inventory.id_at(index) != id:
+		return  # moved or thrown away meanwhile
+	if inventory.wear_out(index):
+		_broke(id)
+	elif Items.uses(id) - int(inventory.slots[index]["wear"]) == maxi(Items.uses(id) / 8, 3):
+		hud.message("Your %s is nearly worn out! Mend it at a repair bench." % Items.title(id).to_lower())
+
+
+func _broke(id: String) -> void:
+	hud.message("Your %s broke!" % Items.title(id).to_lower())
+	sounds.play("rock_break", Vector3.INF, -6.0)
+
+
 func _flat_distance(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()
 
@@ -325,12 +357,12 @@ func _process(delta: float) -> void:
 	player.hold(held_item())
 	hud.set_fuel(campfire.fuel)
 	builder.preview(held_item() if Items.is_structure(held_item()) and not hud.menu_open() else "", aim_point())
-	farm.preview(held_item() == "hoe" and not hud.menu_open(), aim_point())
-	if held_item() == "spear" and _spear_hint:
+	farm.preview(held_kind() == "hoe" and not hud.menu_open(), aim_point())
+	if held_kind() == "spear" and _spear_hint:
 		_spear_hint = false
 		hud.message("Tap Stab up close, or Throw from further away." if touch else "Left click to stab, right click to throw.")
 
-	if held_item() == "bow" and _bow_hint:
+	if held_kind() == "bow" and _bow_hint:
 		_bow_hint = false
 		hud.message("Tap Shoot to fire an arrow." if touch else "Left click to shoot where you point.")
 
@@ -338,13 +370,15 @@ func _process(delta: float) -> void:
 	if hud.craft_open() and _chests_nearby().size() != _chests_seen:
 		_chests_seen = _chests_nearby().size()
 		hud.refresh()
+	if hud.station_open() != "" and _station_here() != hud.station_open():
+		hud.close_menus()
 	if hud.chest_open() and builder.usable(player.position) == null:
 		hud.close_menus()  # walked away from it
 	if hud.trade_open() and not trader.at_counter(player.position):
 		hud.close_menus()
 
 	# Moving away or putting the pole down ends fishing.
-	if fishing.state != Fishing.State.IDLE and (held_item() != "rod" or Vector2(player.velocity.x, player.velocity.z).length() > 0.5):
+	if fishing.state != Fishing.State.IDLE and (held_kind() != "rod" or Vector2(player.velocity.x, player.velocity.z).length() > 0.5):
 		fishing.reel()
 	fishing.update_line(player.rod_tip())
 	player.body.fishing = fishing.state != Fishing.State.IDLE
@@ -544,13 +578,13 @@ func aim_point() -> Vector3:
 ## With no mouse, things go just ahead of the camper, and a throw picks out a nearby rabbit.
 func _touch_aim() -> Vector3:
 	var ahead := Vector3(sin(player.body.rotation.y), 0, cos(player.body.rotation.y))
-	if held_item() == "spear":
+	if held_kind() == "spear":
 		var bunny := hunting.nearest(player.position, 10.0)
 		return bunny.position if bunny else player.position + ahead * 8.0
-	if held_item() == "bow":
+	if held_kind() == "bow":
 		var animal := hunting.nearest(player.position, 17.0)
 		return animal.position if animal else player.position + ahead * 14.0
-	if held_item() == "hoe":
+	if held_kind() == "hoe":
 		return player.position + ahead * 1.25
 	match Structure.slot_of(held_item()):
 		"edge", "roof":
@@ -625,7 +659,7 @@ func _pack_up() -> void:
 		return
 	var s := builder.nearest(player.position)
 	var soil := _soil_here()
-	if soil and (s == null or held_item() == "hoe"):
+	if soil and (s == null or held_kind() == "hoe"):
 		_remove_soil(soil)
 		return
 	if s == null or _busy > 0.0:
@@ -690,19 +724,19 @@ func _next_seed() -> void:
 
 ## The square of soil beside the camper, or null.
 func _soil_here() -> Soil:
-	return farm.nearest(player.position, player.body.rotation.y, seed_to_plant() != "", inventory.count("can") > 0)
+	return farm.nearest(player.position, player.body.rotation.y, seed_to_plant() != "", inventory.count_kind("can") > 0)
 
 
 ## Soil that X would dig up: only when it's empty, or with the hoe in hand, so plants are safe from a slip.
 func _soil_to_remove() -> Soil:
 	var soil := _soil_here()
-	return soil if soil and (held_item() == "hoe" or (soil.plant == "" and builder.nearest(player.position) == null)) else null
+	return soil if soil and (held_kind() == "hoe" or (soil.plant == "" and builder.nearest(player.position) == null)) else null
 
 
 func _remove_soil(soil: Soil) -> void:
 	if _busy > 0.0:
 		return
-	if soil.plant != "" and held_item() != "hoe":
+	if soil.plant != "" and held_kind() != "hoe":
 		hud.message("Something is growing here. Hold your hoe to dig it up.")
 		return
 	_busy = 0.6
@@ -730,12 +764,12 @@ func _crow_came(at: Vector3) -> void:
 
 
 func _job(plot: Soil) -> String:
-	return farm.job(plot, seed_to_plant() != "", inventory.count("can") > 0)
+	return farm.job(plot, seed_to_plant() != "", inventory.count_kind("can") > 0)
 
 
 ## Has the camper got the right thing in hand for it?
 func _can_do(plot: Soil) -> bool:
-	return _job(plot) != "water" or held_item() == "can"
+	return _job(plot) != "water" or held_kind() == "can"
 
 
 ## What to say beside soil where there's nothing to do just now.
@@ -743,7 +777,7 @@ func _soil_news(plot: Soil) -> String:
 	if plot.plant == "":
 		return "You need seeds. The trader sells them."
 	if plot.thirsty():
-		return "Thirsty! Make a watering can." if inventory.count("can") == 0 else "Thirsty! Fill your can at the pond or river."
+		return "Thirsty! Make a watering can." if inventory.count_kind("can") == 0 else "Thirsty! Fill your can at the pond or river."
 	return "%s growing: %d%%" % [_crop_name(plot.plant).trim_prefix("your ").capitalize(), int(plot.growth * 100.0)]
 
 
@@ -755,6 +789,8 @@ func _dig() -> void:
 		hud.message(farm.problem)
 		return
 	_busy = 0.6
+	var slot := hud.selected
+	var tool := held_item()
 	var at := farm.spot
 	var turned := farm.spot_turn
 	player.face(at)
@@ -764,6 +800,7 @@ func _dig() -> void:
 	if dead or farm._taken(at):
 		return
 	farm.add_at(at, turned)
+	_wear(slot, tool)
 	sounds.play("step_dirt", at, 2.0)
 
 
@@ -789,7 +826,7 @@ func _tend(plot: Soil) -> void:
 				plot.sow(seed_.trim_suffix("_seed"))
 				hud.message("%s planted. %s" % [Items.title(seed_), "Now water them!" if plot.wet <= 0.0 else ""])
 		"water":
-			if held_item() != "can":
+			if held_kind() != "can":
 				hud.message("Hold your watering can first.")
 				return
 			_busy = 0.7
@@ -802,6 +839,7 @@ func _tend(plot: Soil) -> void:
 			plot.water()
 			if farm.water == 0:
 				hud.message("Your watering can is empty.")
+			_wear(hud.selected, held_item())
 
 
 ## Drops of water falling on a plant.
@@ -822,7 +860,7 @@ func _fill_can() -> void:
 	if _busy > 0.0:
 		return
 	_busy = 0.8
-	farm.water = Farm.CAN_FULL
+	farm.water = can_holds()
 	hud.refresh()
 	player.play("gather")
 	sounds.play("plop", Vector3.INF, -4.0)
@@ -878,14 +916,16 @@ func _stab() -> void:
 	if _busy > 0.0:
 		return
 	_busy = 0.5
+	var slot := hud.selected
+	var spear := held_item()
 	var bunny := hunting.nearest(player.position, Hunting.STAB_REACH + 0.6)
 	if bunny:
 		player.face(bunny.position)
 	player.swing()
 	sounds.play_later(0.1, "whoosh", Vector3.INF, -10.0)
 	await get_tree().create_timer(0.2).timeout
-	if not dead:
-		hunting.stab()
+	if not dead and hunting.stab(Items.power(spear)):
+		_wear(slot, spear)
 
 
 func _throw_spear() -> void:
@@ -898,30 +938,34 @@ func _throw_spear() -> void:
 	player.play("throw")
 	sounds.play_later(0.2, "whoosh", Vector3.INF, -7.0)
 	await get_tree().create_timer(0.27).timeout
-	if dead or inventory.id_at(_spear_slot) != "spear":
+	if dead or Items.kind_of(inventory.id_at(_spear_slot)) != "spear":
 		return
+	var spear := inventory.slots[_spear_slot]
 	inventory.slots[_spear_slot] = {}
 	inventory.changed.emit()
-	hunting.throw(player.position + Vector3(0, 1.2, 0), aim)
+	hunting.throw(player.position + Vector3(0, 1.2, 0), aim, spear["id"], int(spear.get("wear", 0)))
 
 
 func _shoot() -> void:
 	if _busy > 0.0:
 		return
-	if inventory.count("arrow") == 0:
+	if inventory.count(next_arrow()) == 0:
 		_busy = 0.4
-		hud.message("No arrows left! Make more from sticks and stones.")
+		hud.message("No arrows left! Make more from sticks, stones and feathers.")
 		return
 	_busy = 0.75
 	player.face(aim_point())
 	player.play("shoot")
 	await get_tree().create_timer(0.3).timeout
-	if dead or held_item() != "bow" or not inventory.remove("arrow", 1):
+	var arrow := next_arrow()
+	if dead or held_kind() != "bow" or not inventory.remove(arrow, 1):
 		return
+	var bow := held_item()
 	var aim := aim_point()
 	player.face(aim)
 	sounds.play("bow", Vector3.INF, -3.0)
-	hunting.shoot(player.position + Vector3(0, 1.15, 0), aim)
+	hunting.shoot(player.position + Vector3(0, 1.15, 0), aim, arrow, Items.power(bow) + (1 if arrow == "iron_arrow" else 0))
+	_wear(hud.selected, bow)
 
 
 func _near_water(here: Vector3) -> bool:
@@ -953,7 +997,7 @@ func _find_action() -> void:
 		_action = "fish"
 		hud.show_prompt("F  Reel in now!" if fishing.state == Fishing.State.BITE else "Waiting for a bite...   F  stop")
 		return
-	if near_pond and held_item() == "rod":
+	if near_pond and held_kind() == "rod":
 		_action = "fish"
 		hud.show_prompt("F  Cast your line")
 		return
@@ -962,7 +1006,7 @@ func _find_action() -> void:
 		_action = "build"
 		hud.show_prompt("F  Place %s     (R to turn it)" % Items.title(held_item()).to_lower() if builder.problem == "" else builder.problem)
 		return
-	if held_item() == "spear" and hunting.nearest(here, Hunting.STAB_REACH):
+	if held_kind() == "spear" and hunting.nearest(here, Hunting.STAB_REACH):
 		_action = "hunt"
 		hud.show_prompt("F  Stab")
 		return
@@ -991,9 +1035,9 @@ func _find_action() -> void:
 		_action = "fire"
 	var soil := _soil_here()
 	if _action == "":
-		if held_item() == "hoe" and farm.aimed == null:
+		if held_kind() == "hoe" and farm.aimed == null:
 			_action = "till"
-		elif held_item() == "can" and farm.water < Farm.CAN_FULL and _near_water(here):
+		elif held_kind() == "can" and farm.water < can_holds() and _near_water(here):
 			_action = "fill"
 		elif soil and _job(soil) != "":
 			_action = "plot"
@@ -1010,7 +1054,7 @@ func _find_action() -> void:
 
 	# At the water's edge you can drink, unless you're about to use a tool on something.
 	if _action in ["", "harvest"] and _near_water(here):
-		if _action == "" or held_item() != (_target as Harvestable).tool_needed():
+		if _action == "" or held_kind() != (_target as Harvestable).tool_needed():
 			_action = "drink"
 
 	if _action == "" and _removable():
@@ -1033,7 +1077,7 @@ func _find_action() -> void:
 				"plant":
 					hud.show_prompt("F  Plant %s" % Items.title(seed_to_plant()).to_lower())
 				"water":
-					hud.show_prompt("F  Water" if held_item() == "can" else "Water it: hold your watering can")
+					hud.show_prompt("F  Water" if held_kind() == "can" else "Water it: hold your watering can")
 		"structure":
 			hud.show_prompt("X  Pack up %s" % Items.title(builder.nearest(here).kind).to_lower())
 		"remove":
@@ -1042,6 +1086,12 @@ func _find_action() -> void:
 			hud.show_prompt("F  %s the door" % ("Close" if (_target as Structure).open else "Open"))
 		"chest":
 			hud.show_prompt("F  Open the chest")
+		"worktable":
+			hud.show_prompt("F  Use the crafting table")
+		"furnace":
+			hud.show_prompt("F  Use the furnace")
+		"bench":
+			hud.show_prompt("F  Use the repair bench")
 		"drink":
 			hud.show_prompt("F  Drink water")
 		"pickup":
@@ -1055,11 +1105,11 @@ func _find_action() -> void:
 				hud.show_prompt("F  Use the campfire" if campfire.lit() else "F  The fire is out")
 		"harvest":
 			var h := _target as Harvestable
-			var verb := "Chop tree" if h.kind == "tree" else "Mine boulder"
-			if held_item() == h.tool_needed():
+			var verb: String = {"tree": "Chop tree", "rock": "Mine boulder", "iron": "Mine iron"}[h.kind]
+			if held_kind() == h.tool_needed():
 				hud.show_prompt("F  " + verb)
 			else:
-				hud.show_prompt("%s: hold your %s" % [verb, Items.title(h.tool_needed()).to_lower()])
+				hud.show_prompt("%s: hold your %s" % [verb, h.tool_needed()])
 		_:
 			hud.show_prompt(_soil_news(soil) if soil else "")
 
@@ -1068,7 +1118,7 @@ func interact() -> void:
 	if hud.cooking_open():
 		hud.set_cooking(false)
 		return
-	if hud.chest_open() or hud.trade_open():
+	if hud.chest_open() or hud.trade_open() or hud.station_open() != "":
 		hud.close_menus()
 		sounds.play("close", Vector3.INF, -10.0)
 		return
@@ -1088,12 +1138,12 @@ func interact() -> void:
 			_busy = 0.3
 			if p.item == "bag":
 				_pick_up_bag(p)
-			elif _gain({p.item: p.amount}, p.position, not p.discarded):
-				if p.item == "spear" and not p.discarded:
+			elif _gain({p.item: p.amount}, p.position, not p.discarded, p.wear):
+				if Items.kind_of(p.item) == "spear" and not p.discarded:
 					_return_spear()
 				player.face(p.position)
 				player.play("pickup")
-				sounds.play_later(0.12, "pick_stone" if p.item == "stone" else "pick_wood", p.position, -9.0)
+				sounds.play_later(0.12, "pick_stone" if p.item in ["stone", "iron_ore", "iron"] else "pick_wood", p.position, -9.0)
 				if p.once:
 					scenery.pickups.erase(p)
 				p.take()
@@ -1114,6 +1164,9 @@ func interact() -> void:
 		"chest":
 			hud.open_chest((_target as Structure).items)
 			sounds.play("open", _target.position, -5.0)
+		"worktable", "furnace", "bench":
+			hud.open_station(_action)
+			sounds.play("open", _target.position, -7.0)
 		"hunt":
 			_stab()
 		"fire":
@@ -1131,9 +1184,9 @@ func interact() -> void:
 
 
 func _swing_at(h: Harvestable) -> void:
-	if held_item() != h.tool_needed():
-		var need := Items.title(h.tool_needed()).to_lower()
-		if inventory.count(h.tool_needed()) == 0:
+	if held_kind() != h.tool_needed():
+		var need := h.tool_needed()
+		if inventory.count_kind(need) == 0:
 			hud.message("You need %s. %s to make one." % [Items.a_title(h.tool_needed()), "Tap Make" if touch else "Press " + SettingsMenu.key_name("craft")])
 		else:
 			hud.message("Hold your %s first (number keys)." % need)
@@ -1141,6 +1194,8 @@ func _swing_at(h: Harvestable) -> void:
 	if _busy > 0.0:
 		return
 	_busy = 0.5
+	var slot := hud.selected
+	var tool := held_item()
 	player.face(h.position)
 	player.swing()
 	sounds.play_later(0.1, "whoosh", Vector3.INF, -14.0)
@@ -1149,7 +1204,8 @@ func _swing_at(h: Harvestable) -> void:
 	if not h.alive:
 		return
 	sounds.play("chop" if h.kind == "tree" else "mine", h.position, -5.0)
-	var loot := h.hit()
+	var loot := h.hit(Items.power(tool))
+	_wear(slot, tool)
 	if loot.is_empty():
 		return
 	if h.kind == "tree":
@@ -1189,8 +1245,9 @@ func _fish() -> void:
 		player.swing()
 		sounds.play_later(0.2, "whoosh", Vector3.INF, -10.0)
 		await get_tree().create_timer(0.4).timeout
-		if held_item() == "rod":
-			fishing.cast(player.position)
+		if held_kind() == "rod":
+			fishing.cast(player.position, 1.0 / Items.power(held_item()))
+			_wear(hud.selected, held_item())
 			sounds.play("plop", fishing.bobber_position(), -6.0)
 	elif fishing.reel():
 		player.play("reel")
@@ -1202,11 +1259,11 @@ func _fish() -> void:
 
 
 ## Puts items in the backpack and floats a "+3 Wood" note over the spot.
-func _gain(loot: Dictionary, at: Vector3, bonus := true) -> bool:
+func _gain(loot: Dictionary, at: Vector3, bonus := true, wear := 0) -> bool:
 	var lines: PackedStringArray = []
 	for id: String in loot:
 		var amount := int(loot[id] * (1.0 if Items.is_tool_item(id) or not bonus else Tuning.num("loot")))
-		if not inventory.add(id, amount):
+		if not inventory.add(id, amount, wear):
 			hud.message("Your backpack is full.")
 			return false
 		lines.append("+%d %s" % [amount, Items.title(id)])
@@ -1239,7 +1296,7 @@ func discard(index: int) -> void:
 	var at := player.position + Vector3(sin(player.body.rotation.y), 0, cos(player.body.rotation.y)).rotated(Vector3.UP, randf_range(-0.9, 0.9)) * randf_range(0.7, 1.1)
 	if _terrain.pond_distance(at.x, at.z) < Terrain.POND_RADIUS + 0.3 or _terrain.in_river(at.x, at.z, 0.3):
 		at = player.position  # not into the water
-	scenery.discard(stack["id"], int(stack["count"]), at.x, at.z)
+	scenery.discard(stack["id"], int(stack["count"]), at.x, at.z).wear = int(stack.get("wear", 0))
 	sounds.play("logs_drop", at, -12.0)
 
 
@@ -1248,7 +1305,7 @@ func _return_spear() -> void:
 	if inventory.id_at(_spear_slot) != "":
 		return
 	for i in Inventory.SIZE:
-		if inventory.id_at(i) == "spear":
+		if Items.kind_of(inventory.id_at(i)) == "spear":
 			inventory.swap(i, _spear_slot)
 			return
 
@@ -1279,6 +1336,26 @@ func craft(recipe: Dictionary) -> void:
 					return
 
 
+## The crafting table, furnace or repair bench beside the camper, or "".
+func _station_here() -> String:
+	var s := builder.usable(player.position)
+	return s.kind if s else ""
+
+
+func repair(index: int) -> void:
+	var id := inventory.id_at(index)
+	if inventory.repair(index):
+		hud.message("Your %s is as good as new!" % Items.title(id).to_lower())
+		sounds.play("craft", Vector3.INF, -7.0, 0.03)
+
+
+func start_smelting(recipe: Dictionary) -> void:
+	if _cooking.is_empty() and inventory.can_make(recipe):
+		_cooking = recipe
+		_cook_time = 0.0
+		sounds.cooking(true)
+
+
 func start_cooking(recipe: Dictionary) -> void:
 	if not campfire.lit():
 		hud.message("The fire is out. Add some wood first.")
@@ -1291,7 +1368,7 @@ func start_cooking(recipe: Dictionary) -> void:
 func _update_cooking(delta: float) -> void:
 	if hud.cooking_open() and _flat_distance(player.position, campfire.position) > FIRE_RANGE + 0.4:
 		hud.set_cooking(false)
-	if not hud.cooking_open() or not campfire.lit():
+	if not (hud.cooking_open() and campfire.lit()) and hud.station_open() != "furnace":
 		# Walking away, or the fire going out, cancels; nothing has been used up yet.
 		sounds.cooking(false)
 		_cooking = {}
@@ -1304,7 +1381,7 @@ func _update_cooking(delta: float) -> void:
 	if _cook_time >= Tuning.num("cook_time"):
 		if inventory.make(_cooking):
 			hud.message("%s is ready!" % Items.title(_cooking["makes"]))
-			sounds.play("pick_berries", Vector3.INF, -6.0)
+			sounds.play("pick_stone" if _cooking["makes"] == "iron" else "pick_berries", Vector3.INF, -6.0)
 		sounds.cooking(false)
 		_cooking = {}
 		hud.set_cook_progress(0.0)
@@ -1326,21 +1403,22 @@ func eat(id: String) -> void:
 ## Left click: eat food in hand, or swing the tool in hand.
 func use_held() -> void:
 	var id := held_item()
+	var kind := held_kind()
 	if Items.food(id) > 0:
 		eat(id)
-	elif id == "rod":
+	elif kind == "rod":
 		if _action == "fish":
 			_fish()
 	elif Items.is_structure(id):
 		_place_structure()
-	elif id == "spear":
+	elif kind == "spear":
 		_stab()
-	elif id == "bow":
+	elif kind == "bow":
 		_shoot()
-	elif (id == "hoe" and _action == "till") or (id == "can" and _action in ["fill", "plot"]):
+	elif (kind == "hoe" and _action == "till") or (kind == "can" and _action in ["fill", "plot"]):
 		interact()
 	elif Items.is_tool_item(id) and _busy <= 0.0:
-		if _action == "harvest" and (_target as Harvestable).tool_needed() == id:
+		if _action == "harvest" and (_target as Harvestable).tool_needed() == held_kind():
 			_swing_at(_target as Harvestable)
 		else:
 			_busy = 0.5
@@ -1386,7 +1464,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("turn"):
 		if Items.is_structure(held_item()):
 			builder.turn()
-		elif held_item() == "hoe":
+		elif held_kind() == "hoe":
 			farm.turn()
 		elif _action == "plot":
 			_next_seed()
@@ -1419,9 +1497,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_zoom = minf(_zoom + 0.08, 1.45)
 		elif event.button_index == MOUSE_BUTTON_LEFT and not hud.menu_open():
 			use_held()
-		elif event.button_index == MOUSE_BUTTON_RIGHT and not hud.menu_open() and held_item() == "spear":
+		elif event.button_index == MOUSE_BUTTON_RIGHT and not hud.menu_open() and held_kind() == "spear":
 			_throw_spear()
-		elif event.button_index == MOUSE_BUTTON_RIGHT and not hud.menu_open() and held_item() == "bow":
+		elif event.button_index == MOUSE_BUTTON_RIGHT and not hud.menu_open() and held_kind() == "bow":
 			_shoot()
 	else:
 		for i in Inventory.HOTBAR:

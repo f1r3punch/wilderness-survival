@@ -8,6 +8,7 @@ enum State { IDLE, WAITING, BITE }
 
 var state := State.IDLE
 var _timer := 0.0
+var _wait := 1.0  # an iron pole gets bites in half the time
 var _time := 0.0
 var _bobber := Node3D.new()
 var _line: MeshInstance3D
@@ -46,12 +47,13 @@ func _ready() -> void:
 		_fish.append(fish)
 
 
-func cast(from: Vector3) -> void:
+func cast(from: Vector3, wait := 1.0) -> void:
+	_wait = wait
 	var toward := Vector2(from.x, from.z) - Terrain.POND
 	var spot := Terrain.POND + toward.normalized() * Terrain.POND_RADIUS * 0.45
 	_bobber.position = Vector3(spot.x, Terrain.WATER_LEVEL + 0.05, spot.y)
 	state = State.WAITING
-	_timer = _rng.randf_range(0.4, 1.0) * Tuning.num("bite_time")
+	_timer = _rng.randf_range(0.4, 1.0) * _wait * Tuning.num("bite_time")
 	_bobber.visible = true
 	_bang.visible = false
 	_line.visible = true
@@ -113,5 +115,5 @@ func _process(delta: float) -> void:
 		if _timer <= 0.0:
 			# Too slow: the fish got away, but the line stays out.
 			state = State.WAITING
-			_timer = _rng.randf_range(0.4, 0.8) * Tuning.num("bite_time")
+			_timer = _rng.randf_range(0.4, 0.8) * _wait * Tuning.num("bite_time")
 			_bang.visible = false

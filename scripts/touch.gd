@@ -59,32 +59,26 @@ func buttons() -> Dictionary:
 	var plan := _plan()
 	out["action"] = {"at": big, "r": 84.0, "text": plan[0], "icon": plan[1]}
 	var side := big + Vector2(-175, -75)
-	var held: String = _game.held_item()
-	if Items.is_structure(held) or (held == "hoe" and _game._action == "till"):
+	var item: String = _game.held_item()
+	var held: String = _game.held_kind()
+	if Items.is_structure(item) or (held == "hoe" and _game._action == "till"):
 		out["turn"] = {"at": side, "r": 54.0, "text": "Turn", "icon": ""}
 	elif held == "spear":
-		out["throw"] = {"at": side, "r": 54.0, "text": "Throw", "icon": "spear"}
+		out["throw"] = {"at": side, "r": 54.0, "text": "Throw", "icon": item}
 	elif held == "bow":
-		out["shoot"] = {"at": side, "r": 54.0, "text": "Shoot", "icon": "arrow"}
+		out["shoot"] = {"at": side, "r": 54.0, "text": "Shoot", "icon": _game.next_arrow()}
 	elif _game._soil_to_remove():
 		out["pack"] = {"at": side, "r": 54.0, "text": "Remove", "icon": ""}
 	elif _game._action in ["remove", "bush"] and _game._removable():
 		out["pack"] = {"at": side, "r": 54.0, "text": "Remove", "icon": ""}
-	elif _game._action in ["structure", "door", "chest"]:
+	elif _game._action in ["structure", "door", "chest", "worktable", "furnace", "bench"]:
 		out["pack"] = {"at": side, "r": 54.0, "text": "Pack up", "icon": ""}
 	return out
 
 
-func _slot_of(id: String) -> int:
-	for i in Inventory.SIZE:
-		if _game.inventory.id_at(i) == id:
-			return i
-	return -1
-
-
-## Puts something from the backpack into the camper's hands.
-func _take_out(id: String) -> void:
-	var i := _slot_of(id)
+## Puts the best tool of a sort into the camper's hands.
+func _take_out(kind: String) -> void:
+	var i: int = _game.inventory.best_of(kind)
 	if i < 0:
 		return
 	if i >= Inventory.HOTBAR:
@@ -96,23 +90,24 @@ func _take_out(id: String) -> void:
 		_game.inventory.swap(i, to)
 		i = to
 	_hud.select(i)
-	_game.player.hold(id)
+	_game.player.hold(_game.held_item())
 
 
 ## What the big button would do: [word, icon, the tool to take out first, "interact" / "use" / ""].
 func _plan() -> Array:
-	var held: String = _game.held_item()
+	var item: String = _game.held_item()
+	var held: String = _game.held_kind()
 	var action: String = _game._action
 	# A rabbit in reach, or a thirst already quenched by the pond: get the right thing out unasked.
-	if action in ["", "harvest", "drink"] and held != "spear" and _slot_of("spear") >= 0 \
+	if action in ["", "harvest", "drink"] and held != "spear" and _game.inventory.best_of("spear") >= 0 \
 			and _game.hunting.nearest(_game.player.position, Hunting.STAB_REACH):
 		return ["Stab", "spear", "spear", "interact"]
 	var here: Vector3 = _game.player.position
-	if action == "drink" and _game.thirst > 85.0 and _slot_of("rod") >= 0 \
+	if action == "drink" and _game.thirst > 85.0 and _game.inventory.best_of("rod") >= 0 \
 			and Vector2(here.x, here.z).distance_to(Terrain.POND) < Terrain.POND_RADIUS + 1.4:
 		return ["Fish", "rod", "rod", "interact"]
 	# Thirsty plants somewhere, an empty can and water right here.
-	if action == "drink" and _game.farm.water < 3 and not _game.farm.plots.is_empty() and _game.thirst > 40.0 and _slot_of("can") >= 0:
+	if action == "drink" and _game.farm.water < 3 and not _game.farm.plots.is_empty() and _game.thirst > 40.0 and _game.inventory.best_of("can") >= 0:
 		return ["Fill", "can", "can", "fill"]
 	match action:
 		"trade":
@@ -136,10 +131,16 @@ func _plan() -> Array:
 			return ["Close" if (_game._target as Structure).open else "Open", "door", "", "interact"]
 		"chest":
 			return ["Open", "chest", "", "interact"]
+		"worktable":
+			return ["Craft", "worktable", "", "interact"]
+		"furnace":
+			return ["Melt", "furnace", "", "interact"]
+		"bench":
+			return ["Repair", "bench", "", "interact"]
 		"bush":
 			return ["Pick", "berries", "", "interact"]
 		"fire":
-			if held == "wood":
+			if item == "wood":
 				return ["Add wood", "wood", "", "interact"]
 			return ["Cook", "cooked_fish", "", "interact"]
 		"fish":
@@ -149,24 +150,26 @@ func _plan() -> Array:
 		"drink":
 			return ["Drink", "water", "", "interact"]
 		"build":
-			return ["Place", held, "", "interact"]
+			return ["Place", item, "", "interact"]
 		"hunt":
-			return ["Stab", "spear", "", "interact"]
+			return ["Stab", item, "", "interact"]
 		"harvest":
 			var h := _game._target as Harvestable
-			return ["Chop" if h.kind == "tree" else "Mine", h.tool_needed(), h.tool_needed(), "interact"]
-	if Items.food(held) > 0:
-		return ["Eat", held, "", "use"]
+			var best: int = _game.inventory.best_of(h.tool_needed())
+			var shown: String = item if held == h.tool_needed() else h.tool_needed() if best < 0 else _game.inventory.id_at(best)
+			return ["Chop" if h.kind == "tree" else "Mine", shown, h.tool_needed(), "interact"]
+	if Items.food(item) > 0:
+		return ["Eat", item, "", "use"]
 	if held == "bow":
-		return ["Shoot", "arrow", "", "use"]
-	if Items.is_tool_item(held) and held != "rod":
-		return ["Swing", held, "", "use"]
+		return ["Shoot", _game.next_arrow(), "", "use"]
+	if held != "" and held != "rod":
+		return ["Swing", item, "", "use"]
 	return ["", "", "", ""]
 
 
 func _do_action() -> void:
 	var plan := _plan()
-	if plan[2] != "" and _game.held_item() != plan[2]:
+	if plan[2] != "" and _game.held_kind() != plan[2]:
 		_take_out(plan[2])
 	if plan[3] == "interact":
 		_game.interact()
@@ -199,7 +202,7 @@ func _press(name_: String) -> void:
 			_hud.close_menus()
 			_game._menu_sound()
 		"turn":
-			if _game.held_item() == "hoe":
+			if _game.held_kind() == "hoe":
 				_game.farm.turn()
 			else:
 				_game.builder.turn()
@@ -213,7 +216,7 @@ func _press(name_: String) -> void:
 
 ## True when the finger is on a panel or the hotbar, which look after themselves.
 func _on_panel(at: Vector2) -> bool:
-	for panel: Control in [_game.settings.panel, _game.debug.panel, _hud._bag, _hud._chest, _hud._craft, _hud._cook, _hud._trade, _hud._map, _hud._seeds]:
+	for panel: Control in [_game.settings.panel, _game.debug.panel, _hud._bag, _hud._chest, _hud._craft, _hud._cook, _hud._trade, _hud._map, _hud._seeds] + _hud.stations.values():
 		if panel.visible and panel.get_global_rect().has_point(at):
 			return true
 	return false
@@ -349,7 +352,7 @@ func _process(delta: float) -> void:
 	# Holding the big button keeps chopping and mining.
 	if _action_finger >= 0 and _game._busy <= 0.0 and _game._action == "harvest" and not _hud.menu_open():
 		var h := _game._target as Harvestable
-		if _game.held_item() == h.tool_needed():
+		if _game.held_kind() == h.tool_needed():
 			_game.interact()
 	_canvas.queue_redraw()
 

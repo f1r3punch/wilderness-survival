@@ -194,6 +194,25 @@ func _leaf(to: Node3D, at: Vector3, length: float, rot: Vector3, color := Color(
 
 # ---- the models
 
+## Tools and weapons are the very models the camper holds, laid slanting across the picture.
+## Long thin ones are drawn a bit stouter, or there'd be nothing to see.
+func _tool(id: String) -> Node3D:
+	var m := Node3D.new()
+	var kind := Items.kind_of(id)
+	var slant: float = {"can": 0.0, "bow": -0.6, "rod": -0.35}.get(kind, -0.6)
+	var stout: float = {"spear": 2.1, "rod": 1.8, "bow": 1.5, "hoe": 1.5, "can": 1.0}.get(kind, 1.3 if kind != "" else 1.7)
+	for k in (1 if kind != "" else 2):
+		var g := _group(m, Vector3(k * 0.24, -k * 0.06, k * 0.1), Vector3(0, 0, slant + k * 0.12))
+		var tool := HeldTool.build(id)
+		tool.rotation.y = PI / 2 if kind != "can" else 1.2
+		if kind == "bow" or kind == "rod":  # their curve is their shape: only thicken across it
+			stout = 1.25
+		g.add_child(tool)
+		tool.scale = Vector3(stout, 1.0, stout)
+	m.set_meta("tilt", 0.15 if kind != "can" else 0.45)
+	return m
+
+
 func _model(id: String) -> Node3D:
 	var m := Node3D.new()
 	if Items.INFO.get(id, {}).get("structure", false) and id != "floor":
@@ -202,10 +221,8 @@ func _model(id: String) -> Node3D:
 		m.rotation.y = -0.6
 		m.set_meta("tilt", 0.62 if id in ["bed", "chest"] else 0.45)
 		return m
-	var steel := _mat(Color(0.74, 0.77, 0.82), 0.3)
-	steel.metallic = 0.45
-	var edge := _mat(Color(0.95, 0.97, 1.0), 0.2)
-	edge.metallic = 0.3
+	if Items.kind_of(id) != "" or id in ["arrow", "iron_arrow"]:
+		return _tool(id)
 	var bone := Color(0.97, 0.93, 0.83)
 	match id:
 		"floor":  # a few boards nailed to two beams
@@ -305,6 +322,12 @@ func _model(id: String) -> Node3D:
 			g.position = Vector3.ZERO
 			m.add_child(g)
 			m.set_meta("tilt", 0.95)
+		"iron_ore", "iron":
+			var p := Pickup.new()
+			p.item = id
+			m.add_child(p)
+			m.rotation.y = 0.5
+			m.set_meta("tilt", 0.6)
 		"fur", "hide", "pelt":
 			var p := Pickup.new()
 			p.item = id
@@ -315,86 +338,6 @@ func _model(id: String) -> Node3D:
 			_add(m, _lathe([[0.0, -0.45], [0.36, -0.43], [0.46, -0.2], [0.40, 0.06], [0.22, 0.24], [0.12, 0.3], [0.17, 0.4], [0.25, 0.5], [0.0, 0.46]]), cloth)
 			_rope(m, Vector3(0, 0.29, 0), 0.14, 2)
 			_cutout(m, [Vector2(-0.13, -0.1), Vector2(0.14, -0.08), Vector2(0.11, -0.3), Vector2(-0.1, -0.31)], 0.04, Color(0.88, 0.70, 0.42), Vector3(0, 0, 0.45), false)
-		"axe":
-			var g := _group(m, Vector3.ZERO, Vector3(0, 0, -0.55))
-			_handle(g, Vector3(0, -0.75, 0), Vector3(0, 0.58, 0))
-			_cutout(g, [Vector2(-0.12, 0.54), Vector2(0.1, 0.54), Vector2(0.44, 0.68), Vector2(0.52, 0.38), Vector2(0.44, 0.08), Vector2(0.1, 0.27), Vector2(-0.12, 0.27)], 0.13, steel, Vector3.ZERO, false)
-			_cutout(g, [Vector2(0.38, 0.65), Vector2(0.52, 0.38), Vector2(0.38, 0.11), Vector2(0.44, 0.08), Vector2(0.58, 0.38), Vector2(0.44, 0.69)], 0.09, edge, Vector3.ZERO, false)
-			_rope(g, Vector3(0, 0.2, 0), 0.06, 4)
-			m.set_meta("tilt", 0.15)
-		"pickaxe":
-			var g := _group(m, Vector3.ZERO, Vector3(0, 0, -0.55))
-			_handle(g, Vector3(0, -0.75, 0), Vector3(0, 0.55, 0))
-			_cutout(g, [Vector2(-0.68, 0.22), Vector2(-0.36, 0.56), Vector2(0, 0.67), Vector2(0.36, 0.56), Vector2(0.68, 0.22), Vector2(0.28, 0.44), Vector2(0, 0.46), Vector2(-0.28, 0.44)], 0.13, steel, Vector3.ZERO, false)
-			_add(g, Make.box(Vector3(0.17, 0.26, 0.17)), Color(0.50, 0.53, 0.60), Vector3(0, 0.55, 0))
-			_rope(g, Vector3(0, 0.34, 0), 0.06, 4)
-			m.set_meta("tilt", 0.15)
-		"hoe":
-			var g := _group(m, Vector3.ZERO, Vector3(0, 0, -0.55))
-			_handle(g, Vector3(0, -0.78, 0), Vector3(0, 0.65, 0), 0.048)
-			_add(g, Make.box(Vector3(0.34, 0.11, 0.11)), steel, Vector3(0.13, 0.62, 0))
-			_cutout(g, [Vector2(0.24, 0.67), Vector2(0.37, 0.67), Vector2(0.52, 0.24), Vector2(0.17, 0.19)], 0.1, steel, Vector3.ZERO, false)
-			_rod(g, Vector3(0.18, 0.2, 0.05), Vector3(0.51, 0.25, 0.05), 0.022, edge)
-			_rope(g, Vector3(0, 0.52, 0), 0.055, 3)
-			m.set_meta("tilt", 0.15)
-		"spear":
-			var g := _group(m, Vector3.ZERO, Vector3(0, 0, -0.75))
-			_handle(g, Vector3(0, -0.85, 0), Vector3(0, 0.45, 0), 0.04)
-			var flint := _mat(Color(0.62, 0.66, 0.74), 0.3)
-			_cutout(g, [Vector2(0, 0.9), Vector2(0.17, 0.57), Vector2(0.06, 0.4), Vector2(-0.06, 0.4), Vector2(-0.17, 0.57)], 0.08, flint, Vector3.ZERO, false)
-			_rod(g, Vector3(0, 0.45, 0.045), Vector3(0, 0.84, 0.045), 0.012, edge)
-			_rope(g, Vector3(0, 0.4, 0), 0.05, 4)
-			for side in [-1.0, 1.0]:
-				_cutout(g, [Vector2(0, 0.36), Vector2(side * 0.14, 0.2), Vector2(side * 0.12, 0.02), Vector2(side * 0.02, 0.18)], 0.02, Color(0.85, 0.22, 0.17), Vector3.ZERO, false)
-			m.set_meta("tilt", 0.15)
-		"bow":
-			var g := _group(m, Vector3.ZERO, Vector3(0, 0, -0.75))
-			var wood := Make.wood(Color(0.58, 0.34, 0.16))
-			var points: Array[Vector3] = []
-			for i in 13:
-				var a := lerpf(-1.15, 1.15, i / 12.0)
-				points.append(Vector3(cos(a) * 0.62 - 0.4, sin(a) * 0.82, 0))
-			for i in 12:
-				_rod(g, points[i], points[i + 1], 0.062 - absf(i - 5.5) * 0.006, wood)
-				_add(g, Make.sphere(0.06 - absf(i - 6.0) * 0.006, 10), wood, points[i])
-			_rod(g, points[0], points[12], 0.012, Color(0.97, 0.95, 0.86))
-			_rope(g, Vector3(0.22, 0, 0), 0.066, 7)
-			m.set_meta("tilt", 0.15)
-		"arrow":
-			for k in 2:
-				var g := _group(m, Vector3(k * 0.3 - 0.15, -k * 0.08, k * 0.08), Vector3(0, 0, -0.75 + k * 0.1))
-				_handle(g, Vector3(0, -0.62, 0), Vector3(0, 0.55, 0), 0.028)
-				_cutout(g, [Vector2(0, 0.82), Vector2(0.11, 0.54), Vector2(0, 0.6), Vector2(-0.11, 0.54)], 0.05, steel, Vector3.ZERO, false)
-				for side in [-1.0, 1.0]:
-					_cutout(g, [Vector2(side * 0.02, -0.28), Vector2(side * 0.15, -0.44), Vector2(side * 0.14, -0.66), Vector2(side * 0.02, -0.56)], 0.02,
-							Color(0.62, 0.40, 0.24) if side < 0 else Color(0.95, 0.90, 0.80), Vector3.ZERO, false)
-				_rope(g, Vector3(0, 0.5, 0), 0.032, 2)
-			m.set_meta("tilt", 0.15)
-		"rod":
-			var wood := Make.wood(Color(0.66, 0.45, 0.23))
-			_rod(m, Vector3(-0.68, -0.65, 0), Vector3(0.5, 0.68, 0), 0.05, wood, 0.015)
-			_rod(m, Vector3(-0.68, -0.65, 0), Vector3(-0.42, -0.357, 0), 0.075, Color(0.30, 0.18, 0.10))
-			_add(m, Make.cylinder(0.14, 0.14, 0.11, 20), steel, Vector3(-0.22, -0.28, 0.06), Vector3(PI / 2, 0, 0))
-			_add(m, Make.cylinder(0.055, 0.055, 0.15, 14), Color(0.80, 0.22, 0.16), Vector3(-0.22, -0.28, 0.07), Vector3(PI / 2, 0, 0))
-			_rod(m, Vector3(0.5, 0.68, 0), Vector3(0.58, -0.22, 0), 0.008, Color(0.97, 0.96, 0.90))
-			_add(m, Make.sphere(0.11, 18), Color(0.90, 0.16, 0.13), Vector3(0.58, -0.3, 0))
-			_add(m, Make.sphere(0.1, 18), Color(0.98, 0.96, 0.92), Vector3(0.58, -0.36, 0.02), Vector3.ZERO, Vector3(1.02, 0.7, 1.02))
-			m.set_meta("tilt", 0.15)
-		"can":
-			var tin := _mat(Color(0.30, 0.60, 0.72), 0.3)
-			tin.metallic = 0.3
-			var rim := _mat(Color(0.20, 0.42, 0.54), 0.3)
-			_add(m, _lathe([[0.0, -0.4], [0.37, -0.4], [0.39, -0.34], [0.33, 0.24], [0.36, 0.28], [0.31, 0.28], [0.29, 0.22], [0.0, 0.2]]), tin)
-			for y in [-0.3, 0.14]:
-				_add(m, Make.cylinder(0.395 if y < 0 else 0.355, 0.395 if y < 0 else 0.355, 0.05, 32), rim, Vector3(0, y, 0))
-			_rod(m, Vector3(0.3, -0.18, 0), Vector3(0.76, 0.24, 0), 0.085, tin, 0.045)
-			_rod(m, Vector3(0.72, 0.2, 0), Vector3(0.84, 0.31, 0), 0.06, rim, 0.13)
-			var handle := TorusMesh.new()
-			handle.inner_radius = 0.2
-			handle.outer_radius = 0.28
-			_add(m, handle, rim, Vector3(-0.36, -0.04, 0), Vector3(PI / 2, 0, 0))
-			_add(m, handle, rim, Vector3(0, 0.28, 0), Vector3(PI / 2, 0, 0), Vector3(1.1, 1.0, 1.0))
-			m.set_meta("tilt", 0.4)
 		"carrot":
 			var g := _group(m, Vector3.ZERO, Vector3(0, 0, -0.8))
 			var skin := _mat(Color(0.96, 0.46, 0.07), 0.45)

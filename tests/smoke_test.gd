@@ -1,7 +1,7 @@
 extends SceneTree
 ## Automatic check: plays through gathering, crafting, chopping, mining, fishing,
 ## cooking and eating, saving screenshots along the way.
-## Run with:  godot --path . -s res://tests/smoke_test.gd -- <folder for screenshots> [gather|camp|world|moves|sound|survive|discard|wild|bear|house|save|farm|trader|birds|wolves]
+## Run with:  godot --path . -s res://tests/smoke_test.gd -- <folder for screenshots> [gather|camp|world|moves|sound|survive|discard|wild|bear|house|save|farm|trader|birds|wolves|iron]
 ## Leave the last word off to run everything, or run the parts side by side to save time.
 
 var _failures := 0
@@ -253,7 +253,7 @@ func _touching(inv) -> void:
 	await _wait(1.5)
 	_check(inv.count("spear") == 0, "Throw button throws the spear")
 	player.body.rotation.y = 0.0  # the throw may have turned the camper anywhere
-	touch._take_out("tent")
+	_pick_slot("tent")
 	await _wait(0.5)
 	await _shot("t9_tent.png")
 	await _tap("turn")
@@ -275,12 +275,12 @@ func _touching(inv) -> void:
 	inv.add("door", 1)
 	await _go(_ground(7.0, 12.0))
 	player.body.rotation.y = player.camera_yaw + PI  # the bow may have turned the camper anywhere
-	touch._take_out("floor")
+	_pick_slot("floor")
 	await _wait(0.4)
 	await _shot("t11_floor.png")
 	await _tap("action")
 	await _wait(0.6)
-	touch._take_out("door")
+	_pick_slot("door")
 	await _wait(0.4)
 	await _shot("t12_door.png")
 	await _tap("action")
@@ -342,6 +342,11 @@ func _click_recipe(makes: String) -> void:
 			await _click(entry["button"])
 			return
 	_check(false, makes + " has a visible button")
+
+
+func _pick_slot(id: String) -> void:
+	_game.hud.select(_game.inventory.slots.find_custom(func(s): return s.get("id", "") == id))
+	_game.player.hold(id)
 
 
 func _hold(id: String) -> void:
@@ -410,6 +415,10 @@ func _run() -> void:
 		await _birds(inv)
 	if part in ["all", "wolves"]:
 		await _wolves()
+	if part in ["all", "iron"]:
+		await _iron_age(inv)
+	if part == "irontouch":
+		await _iron_touch(inv)
 	if part == "farmtouch":
 		await _farm_touch(inv)
 	if part in ["all", "save"]:
@@ -921,8 +930,8 @@ func _camp_life(inv) -> void:
 	# Gather the rest of the sticks needed for the pole and spear.
 	inv.add("stick", 8)
 	inv.add("stone", 2)
-	_game.craft(Items.CRAFT[2])
-	_game.craft(Items.CRAFT[3])
+	for id in ["spear", "rod"]:
+		_game.craft(Items.CRAFT.filter(func(r): return r["makes"] == id)[0])
 	_check(inv.count("spear") == 1 and inv.count("rod") == 1, "spear and fishing pole can be made")
 
 	_game.thirst = 40.0
@@ -1527,7 +1536,7 @@ func _saving(inv) -> void:
 	var box = _game.builder._add("chest", _ground(-6.0, 7.0) + Vector3(0, 0.3, 0), 0.0)
 	box.items[3] = {"id": "steak", "count": 4}
 	_game.hunting.bear.restore_gone(50.0)
-	inv.add("axe", 1)
+	inv.add("axe", 1, 23)
 	inv.add("wood", 9)
 	inv.add("arrow", 7)
 	inv.add("tent", 1)
@@ -1572,6 +1581,7 @@ func _saving(inv) -> void:
 	await _shot("y_loaded.png")
 	_check(player_at().distance_to(lost_at) < 0.6, "you come back where you were")
 	_check(inv.count("axe") == 1 and inv.count("wood") == 9 and inv.count("arrow") == 7, "with the same backpack")
+	_check(inv.slots[inv.best_of("axe")].get("wear", 0) == 23, "and the axe is as worn as it was")
 	var saved_bags: Array = _game.scenery.pickups.filter(func(p): return p.item == "bag")
 	_check(saved_bags.size() == 1 and saved_bags[0].contents[0]["id"] == "pelt", "a lost bag is saved too")
 	_check(_game.map.seen(12.0, 9.0) and not _game.map.seen(Trader.SPOT.x, Trader.SPOT.y), "the map remembers where you've been")
@@ -1966,7 +1976,7 @@ func _birds(inv) -> void:
 func _wolves() -> void:
 	var hunt = _game.hunting
 	var player = _game.player
-	_check(hunt.packs.size() == 3 and hunt.wolves.size() == 8, "three packs of wolves")
+	_check(hunt.packs.size() == 6 and hunt.wolves.size() == 14, "three packs that roam, and three that guard the iron")
 	var wild := true
 	for i in 40:
 		for pack in hunt.packs:
@@ -1977,8 +1987,9 @@ func _wolves() -> void:
 	hunt.bear._calm = 900.0
 	var pack = hunt.packs[1]
 	var home := Vector2(-52.0, 14.0)
-	for other in [hunt.packs[0], hunt.packs[2]]:
-		other.settle(Vector2(60, -30))
+	for other in hunt.packs:
+		if other != pack:
+			other.settle(Vector2(60, -30))
 	pack.settle(home)
 	pack.calm = 5.0
 	_game.health = 100.0
@@ -2141,3 +2152,187 @@ func _farm_touch(inv) -> void:
 	await _finger(0, at, false)
 	await _click(berries["button"])
 	_check(inv.count("coin") >= 1, "selling works on the iPad (%d coins)" % inv.count("coin"))
+
+
+## Puts up a crafting table, a furnace and a repair bench in a row by the camp.
+func _workshop() -> void:
+	for thing in [["worktable", -2.0], ["furnace", 1.0], ["bench", 4.0]]:
+		await _go(_ground(thing[1], 7.6))
+		_check(await _build(thing[0], _ground(thing[1], 9.6)), thing[0] + " can be put up")
+	_game._aim_override = Vector3.INF
+
+
+func _stand_at(kind: String) -> void:
+	var at: Vector3 = _game.builder.structures.filter(func(s): return s.kind == kind)[0].position
+	await _go(_ground(at.x, at.z + 1.25))
+
+
+## Wear, the crafting table, the furnace, the repair bench, iron veins and their guards.
+func _iron_age(inv) -> void:
+	var hunt = _game.hunting
+	var hud = _game.hud
+	hunt.bear._calm = 900.0
+	_check(not Items.CRAFT.any(func(r): return Items.is_iron(r["makes"])), "the Make menu only has stone tools")
+	for list in [Items.CRAFT, Items.TABLE]:
+		_check(list.all(func(r): return not Items.is_tool_item(r["makes"]) or not Items.repair_cost(r["makes"]).is_empty()), "every tool can be mended for something")
+
+	# Wear: a stone axe is good for so many blows, and then it's gone.
+	_empty(inv)
+	inv.add("axe", 1)
+	inv.add("iron_axe", 1)
+	var trees: Array = _game.scenery.harvestables.filter(func(h): return h.kind == "tree" and h.alive and h.position.length() < 24.0)
+	var tree = trees[0]
+	await _go(tree.position + Vector3(1.2, 0.3, 0.0))
+	await _hold("axe")
+	_game._busy = 0.0
+	await _game._swing_at(tree)
+	_check(inv.slots[0].get("wear", 0) == 1, "a blow wears the axe")
+	var needed: int = tree.hits_needed()
+	await _hold("iron_axe")
+	var tree2 = trees[1]
+	await _go(tree2.position + Vector3(1.2, 0.3, 0.0))
+	var blows := 0
+	while tree2.alive and blows < 20:
+		_game._busy = 0.0
+		await _game._swing_at(tree2)
+		blows += 1
+	_check(blows == ceili(needed / 2.0), "an iron axe needs %d blows, not %d" % [blows, needed])
+	inv.slots[0]["wear"] = Items.uses("axe") - 1
+	inv.changed.emit()
+	await _wait(0.3)
+	await _shot("i1_worn.png")
+	await _hold("axe")
+	var tree3 = trees[2]
+	await _go(tree3.position + Vector3(1.2, 0.3, 0.0))
+	_game._busy = 0.0
+	await _game._swing_at(tree3)
+	_check(inv.count("axe") == 0 and inv.count("iron_axe") == 1, "a worn-out axe breaks for good")
+	await _wait(0.2)
+	await _shot("i2_broke.png")
+
+	# Iron in the wild.
+	var veins: Array = _game.scenery.harvestables.filter(func(h): return h.kind == "iron")
+	_check(veins.size() == 11, "%d iron veins" % veins.size())
+	_check(veins.all(func(h): return Vector2(h.position.x, h.position.z).length() > 25.0), "none near camp")
+	for mine: Vector2 in Scenery.MINES:
+		var guards: Array = hunt.packs.filter(func(p): return p.post == mine)
+		_check(guards.size() == 1 and hunt.is_wild(mine) and guards[0].home.distance_to(mine) < 12.0, "a pack guards the iron at %s" % mine)
+	for p in hunt.packs:
+		p.calm = 900.0
+	var mine_: Vector2 = Scenery.MINES[0]
+	await _go(_ground(mine_.x + 3.0, mine_.y + 4.0))
+	await _wait(1.0)
+	await _shot("i3_mine.png")
+	_empty(inv)
+	inv.add("pickaxe", 1)
+	await _hold("pickaxe")
+	var vein = veins.filter(func(h): return Vector2(h.position.x, h.position.z).distance_to(mine_) < 6.0)[0]
+	await _go(vein.position + Vector3(1.3, 0.3, 0.6))
+	blows = 0
+	while vein.alive and blows < 30:
+		_game._busy = 0.0
+		await _game._swing_at(vein)
+		blows += 1
+	await _wait(0.7)
+	await _shot("i4_ore.png")
+	await _collect_drops()
+	_check(inv.count("iron_ore") == 4, "a vein gives 4 iron ore after %d blows" % blows)
+
+	# The workshop.
+	_empty(inv)
+	await _workshop()
+	await _wait(0.4)
+	await _shot("i5_workshop.png")
+	_empty(inv)
+	inv.add("iron_ore", 4)
+	inv.add("wood", 6)
+	inv.add("hide", 2)
+	await _stand_at("furnace")
+	await _press(KEY_F)
+	_check(hud.station_open() == "furnace", "F opens the furnace")
+	for i in 2:
+		await _click_recipe("iron")
+		await _wait(Tuning.num("cook_time") * 0.5)
+		if i == 0:
+			await _shot("i6_furnace.png")
+		await _wait(Tuning.num("cook_time") * 0.5 + 0.4)
+	_check(inv.count("iron") == 2 and inv.count("iron_ore") == 0 and inv.count("wood") == 4, "ore melts into bars")
+	await _stand_at("worktable")
+	_check(hud.station_open() == "", "walking off closes it")
+	await _press(KEY_F)
+	_check(hud.station_open() == "worktable", "F opens the crafting table")
+	await _shot("i7_table.png")
+	await _click_recipe("iron_axe")
+	await _wait(0.2)
+	_check(inv.count("iron_axe") == 1 and inv.count("iron") == 0, "an iron axe is made at the table")
+	inv.add("spear", 1, 40)
+	inv.slots[inv.best_of("axe")]["wear"] = 200
+	inv.add("iron", 1)
+	inv.add("stick", 9)
+	inv.add("stone", 9)
+	await _stand_at("bench")
+	await _press(KEY_F)
+	await _wait(0.2)
+	_check(hud.station_open() == "bench" and hud.repair_buttons.size() == 2, "the repair bench lists worn tools")
+	await _shot("i8_bench.png")
+	for b in hud.repair_buttons:
+		if inv.id_at(b.get_meta("slot")) == "iron_axe":
+			await _click(b)
+			break
+	await _wait(0.2)
+	_check(inv.slots[inv.best_of("axe")].get("wear", 0) == 0 and inv.count("iron") == 0, "mending costs half the iron")
+	_check(hud.repair_buttons.size() == 1, "and only the spear is left on the list")
+	await _press(KEY_ESCAPE)
+	_check(hud.station_open() == "", "Esc closes it")
+
+	# Iron hurts more.
+	var wolf = hunt.packs[0].wolves[0]
+	hunt.packs[0].settle(Vector2(8.0, 62.0))
+	hunt._catch(wolf, 2)
+	hunt._catch(wolf, 3)
+	hunt._catch(wolf, 2)
+	_check(wolf.alive, "seven points of harm aren't enough for a wolf")
+	hunt._catch(wolf, 2)
+	_check(not wolf.alive, "four hits with iron weapons are")
+
+	# A look at every iron tool in her hands.
+	_empty(inv)
+	await _go(Vector3(2.0, 0.2, 5.5))
+	_game.player.body.rotation.y = 0.9
+	for id in ["iron_axe", "iron_pickaxe", "iron_spear", "iron_bow", "iron_hoe", "iron_rod", "iron_can"]:
+		inv.add(id, 1)
+		await _hold(id)
+		await _wait(0.35)
+		await _pose_shot("i9_" + id)
+
+
+## The workshop with the big iPad button.
+func _iron_touch(inv) -> void:
+	_empty(inv)
+	await _workshop()
+	_empty(inv)
+	inv.add("iron_axe", 1, 200)
+	inv.add("iron", 5)
+	for thing in [["worktable"], ["furnace"], ["bench"]]:
+		await _stand_at(thing[0])
+		await _wait(0.3)
+		await _shot("it_%s_near.png" % thing[0])
+		await _tap("action")
+		await _wait(0.2)
+		_check(_game.hud.station_open() == thing[0], "the big button opens the " + thing[0])
+		await _shot("it_%s.png" % thing[0])
+		await _tap("close")
+		_check(not _game.hud.menu_open(), "Close shuts it")
+	# A vein: the right tool comes out by itself.
+	for p in _game.hunting.packs:
+		p.calm = 900.0
+	inv.add("iron_pickaxe", 1)
+	var vein = _game.scenery.harvestables.filter(func(h): return h.kind == "iron" and h.position.x < -50.0)[0]
+	await _go(vein.position + Vector3(1.3, 0.3, 0.6))
+	await _wait(0.3)
+	await _shot("it_vein.png")
+	_check(_game.touch.buttons()["action"]["text"] == "Mine", "the button says Mine by iron")
+	await _finger(0, _game.touch.buttons()["action"]["at"], true)
+	await _wait(5.0)
+	await _finger(0, _game.touch.buttons()["action"]["at"], false)
+	_check(not vein.alive and _game.held_item() == "iron_pickaxe", "holding it mines the vein")

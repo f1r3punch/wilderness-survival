@@ -47,13 +47,13 @@ static func write(game: Node3D) -> void:
 		if p.item == "bag":
 			bags.append([p.contents.duplicate(true), p.position, p._waited])
 		elif p.once:
-			dropped.append([p.item, p.amount, p.position, p.discarded, p._waited])
+			dropped.append([p.item, p.amount, p.position, p.discarded, p._waited, p.wear])
 		elif not p.ready_to_take:
 			taken[_spot(p)] = p._waited
 	# A spear still in the air counts as already landed.
 	for shot: Dictionary in game.hunting._shots:
 		if shot["kind"] == "spear":
-			dropped.append(["spear", 1, shot["to"], false, 0.0])
+			dropped.append([shot["item"], 1, shot["to"], false, 0.0, shot["wear"]])
 	data["taken"] = taken
 	data["cleared"] = game.scenery.cleared.duplicate()
 	data["farm"] = game.farm.save()
@@ -135,6 +135,7 @@ static func restore(game: Node3D) -> bool:
 			continue
 		var p: Pickup = game.scenery.discard(d[0], d[1], d[2].x, d[2].z) if d[3] else game.scenery.leave(d[0], d[1], d[2].x, d[2].z)
 		p._waited = d[4]
+		p.wear = d[5] if d.size() > 5 else 0
 	for b: Array in data.get("bags", []):
 		var bag: Pickup = game.scenery.drop_bag(b[0], b[1].x, b[1].z)
 		bag._waited = b[2]

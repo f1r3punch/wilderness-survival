@@ -12,7 +12,7 @@ A cosy forest survival game made in Godot 4.8.
 | --- | --- |
 | W A S D / arrows | Walk |
 | Shift | Run (uses food and water 1.5x as fast) |
-| F | Pick up (hold to keep gathering), harvest, chop, mine, fish, cook, drink, dig, plant, water, trade |
+| F | Pick up (hold to keep gathering), harvest, chop, mine, fish, cook, drink, dig, plant, water, trade, use the crafting table, furnace and repair bench |
 | 1 to 8 | Hold a hotbar item |
 | Left click | Eat the food in your hand, swing your tool, stab with the spear, shoot the bow, or place a tent |
 | Right click (spear in hand) | Throw the spear where the mouse points; pick it up again with F |
@@ -31,7 +31,7 @@ A cosy forest survival game made in Godot 4.8.
 ## How to play
 
 1. Pick up loose sticks and stones near camp.
-2. Press C and make an axe (3 sticks, 2 stones) and a pickaxe (3 sticks, 3 stones).
+2. Press C and make a stone axe (3 sticks, 2 stones) and a pickaxe (3 sticks, 3 stones).
 3. Chop trees, then pick the logs and sticks up off the ground. Mine boulders and pick up their stones the same way. Everything (trees, boulders, loose sticks and stones) comes back after 10 minutes.
 4. Make a fishing pole (4 sticks, 1 wood), stand by the pond, press F to cast, and press F again when the "!" appears.
 5. Cook at the campfire: 1 raw fish, or 5 berries.
@@ -53,11 +53,17 @@ A cosy forest survival game made in Godot 4.8.
 20. Vegetables can be eaten raw, sold, or cooked (baked potato, roast pumpkin, vegetable stew).
 21. Crows come for vegetables that are well grown. You have about 12 seconds to run at one before it eats the plant. A scarecrow (5 sticks, 2 wood, 2 fur, under Structures) keeps them 9 metres away.
 22. Wild turkeys live in small flocks. They take 2 hits, leave meat and feathers, and fly off when frightened.
-23. Three packs of 2 or 3 wolves roam far out in the wilderness and move around, so you meet them by chance. They never come within 40 metres of the campfire or 26 metres of anything you've built. They growl first: run toward home. A bite takes 8 health. Eight hits bring a wolf down (2 steaks, a wolf pelt and a hide) and the others run away. If they knock you out, your things wait in a sack where you fell.
+23. Three packs of 2 or 3 wolves roam far out in the wilderness and move around, so you meet them by chance. Three more pairs guard the iron and stay beside it. They never come within 40 metres of the campfire or 26 metres of anything you've built. They growl first: run toward home. A bite takes 8 health. Eight hits bring a wolf down (2 steaks, a wolf pelt and a hide) and the others run away. If they knock you out, your things wait in a sack where you fell.
 
 Coins and seeds are kept when you collapse, like tools. Your coins show in the top corner of the backpack.
 
-24. The map starts hidden and fills in as you walk. The small map (bottom right) turns with the camera; the big one has north at the top. The trader and the bear's cave appear once you've found them.
+24. The map starts hidden and fills in as you walk. The small map (bottom right) turns with the camera; the big one has north at the top. The trader, the bear's cave and the iron appear once you've found them.
+
+25. Tools and weapons wear out, one use at a time (a blow, a shot, a cast, a square dug or watered). Stone ones last about 60 uses, iron ones 250. The little bar on each tool shows how much is left, and a message warns you when it's nearly gone. A tool that breaks is gone for good.
+26. The Make menu has the stone tools. Under Workshop it also has the crafting table (6 wood, 4 stone), the furnace (14 stone, 2 wood) and the repair bench (5 wood, 3 stone). Put them down anywhere, stand beside one and press F.
+27. Iron ore is in rust-orange rocks: three spots far out in the wild, to the west, east and south, each guarded by two wolves, and two rocks beside the bear's cave. Any pickaxe works. Each rock leaves 4 ore and 2 stones.
+28. The furnace melts 2 ore and 1 wood into an iron bar. The crafting table turns bars into iron tools, which also need wood, hide or a wolf pelt. Iron does twice the work of stone: half the blows for a tree, rock or animal. The iron fishing pole gets a bite twice as fast, and the iron watering can holds twice as much. Iron arrows hit harder still, and the bow uses them first.
+29. The repair bench lists every worn tool and makes it like new for half of what it cost to make.
 
 The game saves by itself every 10 seconds and when it is closed. Menu, then Start over, begins a new game (it asks first).
 
@@ -87,6 +93,11 @@ The user tried the houses and big map version on the iPads: "working flawless".
 
 6. From the feedback round (map, new icons, plowed soil, tougher animals, dropped sack): how do they feel? Are wolves at 8 hits and deer at 4 too hard for the kids?
 
+7. From the iron update: do 60 and 250 uses feel right? Is iron too hard to reach for the kids? (Both numbers are sliders in the F1 menu.)
+8. Does the new camper look right? Only the woman exists so far. The trader still has the old simple body: should he get a realistic one too, and should there be a man or children to choose from?
+
+Tool wear, iron, the workshop, the Blender tools and the new camper were built on 2026-12-26, saved on this PC only.
+
 Saving, bow, deer, bear, bigger map, houses, camera turning and crafting from chests were built on 2026-12-25 and uploaded to GitHub the same day.
 
 Farming, the trader, turkeys, crows, scarecrows and wolves were built on 2026-12-25 too. They are saved on this PC but not uploaded to GitHub, so the iPads do not have them yet.
@@ -115,7 +126,7 @@ The first playtest feedback round (map, little 3D icons, plowed soil, seed picke
 
 ## Other ideas
 
-- Later polish: nicer models, possibly made in Blender
+- Later polish: nicer models for the animals and the trader, made in Blender like the camper and the tools
 
 ## Look of the menus
 
@@ -123,7 +134,8 @@ Carved wood and cream, set in `scripts/look.gd`. Health, food and water sit top 
 
 ## For Claude
 
-- `scripts/camper.gd` is the character: body, walking, running, idling and every action, as poses with timings. `player.gd` moves it and sends a `stepped` signal with the ground type (grass, dirt, stone, water) for footstep sounds.
+- `scripts/camper.gd` holds the character's movement: walking, running, idling and every action, as poses with timings. `scripts/woman.gd` bends the bones of the player's model to those poses (feet stay on the ground, left hand joins the tool). Anyone given `colors`, like the trader, still gets the simple body built in `camper.gd`.
+- `player.gd` moves it and sends a `stepped` signal with the ground type (grass, dirt, stone, water) for footstep sounds.
 - `scripts/touch.gd` is the iPad controls, `scripts/settings.gd` the game menu. `-- --touch` turns touch mode on; the `touch` test part needs it.
 - `scripts/sounds.gd` plays everything. Files named `chop_1`, `chop_2` and so on in `sounds/` are picked at random by `play("chop")`.
 
@@ -134,10 +146,13 @@ Carved wood and cream, set in `scripts/look.gd`. Health, food and water sit top 
 - The outer woods, meadow and cave are made by `_outer_woods()` in `scenery.gd`, after the first forest, so the first forest stays put. The far woods, three more meadows and the stone circle are made last by `_far_woods()`. The player can walk 80 metres from camp (`Player.LIMIT`).
 - The debug menu's defaults in `scripts/tuning.gd` are the real game balance. Debug changes are not saved, so ask the user for numbers they like and put them there.
 - `terrain.gd` decides where the river runs; `river.gd` draws it.
-- All shapes are built by the scripts in `scripts/`. The only imported files are sounds and the item icons in `icons/`, which are photos of little 3D models: change a model in `tools/make_icons.gd`, run `godot --path . -s res://tools/make_icons.gd` (needs a window), then `godot --path . --headless --import`, and commit the PNGs. A new item needs a model there.
+- The camper, tools, weapons and arrows are sculpted by Python scripts run in Blender (5.3): `tools/blender/make_camper.py`, `make_tools.py` and their shared kit `sculpt.py`, which write `models/*.glb`. How to run them is at the top of each file; then import with Godot. Never edit the `.glb` files by hand. To check them: `godot --path . -s res://tools/preview.gd -- <picture.png> 0 camper` (or `50 poses 0`, `6` or `12` for every action, or `65 axe iron_axe` for tools).
+- Tools: `Items.kind_of()` is the sort ("axe"), the id says stone or iron ("axe", "iron_axe"). Wear is `"wear"` in the inventory slot. Crafting table recipes are `Items.TABLE`, the furnace's `Items.SMELT`.
+- Iron veins are at `Scenery.MINES` and `DEN_IRON`; a pack with a `post` guards each mine.
+- All other shapes are built by the scripts in `scripts/`. Apart from the models, the only imported files are sounds and the item icons in `icons/`, which are photos of little 3D models: change a model in `tools/make_icons.gd`, run `godot --path . -s res://tools/make_icons.gd` (needs a window), then `godot --path . --headless --import`, and commit the PNGs. A new item needs a model there. Tool icons are photos of the same models the camper holds, so redo them after changing a tool.
 - `scripts/world_map.gd` is both maps and the fog; the uncovered area is saved.
 - Automatic play test (saves screenshots):
-  `godot --path . -s res://tests/smoke_test.gd -- <screenshot folder> [gather|camp|world|moves|sound|survive|discard|wild|bear|house|save|farm|trader|birds|wolves|touch --touch|farmtouch --touch]`  (add `--audio-driver Dummy` so tests stay silent; run the parts side by side, about four at a time, to save time)
+  `godot --path . -s res://tests/smoke_test.gd -- <screenshot folder> [gather|camp|world|moves|sound|survive|discard|wild|bear|house|save|farm|trader|birds|wolves|iron|touch --touch|farmtouch --touch|irontouch --touch]`  (add `--audio-driver Dummy` so tests stay silent; run the parts side by side, about four at a time, to save time)
 
 ## Discarding items (added 2026-12-25)
 - With the backpack open, drag an item outside the panels to drop the whole stack in front of you. F picks it up again.

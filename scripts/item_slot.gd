@@ -7,6 +7,7 @@ signal dropped(from_index: int)
 var index := 0
 var item := ""
 var amount := 0
+var left := -1.0  # how much is left in a tool, 0 to 1; below 0 for anything else
 var number := 0  # hotbar key shown in the corner (0 = none)
 var selected := false
 var held := false  # being dragged right now
@@ -24,10 +25,13 @@ func _init() -> void:
 		add_theme_stylebox_override(state, style)
 
 
-func show_item(id: String, how_many: int) -> void:
+func show_item(id: String, how_many: int, tool_left := -1.0) -> void:
+	left = tool_left
 	item = id
 	amount = how_many
 	tooltip_text = "" if id == "" else Items.title(id)
+	if left >= 0.0:
+		tooltip_text += "\n%d of %d uses left" % [roundi(left * Items.uses(id)), Items.uses(id)]
 	queue_redraw()
 
 
@@ -70,12 +74,21 @@ func _draw() -> void:
 	var font := get_theme_default_font()
 	if item != "":
 		Items.draw_icon(self, item, size / 2.0, size.x * 0.62)
-		if amount > 1 or item in ["bow", "can"]:
-			var at := Vector2(0, size.y - 8)
+		if amount > 1 or Items.kind_of(item) in ["bow", "can"]:
+			var at := Vector2(0, size.y - (15 if left >= 0.0 else 8))
 			draw_string_outline(font, at, str(amount), HORIZONTAL_ALIGNMENT_RIGHT, size.x - 8, 20, 7, Look.INK)
 			draw_string(font, at, str(amount), HORIZONTAL_ALIGNMENT_RIGHT, size.x - 8, 20, Color.WHITE)
+	if item != "" and left >= 0.0:
+		draw_wear(self, Rect2(12, size.y - 14, size.x - 24, 7), left)
 	if number > 0:
 		draw_string(font, Vector2(9, 20), str(number), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(Look.CREAM, 0.75))
+
+
+## The little bar that shows how worn a tool is.
+static func draw_wear(on: CanvasItem, where: Rect2, how_much: float) -> void:
+	on.draw_rect(where.grow(1.5), Look.INK)
+	var color := Color(0.46, 0.80, 0.32) if how_much > 0.5 else Color(0.97, 0.76, 0.25) if how_much > 0.2 else Color(0.93, 0.28, 0.20)
+	on.draw_rect(Rect2(where.position, Vector2(maxf(where.size.x * how_much, 2.0), where.size.y)), color)
 
 
 func _gloss() -> StyleBoxFlat:

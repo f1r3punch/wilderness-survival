@@ -2,6 +2,8 @@ class_name Camper
 extends Node3D
 ## The camper's body and all its movement. Every frame it works out a target pose (walking,
 ## idling, or part-way through an action) and eases every joint toward it.
+## The player is the woman modelled in tools/blender/make_camper.py (see Woman, which bends her
+## bones); anyone given other `colors`, like the trader, still has the simple body built here.
 
 signal footstep(running: bool)
 
@@ -65,16 +67,16 @@ const ACTIONS := {
 		[0.50, {"ar": -1.25, "er": -1.85, "al": -1.25, "el": -1.85, "yr": 0.9, "yl": -0.9, "lean": 0.1, "nod": -0.35, "hr": -1.25, "hl": -0.95, "kr": 2.1, "kl": 1.9, "y": -0.24, "tool": 0.6}],
 		[0.80, {"ar": -1.35, "er": -1.9, "al": -1.35, "el": -1.9, "yr": 0.9, "yl": -0.9, "lean": 0.0, "nod": -0.5, "hr": -1.25, "hl": -0.95, "kr": 2.1, "kl": 1.9, "y": -0.24, "tool": 0.6}]]},
 	"eat": {"time": 1.1, "keys": [
-		[0.22, {"al": -1.25, "el": -1.85, "yl": -0.9, "nod": 0.12}],
-		[0.36, {"al": -1.25, "el": -1.80, "yl": -0.9, "nod": -0.06}],
-		[0.50, {"al": -1.25, "el": -1.88, "yl": -0.9, "nod": 0.12}],
-		[0.64, {"al": -1.25, "el": -1.80, "yl": -0.9, "nod": -0.06}],
-		[0.80, {"al": -1.20, "el": -1.85, "yl": -0.9, "nod": 0.10}]]},
+		[0.22, {"al": -1.10, "el": -1.85, "yl": -0.9, "nod": 0.12}],
+		[0.36, {"al": -1.10, "el": -1.80, "yl": -0.9, "nod": -0.06}],
+		[0.50, {"al": -1.10, "el": -1.88, "yl": -0.9, "nod": 0.12}],
+		[0.64, {"al": -1.10, "el": -1.80, "yl": -0.9, "nod": -0.06}],
+		[0.80, {"al": -1.05, "el": -1.85, "yl": -0.9, "nod": 0.10}]]},
 }
 
 const LEG_JOINTS: Array[String] = ["hr", "hl", "kr", "kl", "y"]
 
-var colors := {}  # clothes other than the usual ones; "hat" adds a straw hat and a moustache
+var colors := {}  # clothes for the simple body; "hat" adds a straw hat and a moustache
 var hand := Node3D.new()  # right hand, holds tools
 var off_hand := Node3D.new()  # left hand, holds food
 var tool_kind := ""  # "", "axe", "pickaxe", "spear", "bow" or "rod"
@@ -98,9 +100,16 @@ var _glance := 0.0
 var _glance_wait := 3.0
 var _last_yaw := 0.0
 var _turn := 0.0
+var _woman: Woman
 
 
 func _ready() -> void:
+	if colors.is_empty():
+		_woman = Woman.new()
+		add_child(_woman)
+		_woman.add_child(hand)
+		_woman.add_child(off_hand)
+		return
 	var shirt := Make.mat(colors.get("shirt", Color(0.85, 0.36, 0.20)))
 	var pants := Make.mat(colors.get("pants", Color(0.20, 0.28, 0.45)))
 	var skin := Make.mat(Color(0.95, 0.72, 0.53))
@@ -163,6 +172,11 @@ func play(action: String) -> void:
 	_progress = 0.0
 
 
+## The action being done, and how far through it is (0 to 1).
+func doing() -> Array:
+	return [_action, _progress]
+
+
 func acting() -> bool:
 	return _action != ""
 
@@ -185,6 +199,12 @@ func animate(delta: float, speed: float, running: bool, yaw: float) -> void:
 	var ease_ := 1.0 - exp(-snap * delta)
 	for joint: String in _pose:
 		_pose[joint] = lerpf(_pose[joint], target[joint], ease_)
+	if _woman:
+		_blink -= delta
+		if _blink < -0.13:
+			_blink = randf_range(1.8, 4.5)
+		_woman.bend(self, _pose, delta, clampf(speed, 0.0, 1.0), _blink < 0.0)
+		return
 	_apply()
 	_blink_eyes(delta)
 
@@ -210,12 +230,12 @@ func _moving_pose(delta: float, speed: float, running: bool) -> Dictionary:
 
 	# Walking and running: opposite arms and legs, a hop in every step.
 	var before := _stride
-	_stride += speed * delta * (9.6 if not running else 8.0)
+	_stride += speed * delta * (10.4 if not running else 8.0)
 	if go > 0.3 and floorf(before / PI + 0.5) != floorf(_stride / PI + 0.5):
 		footstep.emit(running)
 	var s := sin(_stride)
 	var c := cos(_stride)
-	var reach := (0.62 if not running else 0.95) * go
+	var reach := (0.68 if not running else 0.95) * go
 	p["hr"] = -s * reach
 	p["hl"] = s * reach
 	p["kr"] = maxf(c, 0.0) * (0.8 if not running else 1.5) * go
@@ -245,7 +265,7 @@ func _moving_pose(delta: float, speed: float, running: bool) -> Dictionary:
 	if fishing:
 		var tug := sin(_time * 34.0) * 0.07 if biting else 0.0
 		p.merge({"ar": -0.85 + tug, "er": -0.65, "al": -0.95 + tug, "el": -0.85, "yl": -0.95, "yr": 0.25,
-				"lean": 0.08 if not biting else -0.12, "tool": 0.85 + sin(_time * 1.3) * 0.03 + tug * 2.0, "look": 0.0, "nod": 0.12}, true)
+				"lean": 0.08 if not biting else -0.12, "tool": 0.6 + sin(_time * 1.3) * 0.03 + tug * 2.0, "look": 0.0, "nod": 0.12}, true)
 	return p
 
 

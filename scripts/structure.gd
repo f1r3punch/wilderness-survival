@@ -18,6 +18,9 @@ const KINDS := {
 	"tent": {"slot": "free", "footprint": 1.45, "spawn": true},
 	"bed": {"slot": "furniture", "footprint": 1.1, "half": Vector2(0.55, 1.0), "spawn": true},
 	"chest": {"slot": "furniture", "footprint": 0.7, "half": Vector2(0.5, 0.35)},
+	"worktable": {"slot": "furniture", "footprint": 1.0, "half": Vector2(0.8, 0.42)},
+	"furnace": {"slot": "furniture", "footprint": 0.95, "half": Vector2(0.6, 0.55)},
+	"bench": {"slot": "furniture", "footprint": 1.0, "half": Vector2(0.75, 0.42)},
 	"scarecrow": {"slot": "free", "footprint": 0.5},
 	"floor": {"slot": "floor", "footprint": 1.75},
 	"wall": {"slot": "edge", "footprint": 1.3},
@@ -223,6 +226,12 @@ func _build() -> void:
 			_door_block = _block(Vector3(DOOR_WIDE, DOOR_TALL, 0.12), Vector3(0, DOOR_TALL / 2.0, 0))
 		"bed":
 			_block(Vector3(1.05, 0.5, 1.95), Vector3(0, 0.25, 0))
+		"worktable":
+			_block(Vector3(1.55, 0.86, 0.75), Vector3(0, 0.43, 0))
+		"bench":
+			_block(Vector3(1.45, 0.86, 0.75), Vector3(0, 0.43, 0))
+		"furnace":
+			_block(Vector3(1.15, 1.5, 1.0), Vector3(0, 0.75, 0))
 		"scarecrow":
 			_block(Vector3(0.3, 1.6, 0.3), Vector3(0, 0.8, 0))
 		"chest":
@@ -252,6 +261,12 @@ func _pieces() -> Array:
 			return _bed_pieces()
 		"chest":
 			return _chest_pieces()
+		"worktable":
+			return _table_pieces()
+		"bench":
+			return _bench_pieces()
+		"furnace":
+			return _furnace_pieces()
 		"scarecrow":
 			return _scarecrow_pieces()
 	return _roof_pieces()
@@ -417,6 +432,104 @@ func _chest_pieces() -> Array:
 		out.append([Make.box(Vector3(0.08, 0.5, 0.62)), trim, Vector3(x, 0.25, 0)])
 		out.append([Make.cylinder(0.32, 0.32, 0.08, 12), trim, Vector3(x, 0.49, 0), Vector3(0, 0, PI / 2.0), Vector3(0.75, 1, 1)])
 	out.append([Make.box(Vector3(0.16, 0.2, 0.06)), gold, Vector3(0, 0.46, 0.32)])
+	return out
+
+
+## A stout table with a shelf below, thick boards on top and tools lying about.
+func _table_pieces() -> Array:
+	var tones: Array[Material] = [Make.wood(Color(0.78, 0.54, 0.31)), Make.wood(Color(0.70, 0.47, 0.26))]
+	var dark := Make.wood(Color(0.43, 0.27, 0.16))
+	var iron := Make.mat(Color(0.52, 0.55, 0.62), 0.35)
+	var out: Array = []
+	for i in 4:
+		out.append([Make.box(Vector3(0.19, 0.1, 1.6)), tones[i % 2], Vector3(0, 0.82, -0.3 + i * 0.2), Vector3(0, PI / 2.0, 0)])
+	for x in [-0.66, 0.66]:
+		for z in [-0.28, 0.28]:
+			out.append([Make.box(Vector3(0.13, 0.78, 0.13)), dark, Vector3(x, 0.39, z)])
+		out.append([Make.box(Vector3(0.09, 0.1, 0.6)), dark, Vector3(x, 0.7, 0)])
+	out.append([Make.box(Vector3(0.52, 0.05, 1.36)), tones[1], Vector3(0, 0.24, 0), Vector3(0, PI / 2.0, 0)])
+	out.append([Make.cylinder(0.08, 0.08, 1.0, 9), Make.wood(Color(0.55, 0.36, 0.2)), Vector3(-0.1, 0.35, -0.08), Vector3(0, 0, PI / 2.0)])
+	# A back board with tools hung on it.
+	out.append([Make.box(Vector3(0.06, 0.5, 1.6)), tones[1], Vector3(0, 1.14, -0.36), Vector3(0, PI / 2.0, 0)])
+	for x in [-0.72, 0.72]:
+		out.append([Make.box(Vector3(0.1, 0.62, 0.1)), dark, Vector3(x, 1.12, -0.37)])
+	out.append([Make.cylinder(0.02, 0.022, 0.36, 7), dark, Vector3(-0.45, 1.1, -0.3)])
+	out.append([Make.box(Vector3(0.2, 0.09, 0.08)), iron, Vector3(-0.45, 1.28, -0.29)])
+	out.append([Make.box(Vector3(0.42, 0.13, 0.015)), iron, Vector3(0.12, 1.16, -0.31), Vector3(0, 0, -0.12)])
+	out.append([Make.box(Vector3(0.12, 0.16, 0.04)), dark, Vector3(0.37, 1.13, -0.31), Vector3(0, 0, -0.12)])
+	# A vice at one end, and a hammer left lying.
+	out.append([Make.box(Vector3(0.12, 0.17, 0.2)), iron, Vector3(0.6, 0.95, 0.14)])
+	out.append([Make.box(Vector3(0.05, 0.17, 0.2)), iron, Vector3(0.74, 0.95, 0.14)])
+	out.append([Make.cylinder(0.018, 0.018, 0.2, 7), iron, Vector3(0.82, 0.93, 0.14), Vector3(0, 0, PI / 2.0)])
+	out.append([Make.cylinder(0.022, 0.026, 0.4, 7), dark, Vector3(-0.3, 0.9, 0.12), Vector3(0, 0.5, PI / 2.0)])
+	out.append([Make.box(Vector3(0.1, 0.09, 0.22)), iron, Vector3(-0.47, 0.92, 0.21), Vector3(0, 0.5, 0)])
+	return out
+
+
+## A bench with a round grindstone at one end, for sharpening and mending.
+func _bench_pieces() -> Array:
+	var tones: Array[Material] = [Make.wood(Color(0.72, 0.50, 0.30)), Make.wood(Color(0.64, 0.43, 0.25))]
+	var dark := Make.wood(Color(0.38, 0.25, 0.16))
+	var stone := Make.mat(Color(0.66, 0.64, 0.62), 0.9)
+	var iron := Make.mat(Color(0.52, 0.55, 0.62), 0.35)
+	var cloth := Make.mat(Color(0.74, 0.28, 0.20))
+	var out: Array = []
+	for i in 3:
+		out.append([Make.box(Vector3(0.2, 0.09, 0.95)), tones[i % 2], Vector3(-0.26, 0.74, -0.21 + i * 0.21), Vector3(0, PI / 2.0, 0)])
+	for x in [-0.66, 0.12]:
+		for z in [-0.24, 0.24]:
+			out.append([Make.box(Vector3(0.11, 0.7, 0.11)), dark, Vector3(x, 0.35, z)])
+	# The grindstone in its frame.
+	for z in [-0.17, 0.17]:
+		out.append([Make.box(Vector3(0.09, 0.86, 0.08)), dark, Vector3(0.34, 0.41, z), Vector3(0, 0, 0.28)])
+		out.append([Make.box(Vector3(0.09, 0.86, 0.08)), dark, Vector3(0.62, 0.41, z), Vector3(0, 0, -0.28)])
+	out.append([Make.cylinder(0.34, 0.34, 0.15, 24), stone, Vector3(0.48, 0.8, 0), Vector3(PI / 2.0, 0, 0)])
+	out.append([Make.cylinder(0.08, 0.08, 0.18, 12), dark, Vector3(0.48, 0.8, 0), Vector3(PI / 2.0, 0, 0)])
+	out.append([Make.cylinder(0.02, 0.02, 0.5, 8), iron, Vector3(0.48, 0.8, 0.06), Vector3(PI / 2.0, 0, 0)])
+	out.append([Make.box(Vector3(0.05, 0.22, 0.04)), iron, Vector3(0.48, 0.71, 0.31)])
+	out.append([Make.cylinder(0.025, 0.025, 0.13, 8), dark, Vector3(0.48, 0.62, 0.37), Vector3(PI / 2.0, 0, 0)])
+	# A half-mended axe, a rag and a pot of nails.
+	out.append([Make.cylinder(0.02, 0.024, 0.55, 7), dark, Vector3(-0.32, 0.81, 0.08), Vector3(0, 0.25, PI / 2.0)])
+	out.append([Make.box(Vector3(0.12, 0.04, 0.17)), iron, Vector3(-0.55, 0.815, 0.08), Vector3(0, 0.25, 0)])
+	out.append([Make.box(Vector3(0.2, 0.025, 0.16)), cloth, Vector3(0.02, 0.8, 0.14), Vector3(0, 0.5, 0)])
+	out.append([Make.cylinder(0.075, 0.06, 0.13, 12), Make.mat(Color(0.62, 0.36, 0.22)), Vector3(-0.05, 0.85, -0.2)])
+	out.append([Make.cylinder(0.06, 0.06, 0.02, 10), iron, Vector3(-0.05, 0.91, -0.2)])
+	return out
+
+
+## Stones piled around a fire, with a chimney.
+func _furnace_pieces() -> Array:
+	var tones: Array[Material] = [Make.mat(Color(0.54, 0.52, 0.54)), Make.mat(Color(0.46, 0.44, 0.47)), Make.mat(Color(0.60, 0.55, 0.51))]
+	var gap := Make.mat(Color(0.30, 0.27, 0.27))
+	var soot := Make.mat(Color(0.06, 0.04, 0.04), 1.0)
+	var ember := Make.mat(Color(1.0, 0.42, 0.10))
+	ember.emission_enabled = true
+	ember.emission = Color(1.0, 0.36, 0.08)
+	ember.emission_energy_multiplier = 2.2
+	var out: Array = [[Make.cylinder(0.42, 0.54, 1.0, 14), gap, Vector3(0, 0.5, 0)], [Make.cylinder(0.2, 0.4, 0.42, 12), gap, Vector3(0, 1.18, 0)]]
+	var n := 0
+	for ring in 5:
+		var r := 0.54 - ring * 0.025
+		for k in 11:
+			var a := (k + 0.5 * (ring % 2)) * TAU / 11.0
+			var mouth := absf(wrapf(a - PI / 2.0, -PI, PI)) < 0.42 and ring < 3
+			if mouth:
+				continue
+			out.append([Make.rock(120 + n % 7, 0.17), tones[n % 3], Vector3(cos(a) * r, 0.12 + ring * 0.2, sin(a) * r), Vector3(0, -a, 0), Vector3(0.72, 0.68, 1.05)])
+			n += 1
+	for ring in 4:
+		var r := 0.40 - ring * 0.055
+		for k in 7:
+			var a := (k + 0.5 * (ring % 2)) * TAU / 7.0
+			out.append([Make.rock(120 + n % 7, 0.15), tones[n % 3], Vector3(cos(a) * r, 1.06 + ring * 0.15, sin(a) * r), Vector3(0, -a, 0), Vector3(0.75, 0.62, 1.1)])
+			n += 1
+	out.append([Make.cylinder(0.14, 0.14, 0.03, 12), soot, Vector3(0, 1.58, 0)])
+	out.append([Make.sphere(0.25, 14), soot, Vector3(0, 0.3, 0.4), Vector3.ZERO, Vector3(0.95, 1.15, 0.6)])
+	for k in 6:
+		out.append([Make.rock(130 + k, 0.075), ember, Vector3(-0.15 + k * 0.06, 0.13 + (k % 2) * 0.04, 0.53)])
+	# A lintel over the mouth and a hearth stone.
+	out.append([Make.rock(141, 0.3), tones[2], Vector3(0, 0.67, 0.49), Vector3.ZERO, Vector3(1.2, 0.36, 0.5)])
+	out.append([Make.rock(144, 0.36), tones[1], Vector3(0, 0.02, 0.62), Vector3.ZERO, Vector3(1.1, 0.2, 0.55)])
 	return out
 
 

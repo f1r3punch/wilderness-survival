@@ -1,0 +1,94 @@
+extends SceneTree
+## Lays models out in a row under the game's light and saves a picture, to check them after changing them:
+##   godot --path . -s res://tools/preview.gd -- <picture.png> <turn in degrees> axe iron_axe ...
+
+func _initialize() -> void:
+	_run()
+
+
+func _run() -> void:
+	var args := OS.get_cmdline_user_args()
+	var ids := args.slice(2)
+	await process_frame
+	var view := SubViewport.new()
+	view.size = Vector2i(230 * ids.size(), 640)
+	view.own_world_3d = true
+	view.msaa_3d = Viewport.MSAA_4X
+	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(view)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.36, 0.45, 0.28)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.62, 0.62, 0.80)
+	env.ambient_light_energy = 0.7
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	var world := WorldEnvironment.new()
+	world.environment = env
+	view.add_child(world)
+	var sun := DirectionalLight3D.new()
+	sun.light_color = Color(1.0, 0.82, 0.62)
+	sun.light_energy = 1.3
+	sun.rotation = Vector3(-0.6, -0.8, 0)
+	sun.shadow_enabled = true
+	view.add_child(sun)
+	var camera := Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 2.3
+	camera.position = Vector3(0, 0.35, 10)
+	view.add_child(camera)
+	if ids[0] == "camper":  # seen from all around, and her face
+		view.size = Vector2i(1800, 900)
+		camera.size = 1.8
+		camera.position = Vector3(0.15, 0.87, 10)
+		for i in 5:
+			var her: Node3D = load("res://models/camper.glb").instantiate()
+			her.rotation.y = [0.0, 0.8, PI / 2, PI, 0.35][i]
+			her.position = Vector3(-1.35 + i * 0.62, 0, 0)
+			if i == 4:
+				her.scale = Vector3.ONE * 4.6
+				her.position = Vector3(1.28, -6.3, 0)
+			view.add_child(her)
+		ids = []
+	if not ids.is_empty() and ids[0] == "poses":  # every action at three moments, with the tool it goes with
+		var sheet := [["", ""], ["walk", ""], ["run", ""], ["walk", "axe"], ["chop", "axe"], ["mine", "iron_pickaxe"], ["thrust", "iron_spear"], ["throw", "spear"], ["shoot", "bow"],
+				["fish", "iron_rod"], ["reel", "rod"], ["pour", "iron_can"], ["pickup", ""], ["gather", ""], ["drink", ""], ["eat", "berries"], ["hurt", ""], ["", "cooked_fish"]]
+		sheet = sheet.slice(int(ids[1]), int(ids[1]) + 6)
+		view.size = Vector2i(1800, 1000)
+		camera.size = 4.6
+		camera.position = Vector3(0, 7.7, 10)
+		camera.rotation.x = -0.55
+		for i in sheet.size():
+			for k in 3:
+				var her := Camper.new()
+				her.position = Vector3(-3.7 + (i % 3) * 2.85 + k * 0.85, 0.35, 1.2 - 3.4 * floorf(i / 3.0))
+				her.rotation.y = deg_to_rad(float(args[1]))
+				view.add_child(her)
+				var id: String = sheet[i][1]
+				her.tool_kind = Items.kind_of(id)
+				her.holding_food = Items.food(id) > 0
+				if her.tool_kind != "":
+					her.hand.add_child(HeldTool.build(id))
+				elif id != "":
+					her.off_hand.add_child(HeldTool.build_food(id))
+				var what: String = sheet[i][0]
+				her.fishing = what == "fish"
+				for n in 60:
+					if Camper.ACTIONS.has(what):
+						var keys: Array = Camper.ACTIONS[what]["keys"]
+						her._action = what
+						her._progress = keys[mini(k, keys.size() - 1)][0] - 0.02
+					her._stride = [0.0, 0.8, 1.57][k]
+					her._glance_wait = 9.0
+					her.animate(0.016, 0.0 if what not in ["walk", "run"] else 1.0 if what == "walk" else 1.7, what == "run", 0.0)
+		ids = []
+	for i in ids.size():
+		var it := HeldTool.build(ids[i])
+		it.position.x = (i - (ids.size() - 1) / 2.0) * 0.83
+		it.rotation.y = deg_to_rad(float(args[1]))
+		view.add_child(it)
+	for i in 3:
+		await process_frame
+	await RenderingServer.frame_post_draw
+	view.get_texture().get_image().save_png(args[0])
+	quit()

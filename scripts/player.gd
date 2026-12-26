@@ -120,7 +120,7 @@ func hold(id: String) -> void:
 	if _food:
 		_food.queue_free()
 		_food = null
-	body.tool_kind = id if Items.is_tool_item(id) else ""
+	body.tool_kind = Items.kind_of(id)
 	body.holding_food = Items.food(id) > 0
 	if body.tool_kind != "":
 		_tool = HeldTool.build(id)
@@ -132,7 +132,7 @@ func hold(id: String) -> void:
 
 ## Uses whatever is in hand.
 func swing() -> void:
-	body.play(SWINGS.get(_held_id, "gather"))
+	body.play(SWINGS.get(Items.kind_of(_held_id), "gather"))
 
 
 func play(action: String) -> void:

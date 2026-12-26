@@ -1,0 +1,189 @@
+class_name Woman
+extends Node3D
+## The camper herself: models/camper.glb, whose bones are bent to match Camper's poses.
+## All directions here are hers: x to her left, y up, z forward.
+
+const MODEL := preload("res://models/camper.glb")
+const GRIP := Vector3(0.024, -0.070, 0.0)  # middle of the closed fist from the wrist, toward the palm
+const UPPER := 0.26  # shoulder to elbow
+const LOWER := 0.297  # elbow to the middle of the fist
+const EYES_SHUT := 0.95
+
+## Where the left hand holds on, along the tool, for things done with both hands.
+const LEFT_GRIP := {"chop": -0.13, "mine": -0.13, "reel": -0.15, "cast": -0.15}
+
+var _bones: Skeleton3D
+var _index := {}
+var _rest := {}  # bone -> where it is when she stands straight
+var _turned := {}  # bone -> which way its axes point then
+var _parent := {}
+var _now := {}  # bone -> how it's turned this frame
+var _at := {}  # bone -> where it is this frame
+var _both := 0.0  # how much the left hand is holding the tool too
+var _along := -0.13
+var _fist := {"r": 0.2, "l": 0.2}
+var _palm_up := 0.0
+var _tail := Vector2.ZERO
+var _tail_speed := Vector2.ZERO
+var _hips_y := 0.93
+
+
+func _ready() -> void:
+	scale = Vector3.ONE * 1.06
+	var model := MODEL.instantiate()
+	add_child(model)
+	_bones = model.find_children("*", "Skeleton3D", true, false)[0]
+	for i in _bones.get_bone_count():
+		var id := _bones.get_bone_name(i)
+		var rest := _bones.get_bone_global_rest(i)
+		_index[id] = i
+		_rest[id] = rest.origin
+		_turned[id] = rest.basis.orthonormalized()
+		var p := _bones.get_bone_parent(i)
+		_parent[id] = "" if p < 0 else String(_bones.get_bone_name(p))
+
+
+## Turns a bone to face `way`, and works out where that puts it.
+func _face(id: String, way: Basis) -> void:
+	_now[id] = way
+	var up: String = _parent[id]
+	if up != "":
+		_at[id] = _at[up] + (_now[up] as Basis) * (_rest[id] - _rest[up])
+		way = ((_now[up] as Basis) * (_turned[up] as Basis)).inverse() * way
+	_bones.set_bone_pose_rotation(_index[id], (way * (_turned[id] as Basis)).get_rotation_quaternion())
+
+
+func _turn(x: float, y := 0.0, z := 0.0) -> Basis:
+	return Basis.from_euler(Vector3(x, y, z))
+
+
+func bend(who: Camper, pose: Dictionary, delta: float, speed: float, blink: bool) -> void:
+	var doing := who.doing()
+	var action: String = doing[0]
+	var ease_ := 1.0 - exp(-18.0 * delta)
+	var lean: float = pose["lean"]
+	var twist: float = pose["twist"]
+	var roll: float = pose["roll"]
+
+	# Legs first: her hips are as high as the straighter leg lets them be, so a foot is always down.
+	var legs := {}
+	var tall := {}
+	for k: String in ["r", "l"]:
+		var side := -1.0 if k == "r" else 1.0
+		var open := _turn(0, side * 0.10, side * 0.025)
+		var thigh := open * _turn(pose["h" + k])
+		var shin := open * _turn(pose["h" + k] + pose["k" + k])
+		legs[k] = [thigh, shin, open]
+		tall[k] = -(thigh * (_rest["knee_r"] - _rest["leg_r"]) + shin * (_rest["foot_r"] - _rest["knee_r"])).y
+	var most := maxf(tall["r"], tall["l"])
+	var under := 0.0
+	for k: String in ["r", "l"]:
+		var slope: float = pose["h" + k] + pose["k" + k]
+		var lifted := smoothstep(0.02, 0.16, most - tall[k])
+		var pitch := maxf(slope - 0.5, 0.0) + minf(slope + 0.35, 0.0) * 0.6
+		pitch = lerpf(pitch, clampf(slope * 0.75, -0.25, 1.0), lifted)
+		var foot: Basis = (legs[k][2] as Basis) * _turn(pitch)
+		legs[k].append(foot)
+		for sole: Vector3 in [Vector3(0, -0.085, -0.06), Vector3(0, -0.085, 0.115)]:
+			under = maxf(under, tall[k] - (foot * sole).y)
+	var hop := maxf(pose["y"], 0.0) * 0.45 * speed
+	_hips_y = lerpf(_hips_y, under + hop, 1.0 - exp(-40.0 * delta))
+
+	var hips := Vector3(roll * 0.25, _hips_y, -sin(maxf(lean, 0.0)) * 0.10 * (1.0 - speed))
+	_at["hips"] = hips
+	_bones.set_bone_pose_position(_index["hips"], hips)
+	_face("hips", _turn(lean * 0.35, twist * (0.35 if action != "" else -0.4), roll * 0.4))
+	_face("spine", _turn(lean * 0.65, twist * 0.45, roll * 0.7))
+	_face("chest", _turn(lean, twist, roll))
+	_face("head", (_now["chest"] as Basis) * _turn(pose["nod"], pose["look"] - twist * 0.7))
+	_face("lids", (_now["head"] as Basis) * _turn(EYES_SHUT if blink else 0.0))
+	for k: String in ["r", "l"]:
+		_face("leg_" + k, legs[k][0])
+		_face("knee_" + k, legs[k][1])
+		_face("foot_" + k, legs[k][3])
+
+	# The right arm, and the tool: the fist turns with it as far as a wrist can.
+	var tool_ := who.tool_kind != ""
+	var chest: Basis = _now["chest"]
+	var arm := chest * _turn(pose["ar"], pose["yr"] * 0.6, -pose["or"])
+	var fore := arm * _turn(pose["er"])
+	var angle: float = pose["tool"] - pose["ar"] - pose["er"] - lean
+	_face("arm_r", arm)
+	_face("elbow_r", fore)
+	_face("hand_r", fore * _turn(clampf(wrapf(angle - PI / 2, -PI, PI), -0.7, 0.7) if tool_ else 0.0))
+	who.hand.transform = Transform3D(fore * _turn(angle), _at["hand_r"] + (_now["hand_r"] as Basis) * GRIP)
+
+	# The left arm, which joins in when a tool takes two hands.
+	var pull: bool = who.tool_kind == "bow" and action == "shoot" and doing[1] < 0.50
+	var wants: bool = tool_ and (action in LEFT_GRIP or who.fishing or pull)
+	_both = lerpf(_both, 1.0 if wants else 0.0, ease_)
+	if wants and not pull:
+		_along = lerpf(_along, LEFT_GRIP.get(action, -0.15), ease_)
+	arm = chest * _turn(pose["al"], pose["yl"] * 0.6, pose["ol"])
+	fore = arm * _turn(pose["el"])
+	_palm_up = lerpf(_palm_up, 1.0 if who.holding_food or action == "eat" else 0.0, ease_)
+	var palm := fore * Basis(Vector3.UP, _palm_up * PI / 2)
+	if _both > 0.01:
+		var tool_at: Transform3D = who.hand.transform
+		var hold: Vector3 = tool_at * Vector3(0, _along, 0)
+		if who.tool_kind == "bow":
+			hold = tool_at * Vector3(0, 0, -lerpf(0.24, 0.50, smoothstep(0.16, 0.42, doing[1])))
+		elif who.tool_kind == "rod":
+			hold = tool_at * Vector3(0, _along, _along * 0.27)
+		var reach := _reach(hold, tool_at.basis.y)
+		arm = Basis(Quaternion(arm).slerp(Quaternion(reach[0]), _both))
+		fore = Basis(Quaternion(fore).slerp(Quaternion(reach[1]), _both))
+		palm = Basis(Quaternion(palm).slerp(Quaternion(reach[2]), _both))
+	_face("arm_l", arm)
+	_face("elbow_l", fore)
+	_face("hand_l", palm)
+	var at := Vector3(-GRIP.x, GRIP.y, 0)
+	if _palm_up > 0.5:  # food sits on the open palm
+		at += Vector3(-0.045, 0, 0)
+	who.off_hand.transform = Transform3D(fore.scaled_local(Vector3.ONE * 0.75), _at["hand_l"] + palm * at - fore * Vector3(0, -0.1, 0.04) * 0.75)
+
+	_fist["r"] = lerpf(_fist["r"], 1.0 if tool_ else 0.22 + 0.25 * speed, ease_)
+	_fist["l"] = lerpf(_fist["l"], 1.0 if wants else 0.32 if _palm_up > 0.5 else 0.22 + 0.25 * speed, ease_)
+	for k: String in ["r", "l"]:
+		var way := 1.0 if k == "r" else -1.0
+		var base: Basis = _now["hand_" + k]
+		_face("knuckle_" + k, base * _turn(0, 0, way * _fist[k] * 1.25))
+		_face("finger_" + k, base * _turn(0, 0, way * _fist[k] * 2.85))
+
+	_swing_tail(delta, speed, lean)
+
+
+## Points the left arm so its fist closes round `hold`, on something running along `shaft`.
+## Gives the upper arm, forearm and hand.
+func _reach(hold: Vector3, shaft: Vector3) -> Array:
+	var chest: Basis = _now["chest"]
+	var shoulder: Vector3 = _at["chest"] + chest * (_rest["arm_l"] - _rest["chest"])
+	var out: Array = []
+	var target := hold
+	for tries in 2:
+		var to := target - shoulder
+		var far := clampf(to.length(), 0.12, UPPER + LOWER - 0.004)
+		to = to.normalized()
+		var bend_ := acos(clampf((UPPER * UPPER + far * far - LOWER * LOWER) / (2.0 * UPPER * far), -1.0, 1.0))
+		var down := chest * Vector3(0.55, -1.0, -0.25)  # where the elbow would rather be
+		down = (down - to * down.dot(to)).normalized()
+		var a := to * cos(bend_) + down * sin(bend_)
+		var f := (to * far - a * UPPER).normalized()
+		var z := (f - a * f.dot(a)).normalized()
+		var x := (-a).cross(z)
+		var grip_z := (shaft - f * shaft.dot(f)).normalized()
+		out = [Basis(x, -a, z), Basis(x, -f, x.cross(-f)), Basis((-f).cross(grip_z), -f, grip_z)]
+		target = hold + (out[2] as Basis) * Vector3(GRIP.x, 0, 0)
+	return out
+
+
+## Her ponytail lags behind: a weight on a spring.
+func _swing_tail(delta: float, speed: float, lean: float) -> void:
+	var step := minf(delta, 0.033)
+	var bounce := sin(_hips_y * 60.0) * 0.10 * speed
+	var want := Vector2(0.28 * speed + bounce - lean * 0.5, -(_now["chest"] as Basis).get_euler().y * 0.35)
+	_tail_speed += ((want - _tail) * 90.0 - _tail_speed * 9.0) * step
+	_tail = (_tail + _tail_speed * step).clampf(-0.7, 0.7)
+	var head: Basis = _now["head"]
+	_face("tail1", head * _turn(_tail.x * 0.6, 0, _tail.y * 0.6))
+	_face("tail2", head * _turn(_tail.x * 1.3, 0, _tail.y * 1.3))

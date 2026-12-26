@@ -9,6 +9,7 @@ var tall := 1.0
 var loot := {}  # left behind when it's caught: item -> how many
 var tough := 1  # hits it takes
 var health := 1.0
+var blow := 1.0  # how hard the hit that is landing now is; iron hits harder
 var mends := 40.0  # seconds without a hit before it starts to get better; 0 = looks after itself
 var bar_high := 1.6  # how far above it the health bar floats
 var bar_wide := 1.1
@@ -24,7 +25,7 @@ func set_tough(hits: int) -> void:
 
 ## Takes one hit. True if it's still going.
 func hurt() -> bool:
-	health -= 1.0
+	health -= blow
 	_unhurt_for = 0.0
 	return health > 0.01
 

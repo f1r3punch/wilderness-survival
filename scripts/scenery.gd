@@ -9,6 +9,8 @@ const FLOWER_TALL := 0.22
 const DEN := Vector2(22.0, -25.0)  # the bear's cave
 const MEADOW := Vector2(21.0, 24.0)  # an open field the deer like
 const FAR_MEADOWS: Array[Vector2] = [Vector2(-52.0, 14.0), Vector2(8.0, 62.0), Vector2(57.0, -14.0)]
+const MINES: Array[Vector2] = [Vector2(-60.0, -26.0), Vector2(62.0, 22.0), Vector2(-24.0, 64.0)]  # iron, each guarded by wolves
+const DEN_IRON: Array[Vector2] = [Vector2(25.0, -21.0), Vector2(17.8, -27.6)]  # and beside the bear
 const STONE_CIRCLE := Vector2(-6.0, -60.0)  # an old ring of standing stones to find
 const OUTER_BUSHES: Array[Vector2] = [Vector2(17.5, 27.5), Vector2(26.0, 19.5), Vector2(31.0, -6.0), Vector2(2.0, -31.0), Vector2(-3.0, 32.0),
 		Vector2(-46.0, 18.0), Vector2(-57.0, 9.0), Vector2(13.0, 57.0), Vector2(3.0, 67.0), Vector2(52.0, -9.0), Vector2(62.0, -18.0),
@@ -53,6 +55,7 @@ func _ready() -> void:
 	_far_woods()
 	_clear_trading_post()
 	_clear_road()
+	_iron()
 	for h in harvestables:
 		_grid.get_or_add(_cell(h.position.x, h.position.z), []).append(h)
 
@@ -282,6 +285,58 @@ func _clear_road() -> void:
 			if terrain.road_distance(t.origin.x, t.origin.z) < 0.75:
 				t.basis = t.basis.scaled(Vector3.ONE * 0.001)
 				mm.set_instance_transform(i, t)
+
+
+## Rusty veins of iron, only in dangerous places. Done last, so nothing else in the forest moves.
+func _iron() -> void:
+	var spots: Array[Vector2] = DEN_IRON.duplicate()
+	for mine in MINES:
+		for k in 3:
+			spots.append(mine + Vector2.from_angle(0.6 + k * TAU / 3.0) * 2.3)
+	for h in harvestables.duplicate():
+		var at := Vector2(h.position.x, h.position.z)
+		if MINES.any(func(m: Vector2) -> bool: return at.distance_to(m) < 5.2) or DEN_IRON.any(func(m: Vector2) -> bool: return at.distance_to(m) < 2.6):
+			harvestables.erase(h)
+			h.free()
+	for p in pickups.duplicate():
+		if spots.any(func(s: Vector2) -> bool: return s.distance_to(Vector2(p.position.x, p.position.z)) < 1.6):
+			pickups.erase(p)
+			p.free()
+	for i in spots.size():
+		_vein(spots[i], i)
+
+
+func _vein(at: Vector2, which: int) -> void:
+	var size := 0.85 + 0.12 * (which % 3)
+	var shape := SphereShape3D.new()
+	shape.radius = size * 0.95
+	var node := Harvestable.new()
+	node.setup("iron", shape, size * 0.3, size * 1.1 + 0.9)
+	node.position = _ground(at.x, at.y)
+	add_child(node)
+	harvestables.append(node)
+	var rock := MeshInstance3D.new()
+	rock.mesh = vein_mesh(which % 3, size)
+	rock.rotation.y = which * 1.9
+	node.visual.add_child(rock)
+
+
+## Dark rock with crusts of rust and bright metal breaking through.
+static func vein_mesh(which: int, size: float) -> ArrayMesh:
+	var stone := Make.mat(Color(0.33, 0.29, 0.31), 0.85)
+	var rust := Make.mat(Color(0.76, 0.36, 0.16), 0.6)
+	var shine := Make.mat(Color(0.92, 0.76, 0.64), 0.25)
+	shine.metallic = 0.5
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 700 + which
+	var pieces: Array = [[Make.rock(70 + which, size), stone, Vector3(0, size * 0.32, 0), Vector3.ZERO, Vector3(1.1, 0.95, 1.0)],
+			[Make.rock(80 + which, size * 0.6), stone, Vector3(size * 0.7, size * 0.15, size * 0.35)]]
+	for k in 17:
+		var way := Vector3.UP.rotated(Vector3.RIGHT, rng.randf_range(0.2, 1.45)).rotated(Vector3.UP, k * 2.4)
+		var lump := size * rng.randf_range(0.13, 0.27)
+		pieces.append([Make.rock(90 + k % 6, lump), rust if k % 3 < 2 else shine, Vector3(0, size * 0.32, 0) + way * Vector3(1.1, 0.95, 1.0) * size * 0.9,
+				Vector3(k, k * 0.7, 0), Vector3(1.3, 0.8, 1.0)])
+	return Make.merged(pieces)
 
 
 func _stone_circle() -> void:
@@ -530,11 +585,14 @@ func drop_from_tree(loot: Dictionary, at: Vector3) -> void:
 
 ## Leaves a broken boulder's stones in small piles where it stood.
 func drop_from_boulder(loot: Dictionary, at: Vector3) -> void:
-	var piles := 2
+	var piles: Array = []
+	for item: String in loot:
+		for i in (2 if int(loot[item]) >= 4 else 1):
+			piles.append([item, int(loot[item]) / (2 if int(loot[item]) >= 4 else 1)])
 	var turn := randf() * TAU
-	for i in piles:
-		var a := turn + i * TAU / piles
-		_drop("stone", int(loot["stone"]) / piles, at.x + cos(a) * 0.45, at.z + sin(a) * 0.45)
+	for i in piles.size():
+		var a := turn + i * TAU / piles.size()
+		_drop(piles[i][0], piles[i][1], at.x + cos(a) * 0.45, at.z + sin(a) * 0.45)
 
 
 func _drop(item: String, amount: int, x: float, z: float) -> void:

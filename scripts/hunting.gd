@@ -16,6 +16,9 @@ const PACKS: Array[int] = [2, 3, 3]  # how many wolves in each pack
 const WILD_FROM := 40.0  # wolves never come closer to the campfire than this
 const HOME_RANGE := 26.0  # nor this close to anything that has been built
 
+const GUARDS := 2  # wolves living beside each iron mine out in the wilds
+
+signal spear_broke(item: String)
 signal wolves_warned
 signal wolf_bit(by: Wolf)
 signal landed(at: Vector3)
@@ -86,9 +89,13 @@ func _ready() -> void:
 			turkeys.append(t)
 	crow.hunting = self
 	add_child(crow)
-	for many in PACKS:
+	var mines := Scenery.MINES
+	for i in PACKS.size() + mines.size():
+		var many := PACKS[i] if i < PACKS.size() else GUARDS
 		var pack := WolfPack.new()
 		pack.hunting = self
+		if i >= PACKS.size():
+			pack.post = mines[i - PACKS.size()]
 		packs.append(pack)
 		for k in many:
 			var w := Wolf.new()
@@ -191,12 +198,12 @@ func nearest(at: Vector3, within: float) -> Animal:
 
 
 ## The moment the jab lands. True if it got one.
-func stab() -> bool:
+func stab(power := 1) -> bool:
 	var ahead := player.position + Vector3(sin(player.body.rotation.y), 0, cos(player.body.rotation.y)) * 1.5
 	var b := nearest(ahead, 1.2)
 	if b == null:
 		return false
-	_catch(b)
+	_catch(b, power)
 	return true
 
 
@@ -205,15 +212,15 @@ func flying() -> bool:
 	return _shots.any(func(s: Dictionary) -> bool: return s["kind"] == "spear")
 
 
-func throw(from: Vector3, aim: Vector3) -> void:
-	_launch("spear", from, aim, THROW_RANGE)
+func throw(from: Vector3, aim: Vector3, item := "spear", wear := 0) -> void:
+	_launch("spear", from, aim, THROW_RANGE, item, Items.power(item), wear)
 
 
-func shoot(from: Vector3, aim: Vector3) -> void:
-	_launch("arrow", from, aim, SHOT_RANGE)
+func shoot(from: Vector3, aim: Vector3, item := "arrow", power := 1) -> void:
+	_launch("arrow", from, aim, SHOT_RANGE, item, power)
 
 
-func _launch(kind: String, from: Vector3, aim: Vector3, furthest: float) -> void:
+func _launch(kind: String, from: Vector3, aim: Vector3, furthest: float, item: String, power: int, wear := 0) -> void:
 	# A little help: aiming close to an animal goes for the animal.
 	var b := nearest(aim, 1.3)
 	if b:
@@ -222,9 +229,9 @@ func _launch(kind: String, from: Vector3, aim: Vector3, furthest: float) -> void
 	if b == null and kind == "arrow" and flat.length() < furthest * 0.6:
 		flat = flat.normalized() * furthest * 0.6  # an arrow doesn't drop at your feet
 	var end := (Vector2(from.x, from.z) + flat).limit_length(Player.LIMIT)
-	var node := HeldTool.build(kind)
+	var node := HeldTool.build(item)
 	add_child(node)
-	var shot := {"kind": kind, "node": node, "from": from, "to": ground(end.x, end.y), "flown": 0.0}
+	var shot := {"kind": kind, "node": node, "from": from, "to": ground(end.x, end.y), "flown": 0.0, "item": item, "power": power, "wear": wear}
 	_shots.append(shot)
 	_place_shot(shot, 0.0)
 
@@ -266,7 +273,7 @@ func _fly(shot: Dictionary, delta: float) -> void:
 		var p := _path(shot, t)
 		var b := nearest(p, 0.6)
 		if b and p.y - b.position.y < b.tall:
-			_catch(b)
+			_catch(b, shot["power"])
 			_land(shot, p, true)
 			return
 		if t >= 1.0 or _stopped(p):
@@ -281,7 +288,12 @@ func _land(shot: Dictionary, at: Vector3, hit: bool) -> void:
 	var node: Node3D = shot["node"]
 	if shot["kind"] == "spear":
 		node.queue_free()
-		_leave_spear(at)
+		if hit:
+			shot["wear"] += 1
+		if shot["wear"] >= Items.uses(shot["item"]):
+			spear_broke.emit(shot["item"])
+		else:
+			_leave_spear(at, shot["item"], shot["wear"])
 	elif hit:
 		node.queue_free()
 	else:
@@ -294,17 +306,19 @@ func _land(shot: Dictionary, at: Vector3, hit: bool) -> void:
 			b.startle()
 
 
-func _leave_spear(at: Vector3) -> void:
+func _leave_spear(at: Vector3, item: String, wear: int) -> void:
 	# Never out of reach in the middle of the pond.
 	var flat := Vector2(at.x, at.z) - Terrain.POND
 	if flat.length() < Terrain.POND_RADIUS - 0.7:
 		flat = (flat if flat.length() > 0.1 else Vector2.RIGHT).normalized() * (Terrain.POND_RADIUS - 0.7)
 		at = Vector3(Terrain.POND.x + flat.x, at.y, Terrain.POND.y + flat.y)
-	scenery.leave("spear", 1, at.x, at.z)
+	scenery.leave(item, 1, at.x, at.z).wear = wear
 
 
-func _catch(b: Animal) -> void:
+func _catch(b: Animal, power := 1) -> void:
+	b.blow = power
 	b.struck()
+	b.blow = 1.0
 	if not b.alive:
 		var i := 0
 		for item: String in b.loot:

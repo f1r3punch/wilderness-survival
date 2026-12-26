@@ -1,8 +1,8 @@
 class_name Harvestable
 extends Node3D
-## A tree or boulder that gives materials after a few hits, then grows back.
+## A tree, boulder or iron vein that gives materials after a few hits, then grows back.
 
-var kind := "tree"  # "tree" or "rock"
+var kind := "tree"  # "tree", "rock" or "iron"
 var reach := 1.6
 var alive := true
 var see_through := false  # its leaves are hidden so the camper can be seen
@@ -44,13 +44,18 @@ func tool_needed() -> String:
 	return "axe" if kind == "tree" else "pickaxe"
 
 
+## How many ordinary swings it takes. Iron tools count double.
+func hits_needed() -> int:
+	return int(Tuning.num("hits")) * (2 if kind == "iron" else 1)
+
+
 ## One swing. Returns the materials gained once it breaks, otherwise an empty Dictionary.
-func hit() -> Dictionary:
+func hit(power := 1) -> Dictionary:
 	if not alive:
 		return {}
-	_hits += 1
+	_hits += power
 	var t := create_tween()
-	if _hits < int(Tuning.num("hits")):
+	if _hits < hits_needed():
 		t.tween_property(_tilt, "rotation:z", 0.08, 0.06)
 		t.tween_property(_tilt, "rotation:z", -0.05, 0.08)
 		t.tween_property(_tilt, "rotation:z", 0.0, 0.1)
@@ -65,7 +70,12 @@ func hit() -> Dictionary:
 	t.tween_callback(func() -> void: _tilt.visible = false)
 	_waited = 0.0
 	set_process(true)
-	return {"wood": 4, "stick": 2} if kind == "tree" else {"stone": 4}
+	match kind:
+		"tree":
+			return {"wood": 4, "stick": 2}
+		"iron":
+			return {"iron_ore": 4, "stone": 2}
+	return {"stone": 4}
 
 
 ## Already felled or broken, `waited` seconds ago (from a saved game).

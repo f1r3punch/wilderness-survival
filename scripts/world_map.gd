@@ -145,6 +145,9 @@ func markers() -> Array:
 		out.append([Trader.SPOT, "trader", false])
 	if seen(Scenery.DEN.x, Scenery.DEN.y):
 		out.append([Scenery.DEN, "cave", false])
+	for mine: Vector2 in Scenery.MINES + Scenery.DEN_IRON.slice(0, 1):
+		if seen(mine.x, mine.y):
+			out.append([mine, "iron", false])
 	for p: Pickup in game.scenery.pickups:
 		if p.item == "bag":
 			out.append([Vector2(p.position.x, p.position.z), "bag", true])
@@ -168,6 +171,8 @@ func _mark(on: Control, at: Vector2, what: String, size: float) -> void:
 		"cave":
 			on.draw_circle(at, size * 0.6, Look.INK, true, -1.0, true)
 			on.draw_circle(at + Vector2(0, size * 0.12), size * 0.34, Color(0.45, 0.40, 0.38), true, -1.0, true)
+		"iron":
+			Items.draw_icon(on, "iron_ore", at, size * 1.35)
 		"bag":
 			var pulse := 1.0 + 0.15 * sin(Time.get_ticks_msec() * 0.008)
 			on.draw_circle(at, size * 0.85 * pulse, Color(0.95, 0.20, 0.14), true, -1.0, true)

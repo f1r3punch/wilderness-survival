@@ -425,7 +425,7 @@ func usable(here: Vector3) -> Structure:
 	var best: Structure = null
 	var closest := 1.7
 	for s in structures:
-		if s.kind in ["door", "chest"]:
+		if s.kind in ["door", "chest", "worktable", "furnace", "bench"]:
 			var d := _flat(s.position, here)
 			if d < closest:
 				closest = d

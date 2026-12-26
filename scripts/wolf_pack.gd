@@ -9,6 +9,7 @@ const FURTHEST := 74.0
 
 var hunting: Hunting
 var home := Vector2.INF
+var post := Vector2.INF  # an iron mine this pack guards: it lives here and never moves on
 var wolves: Array[Wolf] = []
 var bite_wait := 0.0  # nobody bites again before this runs out
 var calm := 0.0  # for this long the pack ignores people
@@ -20,13 +21,24 @@ var _stay := randf_range(150.0, 300.0)
 
 ## Finds the pack a new home, well away from the player, and puts the wolves there.
 func move_out(from_player := 32.0) -> void:
+	if post != Vector2.INF:
+		if hunting.is_wild(post, 4.0):
+			settle(post)
+		else:
+			_leave()
+		return
 	for i in 12:
 		var spot := hunting.random_spot(Hunting.WILD_FROM + 7.0, FURTHEST, from_player)
 		if spot == Vector3.INF or not hunting.can_stand(spot.x, spot.z, 0.4) or not hunting.is_wild(Vector2(spot.x, spot.z), 7.0):
 			continue
 		settle(Vector2(spot.x, spot.z))
 		return
-	home = Vector2.INF  # built over: nowhere wild is left just now, so the pack stays away
+	_leave()
+
+
+## Built over: nowhere wild is left just now, so the pack stays away.
+func _leave() -> void:
+	home = Vector2.INF
 	for w in wolves:
 		w.visible = false
 		w.position = Vector3(0, -200, 0)
@@ -35,12 +47,12 @@ func move_out(from_player := 32.0) -> void:
 func settle(at: Vector2) -> void:
 	home = at
 	hunting_you = false
-	_stay = randf_range(150.0, 300.0)
+	_stay = randf_range(150.0, 300.0) if post == Vector2.INF else INF
 	for i in wolves.size():
 		var w := wolves[i]
 		var spot := at
 		for k in 10:
-			var tried := at + Vector2.from_angle(i * 2.1 + k * 0.7) * (1.6 + k * 0.2)
+			var tried := at + Vector2.from_angle(i * 2.1 + k * 0.7) * ((1.6 if post == Vector2.INF else 3.6) + k * 0.2)
 			if hunting.can_stand(tried.x, tried.y, 0.4):
 				spot = tried
 				break

@@ -7,10 +7,10 @@ signal changed
 const HOTBAR := 8
 const SIZE := 32
 const STACK := 99
-const MATERIALS: Array[String] = ["stick", "stone", "wood", "arrow", "fur", "hide", "pelt", "feather", "coin", "carrot_seed", "potato_seed", "pumpkin_seed"]
+const MATERIALS: Array[String] = ["stick", "stone", "wood", "arrow", "iron_arrow", "iron_ore", "iron", "fur", "hide", "pelt", "feather", "coin", "carrot_seed", "potato_seed", "pumpkin_seed"]
 
 var nearby: Callable  # gives the contents of chests close enough to craft from; set by the game
-var slots: Array[Dictionary] = []  # {} when empty, else {"id": ..., "count": ...}
+var slots: Array[Dictionary] = []  # {} when empty, else {"id", "count"}, and for a used tool "wear"
 
 
 func _init() -> void:
@@ -24,6 +24,48 @@ func count(id: String) -> int:
 		if s.get("id", "") == id:
 			total += int(s["count"])
 	return total
+
+
+## How many tools of a sort there are, stone and iron together.
+func count_kind(kind: String) -> int:
+	return slots.filter(func(s: Dictionary) -> bool: return Items.kind_of(s.get("id", "")) == kind).size()
+
+
+## The slot holding the best tool of a sort, or -1. The hotbar wins between equals.
+func best_of(kind: String) -> int:
+	var best := -1
+	for i in SIZE:
+		if Items.kind_of(id_at(i)) == kind and (best < 0 or Items.power(id_at(i)) > Items.power(id_at(best))):
+			best = i
+	return best
+
+
+## Uses a tool once. True if that was the last of it: it's gone.
+func wear_out(index: int) -> bool:
+	var s := slots[index]
+	s["wear"] = int(s.get("wear", 0)) + 1
+	var broke: bool = s["wear"] >= Items.uses(s["id"])
+	if broke:
+		slots[index] = {}
+	changed.emit()
+	return broke
+
+
+## How much is left in a tool, from 1 (new) down to 0.
+static func left_in(s: Dictionary) -> float:
+	return clampf(1.0 - float(s.get("wear", 0)) / Items.uses(s["id"]), 0.0, 1.0)
+
+
+## Uses up materials and makes a worn tool as good as new.
+func repair(index: int) -> bool:
+	var cost := {"needs": Items.repair_cost(id_at(index))}
+	if int(slots[index].get("wear", 0)) == 0 or not can_make(cost):
+		return false
+	for id: String in cost["needs"]:
+		_use(id, int(cost["needs"][id]))
+	slots[index].erase("wear")
+	changed.emit()
+	return true
 
 
 func id_at(index: int) -> String:
@@ -42,7 +84,7 @@ func _room_for(id: String) -> int:
 
 
 ## Adds items; returns false (and adds nothing) if there isn't room for all of them.
-func add(id: String, amount: int) -> bool:
+func add(id: String, amount: int, wear := 0) -> bool:
 	if _room_for(id) < amount:
 		return false
 	var limit := 1 if Items.is_tool_item(id) else STACK
@@ -59,6 +101,8 @@ func add(id: String, amount: int) -> bool:
 		if amount > 0 and slots[i].is_empty():
 			var take := mini(limit, amount)
 			slots[i] = {"id": id, "count": take}
+			if wear > 0:
+				slots[i]["wear"] = wear
 			amount -= take
 	changed.emit()
 	return true

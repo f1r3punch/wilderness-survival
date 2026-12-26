@@ -30,14 +30,27 @@ const INFO := {
 	"roof_peak": {"name": "Peaked roof", "structure": true},
 	"roof_point": {"name": "Pointed roof", "structure": true},
 	"roof_flat": {"name": "Flat roof", "structure": true},
-	"axe": {"name": "Axe", "tool": true},
-	"pickaxe": {"name": "Pickaxe", "tool": true},
-	"spear": {"name": "Spear", "tool": true},
-	"rod": {"name": "Fishing pole", "tool": true},
-	"bow": {"name": "Bow", "tool": true},
-	"arrow": {"name": "Arrow"},
-	"hoe": {"name": "Hoe", "tool": true},
-	"can": {"name": "Watering can", "tool": true},
+	"axe": {"name": "Stone axe", "tool": "axe"},
+	"pickaxe": {"name": "Stone pickaxe", "tool": "pickaxe"},
+	"spear": {"name": "Stone spear", "tool": "spear"},
+	"rod": {"name": "Fishing pole", "tool": "rod"},
+	"bow": {"name": "Simple bow", "tool": "bow"},
+	"arrow": {"name": "Stone arrow"},
+	"hoe": {"name": "Stone hoe", "tool": "hoe"},
+	"can": {"name": "Watering can", "tool": "can"},
+	"iron_axe": {"name": "Iron axe", "tool": "axe", "iron": true},
+	"iron_pickaxe": {"name": "Iron pickaxe", "tool": "pickaxe", "iron": true},
+	"iron_spear": {"name": "Iron spear", "tool": "spear", "iron": true},
+	"iron_bow": {"name": "Iron bow", "tool": "bow", "iron": true},
+	"iron_arrow": {"name": "Iron arrow"},
+	"iron_hoe": {"name": "Iron hoe", "tool": "hoe", "iron": true},
+	"iron_rod": {"name": "Iron fishing pole", "tool": "rod", "iron": true},
+	"iron_can": {"name": "Iron watering can", "tool": "can", "iron": true},
+	"iron_ore": {"name": "Iron ore"},
+	"iron": {"name": "Iron bar"},
+	"worktable": {"name": "Crafting table", "structure": true},
+	"furnace": {"name": "Furnace", "structure": true},
+	"bench": {"name": "Repair bench", "structure": true},
 	"scarecrow": {"name": "Scarecrow", "structure": true},
 	"carrot_seed": {"name": "Carrot seeds", "keep": true},
 	"potato_seed": {"name": "Potato seeds", "keep": true},
@@ -69,9 +82,13 @@ const BUY: Array[Dictionary] = [
 	{"id": "carrot_seed", "count": 1, "coins": 1}, {"id": "potato_seed", "count": 1, "coins": 2}, {"id": "pumpkin_seed", "count": 1, "coins": 4},
 ]
 
-const CATEGORIES: Array[String] = ["Tools", "Weapons", "Structures", "House", "Food"]
+const CATEGORIES: Array[String] = ["Tools", "Weapons", "Workshop", "Structures", "House", "Food"]
 
+## Made anywhere, from the Make menu: stone and wood, quick to make and quick to wear out.
 const CRAFT: Array[Dictionary] = [
+	{"makes": "worktable", "category": "Workshop", "needs": {"wood": 6, "stone": 4}},
+	{"makes": "furnace", "category": "Workshop", "needs": {"stone": 14, "wood": 2}},
+	{"makes": "bench", "category": "Workshop", "needs": {"wood": 5, "stone": 3}},
 	{"makes": "axe", "category": "Tools", "needs": {"stick": 3, "stone": 2}},
 	{"makes": "pickaxe", "category": "Tools", "needs": {"stick": 3, "stone": 3}},
 	{"makes": "spear", "category": "Weapons", "needs": {"stick": 4, "stone": 1}},
@@ -93,6 +110,23 @@ const CRAFT: Array[Dictionary] = [
 	{"makes": "hoe", "category": "Tools", "needs": {"stick": 4, "stone": 2}},
 	{"makes": "can", "category": "Tools", "needs": {"wood": 3, "stone": 1}},
 	{"makes": "scarecrow", "category": "Structures", "needs": {"stick": 5, "wood": 2, "fur": 2}},
+]
+
+## Made at a crafting table: twice as strong, and they last four times as long.
+const TABLE: Array[Dictionary] = [
+	{"makes": "iron_axe", "needs": {"iron": 2, "wood": 1, "hide": 1}},
+	{"makes": "iron_pickaxe", "needs": {"iron": 3, "wood": 1, "hide": 1}},
+	{"makes": "iron_spear", "needs": {"iron": 2, "wood": 1, "hide": 1}},
+	{"makes": "iron_bow", "needs": {"iron": 2, "wood": 2, "pelt": 1}},
+	{"makes": "iron_arrow", "needs": {"iron": 1, "stick": 3, "feather": 2}, "count": 8},
+	{"makes": "iron_hoe", "needs": {"iron": 2, "wood": 2}},
+	{"makes": "iron_rod", "needs": {"iron": 2, "wood": 2}},
+	{"makes": "iron_can", "needs": {"iron": 3}},
+]
+
+## Melted in a furnace.
+const SMELT: Array[Dictionary] = [
+	{"makes": "iron", "needs": {"iron_ore": 2, "wood": 1}},
 ]
 
 const COOK: Array[Dictionary] = [
@@ -126,6 +160,36 @@ static func made_title(recipe: Dictionary) -> String:
 
 static func is_tool_item(id: String) -> bool:
 	return INFO.has(id) and INFO[id].has("tool")
+
+
+## What sort of tool it is, whatever it's made of: an iron axe is an "axe".
+static func kind_of(id: String) -> String:
+	return INFO[id].get("tool", "") if INFO.has(id) else ""
+
+
+static func is_iron(id: String) -> bool:
+	return INFO.has(id) and INFO[id].has("iron")
+
+
+## How much work one swing does: iron counts double.
+static func power(id: String) -> int:
+	return 2 if is_iron(id) else 1
+
+
+## How many times a new one can be used before it breaks.
+static func uses(id: String) -> int:
+	return int(Tuning.num("iron_uses" if is_iron(id) else "stone_uses"))
+
+
+## What it costs to make a worn tool as good as new: half of what it took to make it, rounded down.
+static func repair_cost(id: String) -> Dictionary:
+	var cost := {}
+	for recipe: Dictionary in CRAFT + TABLE:
+		if recipe["makes"] == id:
+			for what: String in recipe["needs"]:
+				if int(recipe["needs"][what]) >= 2:
+					cost[what] = int(recipe["needs"][what]) / 2
+	return cost
 
 
 static func is_structure(id: String) -> bool:

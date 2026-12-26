@@ -4,6 +4,8 @@ extends CanvasLayer
 
 signal craft_pressed(recipe: Dictionary)
 signal cook_pressed(recipe: Dictionary)
+signal smelt_pressed(recipe: Dictionary)
+signal repair_pressed(index: int)
 signal eat_pressed(id: String)
 signal sell_pressed(offer: Dictionary, all: bool)
 signal buy_pressed(offer: Dictionary)
@@ -54,6 +56,12 @@ var _tabs := {}  # category name -> its button
 var _cook: PanelContainer
 var _cook_bar: ProgressBar
 var can_water: Callable  # how much is in the watering can; set by the game
+var stations := {}  # "worktable", "furnace" and "bench" -> their panels
+var _station_hints: Array[Label] = []
+var _smelt_bar: ProgressBar
+var _repairs: VBoxContainer
+var _repairs_shown := ""
+var repair_buttons: Array[Button] = []
 var _trade: PanelContainer
 var _trade_coins: Label
 var _trade_hint: Label
@@ -85,6 +93,7 @@ func _ready() -> void:
 	_build_crafting()
 	_build_cooking()
 	_build_trade()
+	_build_stations()
 	_build_seeds()
 
 	_build_help()
@@ -138,6 +147,8 @@ func apply_controls() -> void:
 	_chest_hint.text = "%s something to move it across." % ("Tap" if touch else "Click")
 	_trade_hint.text = "Tap Close when done" if touch else "F or Esc to close"
 	_cook_hint.text = "Tap Close when done" if touch else "F or Esc to close"
+	for hint in _station_hints:
+		hint.text = _cook_hint.text
 	refresh()
 
 
@@ -495,6 +506,103 @@ func _build_cooking() -> void:
 	_cook.visible = false
 
 
+## The crafting table, the furnace and the repair bench.
+func _build_stations() -> void:
+	var words := {"worktable": ["Crafting table", "Iron is twice as strong as stone and lasts four times as long."],
+			"furnace": ["Furnace", "Melts iron ore into bars. Look for ore where the wolves and the bear live."],
+			"bench": ["Repair bench", "Mend a tool before it breaks. It costs half of what making it did."]}
+	for kind: String in words:
+		var panel := _bubble(Control.PRESET_CENTER, Vector2(0, -10))
+		var column := _column(panel, 12)
+		_label(column, words[kind][0], 30)
+		_label(column, words[kind][1], 18)
+		stations[kind] = panel
+		match kind:
+			"worktable", "furnace":
+				var grid := GridContainer.new()
+				grid.columns = 2 if kind == "worktable" else 1
+				grid.add_theme_constant_override("h_separation", 12)
+				grid.add_theme_constant_override("v_separation", 10)
+				column.add_child(grid)
+				for recipe in (Items.TABLE if kind == "worktable" else Items.SMELT):
+					_recipe(grid, recipe, craft_pressed if kind == "worktable" else smelt_pressed)
+				if kind == "furnace":
+					_smelt_bar = _bar(column, 340, Color(1.0, 0.45, 0.12))
+					_smelt_bar.visible = false
+			"bench":
+				var scroll := ScrollContainer.new()
+				scroll.custom_minimum_size = Vector2(620, 310)
+				scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+				column.add_child(scroll)
+				_repairs = _column(scroll, 10)
+		_station_hints.append(_label(column, "", 17))
+		panel.visible = false
+
+
+## Which of them is open, or "".
+func station_open() -> String:
+	for kind: String in stations:
+		if stations[kind].visible:
+			return kind
+	return ""
+
+
+func open_station(kind: String) -> void:
+	close_menus()
+	stations[kind].visible = true
+	refresh()
+
+
+## One card for every worn tool being carried.
+func _list_repairs() -> void:
+	var worn: Array[int] = []
+	for i in Inventory.SIZE:
+		if int(inventory.slots[i].get("wear", 0)) > 0:
+			worn.append(i)
+	var now := str(worn.map(func(i: int) -> Dictionary: return inventory.slots[i]), worn)
+	if now != _repairs_shown:
+		_repairs_shown = now
+		for child in _repairs.get_children():
+			_repairs.remove_child(child)
+			child.queue_free()
+		repair_buttons.clear()
+		if worn.is_empty():
+			_label(_repairs, "Nothing needs mending. All your tools are like new.", 20)
+		for i in worn:
+			_repair_card(i)
+	for button in repair_buttons:
+		button.disabled = not inventory.can_make({"needs": Items.repair_cost(inventory.id_at(button.get_meta("slot")))})
+		button.queue_redraw()
+
+
+func _repair_card(index: int) -> void:
+	var stack_ := inventory.slots[index]
+	var id: String = stack_["id"]
+	var left := Inventory.left_in(stack_)
+	var button := Button.new()
+	button.focus_mode = Control.FOCUS_NONE
+	button.custom_minimum_size = Vector2(600, 74)
+	button.set_meta("slot", index)
+	Look.button(button, Look.MOSS, Look.MOSS_HOVER)
+	button.draw.connect(func() -> void:
+		var font := button.get_theme_default_font()
+		var fade := Color(Look.CREAM, 0.6) if button.disabled else Look.CREAM
+		Items.draw_icon(button, id, Vector2(40, 37), 50)
+		button.draw_string(font, Vector2(80, 30), Items.title(id), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, fade)
+		ItemSlot.draw_wear(button, Rect2(82, 46, 190, 12), left)
+		var x := 300.0
+		button.draw_string(font, Vector2(x, 28), "Mend it for:", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, fade)
+		var cost := Items.repair_cost(id)
+		for what: String in cost:
+			var have := inventory.in_reach(what)
+			var text := "%s %d/%d" % [Items.title(what), have, cost[what]]
+			button.draw_string(font, Vector2(x, 54), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.90, 0.98, 0.74) if have >= cost[what] else Look.SHORT)
+			x += font.get_string_size(text + "    ", HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x)
+	button.pressed.connect(func() -> void: repair_pressed.emit(index))
+	_repairs.add_child(button)
+	repair_buttons.append(button)
+
+
 ## The trader's stall: what you can sell on the left, seeds on the right.
 func _build_trade() -> void:
 	_trade = _bubble(Control.PRESET_CENTER, Vector2(0, -50))
@@ -584,14 +692,19 @@ func _recipe(parent: Node, recipe: Dictionary, what: Signal, campfire_only := fa
 		if campfire_only:
 			button.draw_string(font, Vector2(x, 53), "At the campfire:", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1.0, 0.75, 0.45))
 			x += font.get_string_size("At the campfire:  ", HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
-		# What you have / what it takes, in orange when you're short.
+		# What you have / what it takes, in orange when you're short. Squeezed up if there's a lot.
+		var needs: Array = recipe["needs"].keys()
+		var line := "    ".join(needs.map(func(id: String) -> String: return "%s %d/%d" % [Items.title(id), inventory.in_reach(id), recipe["needs"][id]]))
+		var size_ := 16
+		while size_ > 11 and x + font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, size_).x > 350.0:
+			size_ -= 1
 		for id: String in recipe["needs"]:
 			var need: int = recipe["needs"][id]
 			var have := inventory.in_reach(id)
 			var text := "%s %d/%d" % [Items.title(id), have, need]
-			button.draw_string(font, Vector2(x, 53), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16,
+			button.draw_string(font, Vector2(x, 53), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_,
 					Color(0.90, 0.98, 0.74) if have >= need else Look.SHORT)
-			x += font.get_string_size(text + "    ", HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x)
+			x += font.get_string_size(text + "    ", HORIZONTAL_ALIGNMENT_LEFT, -1, size_).x)
 	button.pressed.connect(func() -> void: what.emit(recipe))
 	parent.add_child(button)
 	_recipe_buttons.append({"button": button, "recipe": recipe, "info": campfire_only})
@@ -630,7 +743,13 @@ func refresh() -> void:
 		slot.selected = index == selected
 		var id: String = data.get("id", "")
 		# The bow shows how many arrows are left.
-		slot.show_item(id, inventory.count("arrow") if id == "bow" else can_water.call() if id == "can" and can_water.is_valid() else data.get("count", 0))
+		var tool := Items.kind_of(id)
+		var many: int = data.get("count", 0)
+		if tool == "bow":
+			many = inventory.count("arrow") + inventory.count("iron_arrow")
+		elif tool == "can" and can_water.is_valid():
+			many = can_water.call()
+		slot.show_item(id, many, Inventory.left_in(data) if tool != "" else -1.0)
 	_trade_coins.text = "%d" % inventory.count("coin")
 	_purse.text = _trade_coins.text
 	for entry in _offers:
@@ -640,6 +759,8 @@ func refresh() -> void:
 		entry["button"].queue_redraw()
 		if entry["all"]:
 			entry["all"].disabled = entry["button"].disabled
+	if station_open() == "bench":
+		_list_repairs()
 	for entry in _recipe_buttons:
 		var button: Button = entry["button"]
 		button.disabled = entry["info"] or not inventory.can_make(entry["recipe"])
@@ -664,7 +785,7 @@ func craft_open() -> bool:
 
 
 func menu_open() -> bool:
-	return _bag.visible or _chest.visible or _craft.visible or _cook.visible or _trade.visible or _map.visible
+	return _bag.visible or _chest.visible or _craft.visible or _cook.visible or _trade.visible or _map.visible or station_open() != ""
 
 
 func close_menus() -> void:
@@ -676,6 +797,8 @@ func close_menus() -> void:
 	_cook.visible = false
 	_trade.visible = false
 	_map.visible = false
+	for kind: String in stations:
+		stations[kind].visible = false
 	refresh()
 
 
@@ -701,6 +824,8 @@ func set_cooking(open: bool) -> void:
 func set_cook_progress(fraction: float) -> void:
 	_cook_bar.visible = fraction > 0.0
 	_cook_bar.value = fraction * 100.0
+	_smelt_bar.visible = _cook_bar.visible
+	_smelt_bar.value = _cook_bar.value
 
 
 ## The campfire's wood, 0 to 100.
