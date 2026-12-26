@@ -13,7 +13,7 @@ import more
 from hits import GAME, HERE, OUT, RATE, add, as_wav, band
 import breaks
 
-PICKED = {"dirt": "B", "stone": "B", "water": "B", "sand": "B"}  # in the game already, so not on the page
+PICKED = {"dirt": "B", "stone": "B", "water": "B", "sand": "B", "wood": "B", "chop": "A", "mine": "A", "tree_fall": "A", "rock_break": "A"}  # in the game already, so not on the page
 # key: (heading, where it plays, the game's name for it, longest cut in seconds, seconds between them on the page)
 STEPS = {
     "dirt": ("Footsteps on dirt", "The road, and the ground round the campfire.", "step_dirt", .50, .51),
@@ -25,9 +25,15 @@ STEPS = {
     "mine": ("Mining rock", "Each blow of the pickaxe.", "mine", .80, .95),
     "tree_fall": ("Falling tree", "After the last chop. The crash is timed to when the tree lands.", "tree_fall", 0, 0),
     "rock_break": ("Breaking rock", "After the last blow of the pickaxe.", "rock_break", 0, 0),
+    "dig": ("Digging", "Making and planting a garden plot.", "dig", .75, 1.0),
+    "door_open": ("Opening a door", "The door of your house.", "door_open", 0, 0),
+    "door_close": ("Closing a door", "The door of your house.", "door_close", 0, 0),
+    "eat": ("Eating", "Each bite.", "eat", .42, .5),
+    "pick_berries": ("Picking berries", "Berry bushes, and gathering your crops.", "pick_berries", .60, .9),
 }
 # Sounds used whole, once: the stretches of the recording to keep, in seconds. The tree must land .7 s in.
-WHOLE = {"tree_fall": [(3.30, 3.82), (4.02, 6.2)], "rock_break": [(.86, 3.5)]}
+WHOLE = {"tree_fall": [(3.30, 3.82), (4.02, 6.2)], "rock_break": [(.86, 3.5)],
+         "door_open": [(.15, .60), (1.92, 2.6)], "door_close": [(.72, 1.75)]}
 WAYS = {"A": ("As recorded", "Crisp and full.", 11000), "B": ("Softer", "The same sound with the sharp highs turned down.", 3200)}
 
 
@@ -94,7 +100,7 @@ def whole(x, parts):
             out[-n:] *= np.linspace(1, 0, n)
             out[-n:] += y[:n]
             out = np.concatenate([out, y[n:]])
-    m = int(.6 * RATE)
+    m = min(int(.6 * RATE), len(out) // 5)
     out[-m:] *= np.linspace(1, 0, m) ** 2
     return out
 
