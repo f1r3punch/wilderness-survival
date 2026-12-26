@@ -5,7 +5,47 @@ class_name SaveGame
 
 const VERSION := 1
 
-static var path := "user://saved_game.dat"  # the automatic test points this somewhere else
+const SLOTS := 3  # worlds to keep, one for each child
+
+static var folder := "user://"  # the automatic test points these somewhere else
+static var path := "user://saved_game.dat"
+
+
+## Where world 1, 2 or 3 is kept. The first is where the only one used to be.
+static func file_of(slot: int) -> String:
+	return folder.path_join("saved_game.dat" if slot == 1 else "saved_game_%d.dat" % slot)
+
+
+static func pick(slot: int) -> void:
+	path = file_of(slot)
+
+
+static func used(slot: int) -> bool:
+	return FileAccess.file_exists(file_of(slot)) or FileAccess.file_exists(file_of(slot) + ".old")
+
+
+## The world that was played last, or 0 if there are none.
+static func latest() -> int:
+	var best := 0
+	var when := -1
+	for slot in range(1, SLOTS + 1):
+		var at := FileAccess.get_modified_time(file_of(slot)) if FileAccess.file_exists(file_of(slot)) else 0
+		if used(slot) and at > when:
+			best = slot
+			when = at
+	return best
+
+
+## A world in a few words: "Autumn, day 12, Normal".
+static func tell(slot: int) -> String:
+	var data := _read(file_of(slot))
+	if data.is_empty():
+		data = _read(file_of(slot) + ".old")
+	if data.is_empty():
+		return "Can't be read"
+	var days: int = data.get("weather", {}).get("days", 0)
+	var season := Weather.SEASONS[int(fposmod((days + float(data.get("time", 0.0))) / Tuning.num("season_days"), 4.0))]
+	return "%s, day %d, %s" % [season, days - int(data.get("began", 0)) + 1, String(data.get("level", "normal")).capitalize()]
 
 
 static func _spot(n: Node3D) -> String:
@@ -66,6 +106,8 @@ static func write(game: Node3D) -> void:
 	data["dropped"] = dropped
 	data["bags"] = bags
 	data["time"] = game.day.time
+	data["level"] = Tuning.level
+	data["began"] = game.weather.began
 	data["explored"] = game.map.explored
 
 	# Written beside the old one first, so a crash half-way never ruins a good save.
@@ -107,6 +149,8 @@ static func restore(game: Node3D) -> bool:
 		data = _read(path + ".old")
 	if data.is_empty():
 		return false
+	Tuning.level = data.get("level", "normal")
+	game.weather.began = data.get("began", 0)
 	var at: Vector3 = data["at"]
 	game.player.position = Vector3(at.x, maxf(at.y, game._terrain.height(at.x, at.z)) + 0.1, at.z)
 	game.player.body.rotation.y = data["facing"]

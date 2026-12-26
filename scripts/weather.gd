@@ -25,6 +25,7 @@ var builder: Builder
 var farm: Farm
 var scenery: Scenery
 var day: DayNight
+var began := 0  # the day this game started on, counted from the first spring
 var held := false  # the automatic test holds the weather still
 var falling := ""  # "rain", "snow" or "" for dry
 var strength := 0.0  # how hard it's coming down now, 0 to 1
@@ -307,6 +308,7 @@ func restore(from: Dictionary) -> void:
 ## A new game that begins in this season: "Winter" is already white and frozen.
 func begin(name_: String) -> void:
 	day.days = roundi(maxi(SEASONS.find(name_), 0) * Tuning.num("season_days"))
+	began = day.days
 	ice = 1.0 if winter() else 0.0
 	snow = 0.75 if winter() else 0.0
 	_season = int(year())

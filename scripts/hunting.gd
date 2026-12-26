@@ -136,6 +136,11 @@ func chased() -> bool:
 		return w.alive and w.state in [Wolf.State.WARN, Wolf.State.CHASE, Wolf.State.BITE]))
 
 
+## Whether anything is after the player right now.
+func danger() -> bool:
+	return bear.state in [Bear.State.WARN, Bear.State.CHASE, Bear.State.BITE] or packs.any(func(p: WolfPack) -> bool: return p.hunting_you)
+
+
 ## After the player collapses, everything that was chasing goes home.
 func forget() -> void:
 	bear.forget()

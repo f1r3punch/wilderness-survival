@@ -51,6 +51,7 @@ const SLIDERS: Array[Array] = [
 	["wolf_bite", "Health a wolf bite takes", 0.0, 100.0, 1.0, "", 25.0],
 	["cook_time", "Cooking time", 0.5, 20.0, 0.5, "s", 2.0],
 	["bite_time", "Longest wait for a fish", 0.5, 30.0, 0.5, "s", 5.0],
+	["music_volume", "Music volume", 0.0, 200.0, 5.0, "%", 50.0],
 	["weather_volume", "Rain and wind volume", 0.0, 200.0, 5.0, "%", 40.0],
 	["nature_volume", "Nature volume", 0.0, 200.0, 5.0, "%", 30.0],
 	["cricket_volume", "Crickets volume", 0.0, 200.0, 5.0, "%", 25.0],

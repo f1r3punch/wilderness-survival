@@ -5,7 +5,7 @@ extends Node
 ## Volumes, keys, look speed and the choice of iPad or mouse controls are remembered between games.
 
 const HOLD := 1.5
-const VOLUMES := ["nature_volume", "effects_volume", "cricket_volume"]
+const VOLUMES := ["music_volume", "nature_volume", "effects_volume", "cricket_volume", "weather_volume"]
 ## action -> what the player calls it
 const KEYS := {"move_up": "Walk up", "move_down": "Walk down", "move_left": "Walk left", "move_right": "Walk right",
 		"run": "Run", "jump": "Jump", "interact": "Interact", "bag": "Backpack", "craft": "Crafting", "map": "Map",
@@ -27,6 +27,7 @@ var _key_buttons := {}  # action -> Button
 var _waiting := ""  # the action waiting for a new key
 static var _defaults := {}  # action -> its original key events
 var _saved := ConfigFile.new()
+var _after := Callable()  # where Back goes when the main menu opened a page
 
 
 static func key_name(action: String) -> String:
@@ -99,6 +100,7 @@ func _build_main(parent: Node) -> void:
 			_hud._label(column, line, 24)
 	_button(column, "Keep playing", close, Look.MOSS, Look.MOSS_HOVER)
 	_button(column, "Sound", show_page.bind("sound"))
+	_button(column, "Main menu", func() -> void: _game.to_menu())
 	_button(column, "Start over", show_page.bind("over"))
 	_locked = [_button(column, "Controls", show_page.bind("keys")),
 			_button(column, "Debug sliders", open_debug)]
@@ -117,7 +119,7 @@ func _build_sound(parent: Node) -> void:
 	var column := _page(parent, "sound", "Sound")
 	for s in Tuning.SLIDERS:
 		var key: String = s[0]
-		if key not in VOLUMES:
+		if key not in VOLUMES or (key == "music_volume" and not Music.has_any()):
 			continue
 		var slider := _slider(column, s[1], s[2], s[3], s[4])
 		slider.value = Tuning.num(key)
@@ -125,7 +127,7 @@ func _build_sound(parent: Node) -> void:
 			_game.debug.sliders[key].value = v  # the same setting as in the debug sliders
 			_save("sound", key, v))
 		_volume_sliders[key] = slider
-	_button(column, "Back", show_page.bind("main"))
+	_button(column, "Back", leave_page)
 
 
 func _build_over(parent: Node) -> void:
@@ -162,7 +164,7 @@ func _build_keys(parent: Node) -> void:
 		b.add_theme_font_size_override("font_size", 20)
 		_key_buttons[action] = b
 	_button(column, "Reset keys", reset_keys)
-	_button(column, "Back", show_page.bind("main"))
+	_button(column, "Back", leave_page)
 
 
 func _button(parent: Node, text: String, action: Callable, normal := Look.INSET, hover := Look.INSET_HOVER) -> Button:
@@ -180,7 +182,7 @@ func _button(parent: Node, text: String, action: Callable, normal := Look.INSET,
 
 func _slider(parent: Node, text: String, low: float, high: float, step: float) -> HSlider:
 	var row := _hud._row(parent, 14)
-	_hud._label(row, text, 22).custom_minimum_size.x = 200
+	_hud._label(row, text, 22).custom_minimum_size.x = 235
 	var slider := HSlider.new()
 	slider.min_value = low
 	slider.max_value = high
@@ -212,6 +214,24 @@ func close() -> void:
 	panel.visible = false
 	_waiting = ""
 	_stop_holding()
+
+
+## One page by itself, for the main menu. `after` is called when it's closed.
+func open_page(name_: String, after: Callable) -> void:
+	_after = after
+	show_page(name_)
+	panel.visible = true
+
+
+## The Back button: to this menu's first page, or to the main menu.
+func leave_page() -> void:
+	if _after.is_valid():
+		var after := _after
+		_after = Callable()
+		close()
+		after.call()
+	else:
+		show_page("main")
 
 
 func show_page(name_: String) -> void:

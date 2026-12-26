@@ -73,6 +73,9 @@ var _torch_hint := true
 var _burned := 0.0  # part of a second the torch in hand has burned
 var _save_wait := SAVE_EVERY
 var _leaving := false  # starting over: this game must not be saved again
+var stage := false  # only the scenery behind the main menu: nobody plays and nothing is saved
+var start_season := ""  # the season a new game begins in
+var music := Music.new()
 
 
 func _ready() -> void:
@@ -231,15 +234,25 @@ func _ready() -> void:
 	add_child(map)
 	hud.fuel_pressed.connect(feed_fire)
 	hud.slot_clicked.connect(func() -> void: sounds.play("click", Vector3.INF, -14.0))
-	if SaveGame.restore(self):
+	if stage:
+		music.first = 1.5
+		music.gap = Vector2(12.0, 25.0)
+		for each in hud._root.get_children():
+			each.visible = false
+		player.frozen = true
+		hunting.truce = true
+	elif SaveGame.restore(self):
 		_place_camera(1.0)
 		hud.message("Welcome back!")
+	elif start_season != "":
+		weather.begin(start_season)
+	add_child(music)
 
 
 ## Swaps between the iPad controls and mouse and keyboard, also in the middle of a game.
 func set_touch(on: bool) -> void:
 	TouchControls.on = on
-	if on and not touch:
+	if on and not touch and not stage:
 		touch = TouchControls.new()
 		add_child(touch)
 		touch.setup(self, hud)
@@ -349,6 +362,10 @@ func _flat_distance(a: Vector3, b: Vector3) -> float:
 
 
 func _process(delta: float) -> void:
+	if stage:
+		player.body.fishing = false
+		return
+	music.hush = hunting.danger()
 	_turn_with_keys(delta)
 	_place_camera(1.0 - exp(-8.0 * delta))
 	# Stand still while the menu is up, so pressing a new key doesn't walk off.
@@ -567,7 +584,7 @@ func change_clothes(index: int) -> void:
 ## Saves now, so nothing is lost if the game is closed.
 func save_game() -> void:
 	_save_wait = SAVE_EVERY
-	if not dead and not _leaving:
+	if not dead and not _leaving and not stage:
 		SaveGame.write(self)
 
 
@@ -585,10 +602,25 @@ func start_over() -> void:
 	SaveGame.erase()
 	settings.close()
 	player.frozen = true
-	hud.fade(true, "Starting a new game...")
+	_swap("res://main.tscn", "Starting a new game...")
+
+
+## Saves, and goes back to the main menu.
+func to_menu() -> void:
+	if _leaving or dead:
+		return
+	save_game()
+	_leaving = true
+	settings.close()
+	player.frozen = true
+	_swap("res://menu.tscn", "Saving...")
+
+
+func _swap(scene: String, words: String) -> void:
+	hud.fade(true, words)
 	await get_tree().create_timer(0.9, true, false, true).timeout
 	var tree := get_tree()
-	var fresh: Node = load("res://main.tscn").instantiate()
+	var fresh: Node = load(scene).instantiate()
 	if touch:
 		touch._release_all()
 	tree.root.remove_child(self)
@@ -1911,7 +1943,7 @@ func _menu_sound() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if dead:
+	if dead or stage:
 		return
 	if settings.is_open():
 		if event.is_action_pressed("close"):

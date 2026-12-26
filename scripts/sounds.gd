@@ -63,6 +63,7 @@ func _ready() -> void:
 
 ## Ears stand where the camper is, facing the way the camera does.
 func _process(delta: float) -> void:
+	_set_volume("Music", Tuning.num("music_volume"))
 	_set_volume("Nature", Tuning.num("nature_volume"))
 	_set_volume("Effects", Tuning.num("effects_volume"))
 	_set_volume("Crickets", Tuning.num("cricket_volume"))
@@ -245,7 +246,7 @@ func _place(name_: String, at: Vector3, volume: float, reach: float, furthest: f
 func _make_buses() -> void:
 	if AudioServer.get_bus_index("Nature") >= 0:
 		return
-	for bus: Array in [["Nature", "Master"], ["Effects", "Master"], ["Birds", "Nature"], ["Crickets", "Nature"], ["Weather", "Master"]]:
+	for bus: Array in [["Nature", "Master"], ["Effects", "Master"], ["Birds", "Nature"], ["Crickets", "Nature"], ["Weather", "Master"], ["Music", "Master"]]:
 		AudioServer.add_bus()
 		var i := AudioServer.bus_count - 1
 		AudioServer.set_bus_name(i, bus[0])
