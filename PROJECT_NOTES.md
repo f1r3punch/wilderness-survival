@@ -125,6 +125,8 @@ Saving, bow, deer, bear, bigger map, houses, camera turning and crafting from ch
 
 Farming, the trader, turkeys, crows, scarecrows and wolves were built on 2026-12-25 too. They were uploaded to GitHub on 2026-12-26, together with the map, tool wear, iron gear, the workshop, the new camper, cooking several things at once, jumping and the wood footsteps. The iPads need that new build installed.
 
+A second upload on 2026-12-26 added the ElevenLabs sounds, the new trader prices, harder bites, bending knees, day and night with fireflies and sleeping, the new trees and very dark nights. The iPads need this newer build.
+
 The first playtest feedback round (map, little 3D icons, plowed soil, seed picker, dirt road instead of signposts, tougher animals, sack of dropped things, smaller bars at the top left, iPad button moved up) was also done on 2026-12-25, saved on this PC only.
 
 ## iPad version (started 2026-12-25)
