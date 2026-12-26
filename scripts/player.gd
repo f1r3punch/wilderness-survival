@@ -3,9 +3,12 @@ extends CharacterBody3D
 ## Moves the camper around. Camper does the animating.
 
 signal stepped(ground: String, running: bool)
+signal jumped
+signal landed(ground: String)
 
 const SPEED := 4.2
 const LIMIT := 80.0
+const JUMP := 4.9  # clears logs, stumps and small rocks (about 80 cm)
 const SWINGS := {"axe": "chop", "pickaxe": "mine", "spear": "thrust", "rod": "cast", "bow": "shoot", "hoe": "mine", "can": "pour"}
 
 var camera_yaw := 0.0
@@ -14,7 +17,11 @@ var running := false
 var frozen := false  # passed out
 var terrain: Terrain
 var floor_height: Callable  # height of a built floor at (x, z), or -INF; set by the game
+var may_jump: Callable  # False while a menu is open; set by the game
 var body := Camper.new()
+var _air := 0.0  # how long since her feet were on something
+var _leapt := false  # up there because of a jump, not a bump in the ground
+var _wants_jump := 0.0  # pressed a moment too early still counts
 var _tool: Node3D
 var _food: Node3D
 var _held_id := ""
@@ -68,7 +75,25 @@ func _physics_process(delta: float) -> void:
 	var pace := SPEED * speed_scale * (Tuning.num("run_speed") if running else 1.0)
 	velocity.x = move_toward(velocity.x, dir.x * pace, 30.0 * delta)
 	velocity.z = move_toward(velocity.z, dir.z * pace, 30.0 * delta)
-	velocity.y = -1.0 if is_on_floor() or _on_boards else velocity.y - 20.0 * delta
+	var grounded := is_on_floor() or _on_boards
+	if grounded and (_leapt or _air > 0.25) and velocity.y <= 0.0:
+		landed.emit(ground_kind())
+		body.land(1.0 if _leapt else 0.6)
+		_dust.restart()
+		_leapt = false
+	_air = 0.0 if grounded else _air + delta
+	velocity.y = -1.0 if grounded else velocity.y - (15.0 if velocity.y > 0.0 else 21.0) * delta
+	if Input.is_action_just_pressed("jump"):
+		jump()
+	_wants_jump = maxf(_wants_jump - delta, 0.0)
+	if _wants_jump > 0.0 and _air < 0.1 and not _leapt and not frozen:
+		_wants_jump = 0.0
+		_leapt = true
+		velocity.y = JUMP
+		body.land(0.35)  # a quick dip to push off from
+		jumped.emit()
+	body.rising = velocity.y
+	body.airborne = _leapt or _air > 0.2
 	move_and_slide()
 
 	# Stay out of the deep water and inside the forest.
@@ -84,7 +109,7 @@ func _physics_process(delta: float) -> void:
 	_on_boards = false
 	if floor_height.is_valid():
 		var boards: float = floor_height.call(position.x, position.z)
-		if position.y < boards + 0.03 and boards - position.y < 1.6:
+		if position.y < boards + 0.03 and boards - position.y < 1.6 and velocity.y <= 0.0:
 			_on_boards = true
 			position.y = move_toward(position.y, boards, 7.0 * delta)
 			velocity.y = 0.0
@@ -94,10 +119,15 @@ func _physics_process(delta: float) -> void:
 	body.animate(delta, Vector2(velocity.x, velocity.z).length() / SPEED, running, body.rotation.y)
 
 
-## What's underfoot: "water", "stone", "dirt" or "grass".
+func jump() -> void:
+	if not frozen and (not may_jump.is_valid() or may_jump.call()):
+		_wants_jump = 0.12
+
+
+## What's underfoot: "water", "stone", "wood", "dirt" or "grass".
 func ground_kind() -> String:
 	if _on_boards:
-		return "stone"  # hard underfoot
+		return "wood"
 	return "grass" if terrain == null else terrain.ground_kind(position)
 
 

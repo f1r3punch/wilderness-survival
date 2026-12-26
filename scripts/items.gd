@@ -112,7 +112,7 @@ const CRAFT: Array[Dictionary] = [
 	{"makes": "scarecrow", "category": "Structures", "needs": {"stick": 5, "wood": 2, "fur": 2}},
 ]
 
-## Made at a crafting table: twice as strong, and they last four times as long.
+## Made at a crafting table: twice as strong, and they last about three times as long.
 const TABLE: Array[Dictionary] = [
 	{"makes": "iron_axe", "needs": {"iron": 2, "wood": 1, "hide": 1}},
 	{"makes": "iron_pickaxe", "needs": {"iron": 3, "wood": 1, "hide": 1}},
@@ -227,3 +227,11 @@ static func draw_icon(ci: CanvasItem, id: String, c: Vector2, s: float) -> void:
 	ci.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	var side := s * 1.12
 	ci.draw_texture_rect(icon(id), Rect2(c - Vector2.ONE * side / 2.0, Vector2.ONE * side), false)
+
+
+## What a cooked dish looks like before it's cooked.
+static func raw_of(id: String) -> String:
+	for recipe in COOK:
+		if recipe["makes"] == id and recipe["needs"].size() == 1:
+			return recipe["needs"].keys()[0]
+	return id

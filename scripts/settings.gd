@@ -8,7 +8,7 @@ const HOLD := 1.5
 const VOLUMES := ["nature_volume", "effects_volume", "cricket_volume"]
 ## action -> what the player calls it
 const KEYS := {"move_up": "Walk up", "move_down": "Walk down", "move_left": "Walk left", "move_right": "Walk right",
-		"run": "Run", "interact": "Interact", "bag": "Backpack", "craft": "Crafting", "map": "Map",
+		"run": "Run", "jump": "Jump", "interact": "Interact", "bag": "Backpack", "craft": "Crafting", "map": "Map",
 		"turn": "Turn placing", "pack": "Pack up / remove", "camera_left": "Turn camera left", "camera_right": "Turn camera right", "help": "Controls list"}
 
 static var path := "user://settings.cfg"  # the automatic test points this somewhere else

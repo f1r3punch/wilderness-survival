@@ -186,6 +186,24 @@ func can_make(recipe: Dictionary) -> bool:
 	return true
 
 
+## Uses up the ingredients for something that will be ready later. Returns false if it can't.
+func spend(recipe: Dictionary) -> bool:
+	if not can_make(recipe):
+		return false
+	for id: String in recipe["needs"]:
+		_use(id, int(recipe["needs"][id]))
+	changed.emit()
+	return true
+
+
+## Adds as many as there's room for and returns how many that was.
+func add_some(id: String, amount: int) -> int:
+	var some := mini(_room_for(id), amount)
+	if some > 0:
+		add(id, some)
+	return some
+
+
 ## Uses up the ingredients and adds the result. Returns false if it can't.
 func make(recipe: Dictionary) -> bool:
 	if not can_make(recipe):

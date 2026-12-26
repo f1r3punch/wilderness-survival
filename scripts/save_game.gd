@@ -28,7 +28,8 @@ static func write(game: Node3D) -> void:
 			"slots": game.inventory.slots.duplicate(true), "selected": game.hud.selected, "spear_slot": game._spear_slot}
 	var built: Array = []
 	for s: Structure in game.builder.structures:
-		built.append([s.kind, s.position, s.rotation.y, {"open": s.open, "items": s.items.duplicate(true)}])
+		built.append([s.kind, s.position, s.rotation.y, {"open": s.open, "items": s.items.duplicate(true),
+				"pot": s.pot.save() if s.pot else {}}])
 	data["built"] = built
 	var gone := {}
 	for h: Harvestable in game.scenery.harvestables:
@@ -56,6 +57,7 @@ static func write(game: Node3D) -> void:
 			dropped.append([shot["item"], 1, shot["to"], false, 0.0, shot["wear"]])
 	data["taken"] = taken
 	data["cleared"] = game.scenery.cleared.duplicate()
+	data["pot"] = game.campfire.pot.save()
 	data["farm"] = game.farm.save()
 	data["can_water"] = game.farm.water
 	if not game.hunting.bear.alive:
@@ -89,6 +91,13 @@ static func _read(from: String) -> Dictionary:
 	return data if data is Dictionary and data.get("version", 0) == VERSION else {}
 
 
+## Tools may have become less hardy since the game was saved: leaves a few uses rather than none.
+static func _spare(stack: Dictionary) -> Dictionary:
+	if stack.has("wear"):
+		stack["wear"] = mini(stack["wear"], maxi(Items.uses(stack["id"]) - 5, 0))
+	return stack
+
+
 ## Puts a freshly started game back to how it was saved. False if there is nothing saved.
 static func restore(game: Node3D) -> bool:
 	var data := _read(path)
@@ -103,11 +112,12 @@ static func restore(game: Node3D) -> bool:
 	game.hunger = data["hunger"]
 	game.thirst = data["thirst"]
 	game.campfire.fuel = data["fuel"]
+	game.campfire.pot.restore(data.get("pot", {}))
 	game._spear_slot = data["spear_slot"]
 	var slots: Array = data["slots"]
 	for i in mini(slots.size(), Inventory.SIZE):
 		if Items.INFO.has(slots[i].get("id", "")):
-			game.inventory.slots[i] = slots[i]
+			game.inventory.slots[i] = _spare(slots[i])
 	game.hud.select(data["selected"])
 	for s: Array in data["built"]:
 		if Structure.KINDS.has(s[0]):

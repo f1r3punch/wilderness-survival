@@ -86,7 +86,10 @@ func bend(who: Camper, pose: Dictionary, delta: float, speed: float, blink: bool
 		legs[k].append(foot)
 		for sole: Vector3 in [Vector3(0, -0.085, -0.06), Vector3(0, -0.085, 0.115)]:
 			under = maxf(under, tall[k] - (foot * sole).y)
-	var hop := maxf(pose["y"], 0.0) * 0.45 * speed
+	var hop := maxf(pose["y"], 0.0) * 0.75 * speed
+	if who.airborne:  # nothing to stand on: the legs tuck up under her instead
+		under = 0.92
+		hop = 0.0
 	_hips_y = lerpf(_hips_y, under + hop, 1.0 - exp(-40.0 * delta))
 
 	var hips := Vector3(roll * 0.25, _hips_y, -sin(maxf(lean, 0.0)) * 0.10 * (1.0 - speed))

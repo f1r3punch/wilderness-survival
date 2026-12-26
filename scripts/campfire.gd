@@ -7,6 +7,9 @@ const BURN_PER_SECOND := 100.0 / 480.0  # a full fire lasts eight minutes
 const PER_LOG := 25.0
 
 var fuel := 60.0  # 0 to 100
+var pot := Cooker.new()  # the food on it
+var _food := Node3D.new()
+var _food_shown := ""
 var _flames: Array[GPUParticles3D] = []
 var _smoke: GPUParticles3D
 var _glow := 1.0
@@ -67,6 +70,8 @@ func _ready() -> void:
 	add_child(smoke)
 	_smoke = smoke
 
+	add_child(_food)
+
 	_light.position = Vector3(0, 1.1, 0)
 	_light.light_color = Color(1.0, 0.58, 0.22)
 	_light.omni_range = 11.0
@@ -92,6 +97,7 @@ func _fire(amount: int, life: float, size: float, colors: PackedColorArray, radi
 
 func _process(delta: float) -> void:
 	_time += delta
+	_show_food()
 	fuel = maxf(fuel - BURN_PER_SECOND * Tuning.num("fire_burn") * delta, 0.0)
 	_glow = lerpf(_glow, strength(), 1.0 - exp(-3.0 * delta))
 	for p in _flames:
@@ -99,6 +105,28 @@ func _process(delta: float) -> void:
 		p.amount_ratio = clampf(strength(), 0.05, 1.0)
 	_smoke.amount_ratio = 1.0 if lit() else 0.3
 	_light.light_energy = (2.6 + sin(_time * 11.0) * 0.25 + sin(_time * 23.0 + 1.0) * 0.15) * _glow
+
+
+## Everything cooking or ready sits on the ring of stones, raw until it's done.
+func _show_food() -> void:
+	var now := str(pot.ready, pot.waiting)
+	if now == _food_shown:
+		return
+	_food_shown = now
+	for old in _food.get_children():
+		old.queue_free()
+	var all: Array[String] = []
+	for id: String in pot.ready:
+		for i in int(pot.ready[id]):
+			all.append(id)
+	all.append_array(pot.waiting.map(Items.raw_of))
+	for i in mini(all.size(), Cooker.MOST):
+		var a := i * TAU / 11.0 + 1.2
+		var bite := HeldTool.build_food(all[i])
+		bite.position = Vector3(cos(a) * 0.78, 0.31, sin(a) * 0.78)
+		bite.rotation.y = -a
+		bite.scale = Vector3.ONE * 1.15
+		_food.add_child(bite)
 
 
 func lit() -> bool:

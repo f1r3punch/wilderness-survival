@@ -42,6 +42,7 @@ var footprint := 1.45
 var ghost := false  # see-through preview while choosing a spot
 var open := false  # doors
 var items: Array[Dictionary] = []  # chests: like Inventory.slots
+var pot: Cooker  # furnaces: what's melting
 var faded := false
 var hidden := false  # taken out of view so you can see inside
 var _stub: MeshInstance3D
@@ -64,6 +65,8 @@ static func create(new_kind: String, as_ghost := false) -> Structure:
 	if new_kind == "chest":
 		for i in CHEST_SLOTS:
 			s.items.append({})
+	elif new_kind == "furnace":
+		s.pot = Cooker.new()
 	return s
 
 
@@ -76,7 +79,7 @@ func is_spawn() -> bool:
 
 
 func is_empty() -> bool:
-	return items.all(func(i: Dictionary) -> bool: return i.is_empty())
+	return items.all(func(i: Dictionary) -> bool: return i.is_empty()) and (pot == null or pot.is_empty())
 
 
 ## Where someone stands when they step out of it.

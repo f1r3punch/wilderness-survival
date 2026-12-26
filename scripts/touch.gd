@@ -73,6 +73,7 @@ func buttons() -> Dictionary:
 		out["pack"] = {"at": side, "r": 54.0, "text": "Remove", "icon": ""}
 	elif _game._action in ["structure", "door", "chest", "worktable", "furnace", "bench"]:
 		out["pack"] = {"at": side, "r": 54.0, "text": "Pack up", "icon": ""}
+	out["jump"] = {"at": big + Vector2(-150, 105), "r": 54.0, "text": "Jump", "icon": ""}
 	return out
 
 
@@ -134,12 +135,14 @@ func _plan() -> Array:
 		"worktable":
 			return ["Craft", "worktable", "", "interact"]
 		"furnace":
-			return ["Melt", "furnace", "", "interact"]
+			return ["Melt" if (_game._target as Structure).pot.ready.is_empty() else "Take", "furnace", "", "interact"]
 		"bench":
 			return ["Repair", "bench", "", "interact"]
 		"bush":
 			return ["Pick", "berries", "", "interact"]
 		"fire":
+			if not _game.campfire.pot.ready.is_empty():
+				return ["Take", _game.campfire.pot.ready.keys()[0], "", "interact"]
 			if item == "wood":
 				return ["Add wood", "wood", "", "interact"]
 			return ["Cook", "cooked_fish", "", "interact"]
@@ -212,6 +215,8 @@ func _press(name_: String) -> void:
 			_game._shoot()
 		"pack":
 			_game._pack_up()
+		"jump":
+			_game.player.jump()
 
 
 ## True when the finger is on a panel or the hotbar, which look after themselves.

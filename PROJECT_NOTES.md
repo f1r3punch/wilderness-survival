@@ -12,6 +12,7 @@ A cosy forest survival game made in Godot 4.8.
 | --- | --- |
 | W A S D / arrows | Walk |
 | Shift | Run (uses food and water 1.5x as fast) |
+| Space, or the Jump button on the iPad | Jump over logs, stumps and small rocks, or up onto low things |
 | F | Pick up (hold to keep gathering), harvest, chop, mine, fish, cook, drink, dig, plant, water, trade, use the crafting table, furnace and repair bench |
 | 1 to 8 | Hold a hotbar item |
 | Left click | Eat the food in your hand, swing your tool, stab with the spear, shoot the bow, or place a tent |
@@ -34,7 +35,7 @@ A cosy forest survival game made in Godot 4.8.
 2. Press C and make a stone axe (3 sticks, 2 stones) and a pickaxe (3 sticks, 3 stones).
 3. Chop trees, then pick the logs and sticks up off the ground. Mine boulders and pick up their stones the same way. Everything (trees, boulders, loose sticks and stones) comes back after 10 minutes.
 4. Make a fishing pole (4 sticks, 1 wood), stand by the pond, press F to cast, and press F again when the "!" appears.
-5. Cook at the campfire: 1 raw fish, or 5 berries.
+5. Cook at the campfire: 1 raw fish, or 5 berries. Put on up to 10 things at once (the All button fills it). You can walk away: finished food waits by the fire, never burns, and F picks it all up. Stay by the open panel and it goes straight into your backpack. If the fire goes out, cooking pauses.
 6. Eat to keep your food bar up, and drink with F to keep your water bar up. If either is empty you walk slowly and lose health. With both over 40% you slowly heal.
 7. At zero health you collapse and wake at your newest tent (or the campfire). You keep tools and packed tents, but your food and materials stay in a sack where you fell. It's marked on the map for 2 minutes, then it's gone.
 8. Make a tent (6 sticks, 8 wood), hold it, point with the mouse and press F. Green means it fits.
@@ -59,10 +60,10 @@ Coins and seeds are kept when you collapse, like tools. Your coins show in the t
 
 24. The map starts hidden and fills in as you walk. The small map (bottom right) turns with the camera; the big one has north at the top. The trader, the bear's cave and the iron appear once you've found them.
 
-25. Tools and weapons wear out, one use at a time (a blow, a shot, a cast, a square dug or watered). Stone ones last about 60 uses, iron ones 250. The little bar on each tool shows how much is left, and a message warns you when it's nearly gone. A tool that breaks is gone for good.
+25. Tools and weapons wear out, one use at a time (a blow, a shot, a cast, a square dug or watered). Stone ones last 30 uses, iron ones 100. The little bar on each tool shows how much is left, and a message warns you when it's nearly gone. A tool that breaks is gone for good.
 26. The Make menu has the stone tools. Under Workshop it also has the crafting table (6 wood, 4 stone), the furnace (14 stone, 2 wood) and the repair bench (5 wood, 3 stone). Put them down anywhere, stand beside one and press F.
 27. Iron ore is in rust-orange rocks: three spots far out in the wild, to the west, east and south, each guarded by two wolves, and two rocks beside the bear's cave. Any pickaxe works. Each rock leaves 4 ore and 2 stones.
-28. The furnace melts 2 ore and 1 wood into an iron bar. The crafting table turns bars into iron tools, which also need wood, hide or a wolf pelt. Iron does twice the work of stone: half the blows for a tree, rock or animal. The iron fishing pole gets a bite twice as fast, and the iron watering can holds twice as much. Iron arrows hit harder still, and the bow uses them first.
+28. The furnace melts 2 ore and 1 wood into an iron bar, up to 10 at once, and like the campfire it works on while you are away. The crafting table turns bars into iron tools, which also need wood, hide or a wolf pelt. Iron does twice the work of stone: half the blows for a tree, rock or animal. The iron fishing pole gets a bite twice as fast, and the iron watering can holds twice as much. Iron arrows hit harder still, and the bow uses them first.
 29. The repair bench lists every worn tool and makes it like new for half of what it cost to make.
 
 The game saves by itself every 10 seconds and when it is closed. Menu, then Start over, begins a new game (it asks first).
@@ -87,13 +88,13 @@ Waiting for the user:
 2. How do the numbers feel: bunny speed, fire burn time, health loss?
 3. Do the bear's roar and the bow sound right, and is the angry bear too scary or too easy for the kids?
 4. How do farming, the trader's prices, the crows, turkeys and wolves feel? Are the wolves too scary for the kids?
-5. The new things reuse old sounds (the crow uses a bird song, wolves use the bear's growl). ElevenLabs is connected on the free plan for making custom ones: ask before each batch, to use it wisely.
+5. New ElevenLabs sounds: only drinking is done. The user agreed on 2026-12-26 to spend about 2,500 of the 10,000 monthly free credits on this set, downloads included; 13 are used so far (4 seconds cost 13, though the estimate says 80). The free plan makes only one or so at a time, so start them one by one. Still to make: footsteps (grass, dirt, stone, wood, water), chopping, falling tree, mining, breaking rock, eating, bow, hit, whoosh, splash, reeling in, wolf growl and howl, crow, turkey, wings, furnace, landing, picking berries, digging, watering, doors. Put the mp3s in a folder, add lines to `tools/sounds/cut.py`, run it, import. Names in `BORROWED` in `sounds.gd` use an old sound until a file with their own name exists.
 
 The user tried the houses and big map version on the iPads: "working flawless".
 
 6. From the feedback round (map, new icons, plowed soil, tougher animals, dropped sack): how do they feel? Are wolves at 8 hits and deer at 4 too hard for the kids?
 
-7. From the iron update: do 60 and 250 uses feel right? Is iron too hard to reach for the kids? (Both numbers are sliders in the F1 menu.)
+7. Do 30 (stone) and 100 (iron) uses feel right? Is iron too hard to reach for the kids? (Both numbers are sliders in the F1 menu.)
 8. Does the new camper look right? Only the woman exists so far. The trader still has the old simple body: should he get a realistic one too, and should there be a man or children to choose from?
 
 Tool wear, iron, the workshop, the Blender tools and the new camper were built on 2026-12-26, saved on this PC only.

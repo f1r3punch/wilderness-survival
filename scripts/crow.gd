@@ -118,7 +118,7 @@ func _leave() -> void:
 		away = Vector3.FORWARD
 	_from = position
 	_to = position + away.normalized() * COMES_FROM + Vector3(0, 12.0, 0)
-	hunting.noise.emit("whoosh", position, -10.0, 8.0)
+	hunting.noise.emit("wings", position, -10.0, 8.0)
 	_start(State.LEAVING)
 
 

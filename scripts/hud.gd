@@ -3,8 +3,8 @@ extends CanvasLayer
 ## Wooden camp-style panels: health, food and water, hotbar, backpack, crafting, cooking and messages.
 
 signal craft_pressed(recipe: Dictionary)
-signal cook_pressed(recipe: Dictionary)
-signal smelt_pressed(recipe: Dictionary)
+signal cook_pressed(recipe: Dictionary, all: bool)
+signal smelt_pressed(recipe: Dictionary, all: bool)
 signal repair_pressed(index: int)
 signal eat_pressed(id: String)
 signal sell_pressed(offer: Dictionary, all: bool)
@@ -18,7 +18,7 @@ signal slot_clicked
 signal seed_pressed(id: String)
 
 const CONTROLS := [
-	["W A S D", "Walk"], ["Shift", "Run"], ["F", "Interact, dig, plant, water"], ["1 - 8", "Hold an item"],
+	["W A S D", "Walk"], ["Shift", "Run"], ["Space", "Jump"], ["F", "Interact, dig, plant, water"], ["1 - 8", "Hold an item"],
 	["Left click", "Eat, swing, shoot or place"], ["Right click", "Throw the spear"], ["R", "Turn what you're placing"], ["X", "Pack up or remove"], ["Tab", "Backpack"], ["C", "Crafting"],
 	["Q E", "Turn the camera"], ["Mouse wheel", "Zoom"], ["M", "Map"], ["Middle drag", "Turn the camera"], ["Esc", "Close, or Menu"], ["F1", "Debug sliders"], ["H", "Show or hide this"]]
 
@@ -54,11 +54,11 @@ var _craft: PanelContainer
 var _sections := {}  # category name -> its block in the crafting menu
 var _tabs := {}  # category name -> its button
 var _cook: PanelContainer
-var _cook_bar: ProgressBar
+var _pot: Cooker  # what the open campfire or furnace has in it
+var _pot_rows: Array[Control] = []
 var can_water: Callable  # how much is in the watering can; set by the game
 var stations := {}  # "worktable", "furnace" and "bench" -> their panels
 var _station_hints: Array[Label] = []
-var _smelt_bar: ProgressBar
 var _repairs: VBoxContainer
 var _repairs_shown := ""
 var repair_buttons: Array[Button] = []
@@ -226,7 +226,7 @@ func refresh_keys() -> void:
 		walk += SettingsMenu.key_name(action) + " "
 	_help_keys["W A S D"].text = walk.strip_edges()
 	_help_keys["Q E"].text = "%s %s" % [SettingsMenu.key_name("camera_left"), SettingsMenu.key_name("camera_right")]
-	var actions := {"Shift": "run", "F": "interact", "R": "turn", "X": "pack", "Tab": "bag", "C": "craft", "H": "help"}
+	var actions := {"Shift": "run", "Space": "jump", "F": "interact", "R": "turn", "X": "pack", "Tab": "bag", "C": "craft", "H": "help"}
 	for shown: String in actions:
 		_help_keys[shown].text = SettingsMenu.key_name(actions[shown])
 
@@ -499,16 +499,15 @@ func _build_cooking() -> void:
 	grid.add_theme_constant_override("v_separation", 10)
 	column.add_child(grid)
 	for recipe in Items.COOK:
-		_recipe(grid, recipe, cook_pressed)
-	_cook_bar = _bar(column, 340, Color(1.0, 0.45, 0.12))
-	_cook_bar.visible = false
+		_recipe_with_all(grid, recipe, cook_pressed)
+	_pot_row(column, "On the fire")
 	_cook_hint = _label(column, "", 17)
 	_cook.visible = false
 
 
 ## The crafting table, the furnace and the repair bench.
 func _build_stations() -> void:
-	var words := {"worktable": ["Crafting table", "Iron is twice as strong as stone and lasts four times as long."],
+	var words := {"worktable": ["Crafting table", "Iron is twice as strong as stone and lasts three times as long."],
 			"furnace": ["Furnace", "Melts iron ore into bars. Look for ore where the wolves and the bear live."],
 			"bench": ["Repair bench", "Mend a tool before it breaks. It costs half of what making it did."]}
 	for kind: String in words:
@@ -525,10 +524,12 @@ func _build_stations() -> void:
 				grid.add_theme_constant_override("v_separation", 10)
 				column.add_child(grid)
 				for recipe in (Items.TABLE if kind == "worktable" else Items.SMELT):
-					_recipe(grid, recipe, craft_pressed if kind == "worktable" else smelt_pressed)
+					if kind == "worktable":
+						_recipe(grid, recipe, craft_pressed)
+					else:
+						_recipe_with_all(grid, recipe, smelt_pressed)
 				if kind == "furnace":
-					_smelt_bar = _bar(column, 340, Color(1.0, 0.45, 0.12))
-					_smelt_bar.visible = false
+					_pot_row(column, "In the furnace")
 			"bench":
 				var scroll := ScrollContainer.new()
 				scroll.custom_minimum_size = Vector2(620, 310)
@@ -705,9 +706,57 @@ func _recipe(parent: Node, recipe: Dictionary, what: Signal, campfire_only := fa
 			button.draw_string(font, Vector2(x, 53), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_,
 					Color(0.90, 0.98, 0.74) if have >= need else Look.SHORT)
 			x += font.get_string_size(text + "    ", HORIZONTAL_ALIGNMENT_LEFT, -1, size_).x)
-	button.pressed.connect(func() -> void: what.emit(recipe))
+	if what == craft_pressed:
+		button.pressed.connect(func() -> void: what.emit(recipe))
+	else:
+		button.pressed.connect(func() -> void: what.emit(recipe, false))
 	parent.add_child(button)
-	_recipe_buttons.append({"button": button, "recipe": recipe, "info": campfire_only})
+	_recipe_buttons.append({"button": button, "recipe": recipe, "info": campfire_only, "all": null})
+
+
+## A recipe card with an "All" button beside it, which puts on as many as will fit.
+func _recipe_with_all(parent: Node, recipe: Dictionary, what: Signal) -> void:
+	var pair := _row(parent, 5)
+	_recipe(pair, recipe, what)
+	var all := Button.new()
+	all.text = "All"
+	all.focus_mode = Control.FOCUS_NONE
+	all.custom_minimum_size = Vector2(58, 66)
+	all.add_theme_font_size_override("font_size", 19)
+	Look.button(all, Look.INSET, Look.INSET_HOVER)
+	all.pressed.connect(func() -> void: what.emit(recipe, true))
+	pair.add_child(all)
+	_recipe_buttons[-1]["all"] = all
+
+
+## A line of places showing what's cooking and what's ready.
+func _pot_row(parent: Node, title: String) -> void:
+	_label(parent, title + ":  walk away if you like, it waits for you", 17)
+	var row := Control.new()
+	var size_ := 34.0 if parent.get_parent() != _cook else 46.0
+	row.custom_minimum_size = Vector2(Cooker.MOST * (size_ + 6.0), size_ + 2.0)
+	row.draw.connect(func() -> void:
+		if _pot == null:
+			return
+		var all: Array[String] = []
+		for id: String in _pot.ready:
+			for i in int(_pot.ready[id]):
+				all.append(id)
+		var done := all.size()
+		all.append_array(_pot.waiting)
+		for i in Cooker.MOST:
+			var box := Rect2(i * (size_ + 6.0), 1, size_, size_)
+			row.draw_rect(box, Look.INSET)
+			if i < done:
+				row.draw_rect(box, Look.MOSS)
+			elif i == done and i < all.size():
+				var high := size_ * _pot.progress
+				row.draw_rect(Rect2(box.position + Vector2(0, size_ - high), Vector2(size_, high)), Color(0.85, 0.38, 0.12))
+			row.draw_rect(box, Look.FRAME, false, 2.0)
+			if i < all.size():
+				Items.draw_icon(row, all[i], box.get_center(), size_ * 0.8))
+	parent.add_child(row)
+	_pot_rows.append(row)
 
 
 func _slot(parent: Node, index: int) -> ItemSlot:
@@ -764,6 +813,8 @@ func refresh() -> void:
 	for entry in _recipe_buttons:
 		var button: Button = entry["button"]
 		button.disabled = entry["info"] or not inventory.can_make(entry["recipe"])
+		if entry["all"]:
+			entry["all"].disabled = button.disabled
 		button.queue_redraw()
 
 
@@ -821,11 +872,12 @@ func set_cooking(open: bool) -> void:
 	_cook.visible = open
 
 
-func set_cook_progress(fraction: float) -> void:
-	_cook_bar.visible = fraction > 0.0
-	_cook_bar.value = fraction * 100.0
-	_smelt_bar.visible = _cook_bar.visible
-	_smelt_bar.value = _cook_bar.value
+## Shows what's in the open campfire or furnace.
+func show_pot(pot: Cooker) -> void:
+	_pot = pot
+	for row in _pot_rows:
+		if row.is_visible_in_tree():
+			row.queue_redraw()
 
 
 ## The campfire's wood, 0 to 100.

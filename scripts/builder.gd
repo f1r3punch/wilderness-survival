@@ -351,16 +351,18 @@ func restore(kind: String, at: Vector3, turned: float, extra: Dictionary) -> voi
 	var s := _add(kind, at, turned)
 	if extra.get("open", false) and kind == "door":
 		s.swing_door(true)
+	if s.pot:
+		s.pot.restore(extra.get("pot", {}))
 	var kept: Array = extra.get("items", [])
 	for i in mini(kept.size(), s.items.size()):
 		if Items.INFO.has(kept[i].get("id", "")):
-			s.items[i] = kept[i]
+			s.items[i] = SaveGame._spare(kept[i])
 
 
 ## Why this can't be packed up right now, or "".
 func stuck(s: Structure) -> String:
 	if not s.is_empty():
-		return "Empty the chest first."
+		return "Empty the chest first." if s.kind == "chest" else "Take out your iron first."
 	if s.kind == "floor":
 		for other in structures:
 			if other == s or other.slot() in ["floor", "free"]:

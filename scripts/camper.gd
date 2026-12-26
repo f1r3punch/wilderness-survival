@@ -83,6 +83,8 @@ var tool_kind := ""  # "", "axe", "pickaxe", "spear", "bow" or "rod"
 var holding_food := false
 var fishing := false
 var biting := false
+var airborne := false
+var rising := 0.0  # speed up or down while in the air
 
 var _pose := REST.duplicate()
 var _body := Node3D.new()
@@ -101,6 +103,9 @@ var _glance_wait := 3.0
 var _last_yaw := 0.0
 var _turn := 0.0
 var _woman: Woman
+var _give := 0.0  # knees giving under her (up to about 1) and springing back, on every step and landing
+var _give_speed := 0.0
+var _was_going := 0.0
 
 
 func _ready() -> void:
@@ -167,6 +172,11 @@ func _ready() -> void:
 		_leg[key] = [hip, knee]
 
 
+## Coming down on her feet: `hard` is 1 for a whole jump.
+func land(hard: float) -> void:
+	_give_speed += 7.5 * hard
+
+
 func play(action: String) -> void:
 	_action = action
 	_progress = 0.0
@@ -190,7 +200,12 @@ func animate(delta: float, speed: float, running: bool, yaw: float) -> void:
 	var target := _moving_pose(delta, speed, running)
 	var snap := 16.0
 	if _action != "":
+		var before := _progress
 		_progress += delta / float(ACTIONS[_action]["time"])
+		if _action in ["chop", "mine", "thrust", "throw"]:
+			var blow: float = ACTIONS[_action]["keys"][1][0]
+			if before < blow and _progress >= blow:
+				_give_speed += 2.6  # she feels the blow land
 		if _progress >= 1.0:
 			_action = ""
 		else:
@@ -203,10 +218,55 @@ func animate(delta: float, speed: float, running: bool, yaw: float) -> void:
 		_blink -= delta
 		if _blink < -0.13:
 			_blink = randf_range(1.8, 4.5)
-		_woman.bend(self, _pose, delta, clampf(speed, 0.0, 1.0), _blink < 0.0)
+		_woman.bend(self, _springy(delta, speed), delta, clampf(speed, 0.0, 1.0), _blink < 0.0)
 		return
 	_apply()
 	_blink_eyes(delta)
+
+
+## The pose with some give in it: knees, back, arms and head soak up each step and landing, and bounce back.
+func _springy(delta: float, speed: float) -> Dictionary:
+	if _was_going > 0.5 and speed < 0.35:
+		_give_speed += 2.0  # settles when she stops
+		_was_going = 0.0
+	_was_going = maxf(_was_going * (1.0 - delta), speed)
+	for i in 2:
+		var step := minf(delta, 0.05) / 2.0
+		_give_speed += (-_give * 190.0 - _give_speed * 11.0) * step
+		_give += _give_speed * step
+	_give = clampf(_give, -0.35, 0.75)
+	var p := _pose.duplicate()
+	var bend := maxf(_give, 0.0) + minf(_give, 0.0) * 0.4
+	for k: String in ["r", "l"]:
+		p["h" + k] -= bend * 0.95
+		p["k" + k] = maxf(p["k" + k] + bend * 1.75, 0.0)
+		p["o" + k] += absf(_give) * 0.45
+		if not (tool_kind != "" and k == "r") and _action == "":
+			p["a" + k] += _give * 0.35
+			p["e" + k] -= _give * 0.5
+	p["lean"] += _give * 0.32
+	p["nod"] += _give * 0.22
+	return p
+
+
+## In the air: knees up and arms out on the way up, legs reaching for the ground on the way down.
+func _air_pose(p: Dictionary) -> void:
+	var up := clampf(rising / 3.0, -1.0, 1.0) * 0.5 + 0.5
+	p["hr"] = lerpf(-0.35, -1.05, up)
+	p["kr"] = lerpf(0.55, 1.45, up)
+	p["hl"] = lerpf(-0.10, 0.20, up)
+	p["kl"] = lerpf(0.40, 1.00, up)
+	p["lean"] = lerpf(0.16, 0.05, up)
+	p["nod"] = lerpf(0.18, -0.12, up)
+	p["twist"] = 0.0
+	p["ol"] = lerpf(1.05, 0.65, up)
+	p["al"] = lerpf(-0.35, -0.85, up)
+	p["el"] = -0.7
+	p["or"] = lerpf(0.65, 0.4, up)
+	if tool_kind == "":
+		p["or"] = p["ol"]
+		p["ar"] = lerpf(-0.35, 0.35, up)
+		p["er"] = -0.7
 
 
 func _moving_pose(delta: float, speed: float, running: bool) -> Dictionary:
@@ -222,35 +282,49 @@ func _moving_pose(delta: float, speed: float, running: bool) -> Dictionary:
 		_glance = randf_range(-0.7, 0.7) if randf() < 0.65 else 0.0
 	p["y"] = (breath * 0.008 - 0.008) * still
 	p["look"] = _glance * still
-	p["roll"] = sin(_time * 0.7) * 0.035 * still
+	p["roll"] = sin(_time * 0.7) * (0.06 if _woman else 0.035) * still
 	p["ar"] = breath * 0.04 * still
 	p["al"] = -breath * 0.04 * still
+	if _woman:  # never quite still: soft knees, and weight going from foot to foot
+		var soft := (0.13 + sin(_time * 2.1 + 0.5) * 0.06) * still
+		for k: String in ["r", "l"]:
+			var lazy := soft + maxf(sin(_time * 0.7) * (1.0 if k == "l" else -1.0), 0.0) * 0.12 * still
+			p["h" + k] = -lazy * 0.5
+			p["k" + k] = lazy
+		p["er"] = -0.28 + sin(_time * 2.1 - 0.6) * 0.05
+		p["el"] = p["er"]
+		p["twist"] = sin(_time * 0.7 + 0.8) * 0.05 * still
 	p["or"] = 0.10 + breath * 0.02
 	p["ol"] = 0.10 + breath * 0.02
 
 	# Walking and running: opposite arms and legs, a hop in every step.
 	var before := _stride
 	_stride += speed * delta * (10.4 if not running else 8.0)
-	if go > 0.3 and floorf(before / PI + 0.5) != floorf(_stride / PI + 0.5):
+	if go > 0.3 and not airborne and floorf(before / PI + 0.5) != floorf(_stride / PI + 0.5):
 		footstep.emit(running)
+		_give_speed += 2.2 if running else 1.5
 	var s := sin(_stride)
 	var c := cos(_stride)
 	var reach := (0.68 if not running else 0.95) * go
-	p["hr"] = -s * reach
-	p["hl"] = s * reach
-	p["kr"] = maxf(c, 0.0) * (0.8 if not running else 1.5) * go
-	p["kl"] = maxf(-c, 0.0) * (0.8 if not running else 1.5) * go
+	p["hr"] = p["hr"] * still - s * reach
+	p["hl"] = p["hl"] * still + s * reach
+	p["kr"] = p["kr"] * still + maxf(c, 0.0) * (0.8 if not running else 1.5) * go
+	p["kl"] = p["kl"] * still + maxf(-c, 0.0) * (0.8 if not running else 1.5) * go
 	p["y"] += absf(c) * (0.07 if not running else 0.13) * go - 0.02 * go
 	p["lean"] = (0.07 if not running else 0.26) * go
-	p["twist"] = s * (0.12 if not running else 0.2) * go
+	p["twist"] = p["twist"] + s * (0.12 if not running else 0.2) * go
 	p["nod"] = -p["lean"] * 0.6 + absf(s) * 0.04 * go
 	p["roll"] += clampf(-_turn * 0.035, -0.2, 0.2) * go
 	var swing := (0.6 if not running else 1.0) * go
 	p["ar"] += s * swing
 	p["al"] -= s * swing
+	if _woman:  # shoulders dip and elbows swing with every step
+		p["roll"] += s * 0.055 * go
+		p["er"] -= maxf(-s, 0.0) * 0.55 * go
+		p["el"] -= maxf(s, 0.0) * 0.55 * go
 	if running:
-		p["er"] = -1.45
-		p["el"] = -1.45
+		p["er"] = -1.45 + s * 0.2
+		p["el"] = -1.45 - s * 0.2
 
 	# Carrying things.
 	if tool_kind != "":
@@ -266,6 +340,8 @@ func _moving_pose(delta: float, speed: float, running: bool) -> Dictionary:
 		var tug := sin(_time * 34.0) * 0.07 if biting else 0.0
 		p.merge({"ar": -0.85 + tug, "er": -0.65, "al": -0.95 + tug, "el": -0.85, "yl": -0.95, "yr": 0.25,
 				"lean": 0.08 if not biting else -0.12, "tool": 0.6 + sin(_time * 1.3) * 0.03 + tug * 2.0, "look": 0.0, "nod": 0.12}, true)
+	if airborne and _woman:
+		_air_pose(p)
 	return p
 
 

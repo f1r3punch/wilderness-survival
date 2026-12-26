@@ -13,6 +13,11 @@ var campfire: Campfire
 var played := {}  # name -> how many times it has been heard (used by the automatic test)
 var loops := {}  # name -> its player
 
+## Sounds that borrow another one until they have a recording of their own.
+const BORROWED := {"step_wood": "step_stone", "dig": "step_dirt", "pour": "step_water", "crow": "bird", "wings": "whoosh",
+		"wolf_growl": "growl", "wolf_howl": "growl", "hit_animal": "thud", "body_hit": "thud", "body_fall": "thud",
+		"door_open": "open", "door_close": "close", "jump": "whoosh", "land": "step_dirt"}
+
 var _library := {}  # "chop" -> [chop_1, chop_2, ...]
 var _last := {}  # so the same recording is never used twice in a row
 var _voices: Array[AudioStreamPlayer3D] = []
@@ -78,7 +83,7 @@ func _process(delta: float) -> void:
 
 ## Plays one of the recordings called `name_`. Leave `at` out for sounds with no place, like menus.
 func play(name_: String, at := Vector3.INF, volume := 0.0, wobble := 0.06, bus := "Effects", reach := 6.0) -> void:
-	var options: Array = _library.get(name_, [])
+	var options: Array = _library.get(name_, _library.get(BORROWED.get(name_, ""), []))
 	if options.is_empty():
 		push_warning("No sound called " + name_)
 		return
@@ -107,7 +112,7 @@ func play_later(wait: float, name_: String, at := Vector3.INF, volume := 0.0) ->
 
 
 func footstep(ground: String, running: bool) -> void:
-	var volume: float = {"grass": -15.0, "dirt": -14.0, "stone": -13.0, "water": -10.0}[ground]
+	var volume: float = {"grass": -15.0, "dirt": -14.0, "stone": -13.0, "wood": -13.0, "water": -10.0}[ground]
 	play("step_" + ground, player.position, volume + (4.0 if running else 0.0), 0.1)
 
 
@@ -116,8 +121,17 @@ func eating() -> void:
 		play_later(wait, "eat", Vector3.INF, -7.0)
 
 
-func cooking(on: bool) -> void:
-	loops["sizzle"].stream_paused = not on
+## Coming down from a jump: both feet at once.
+func landing(ground: String) -> void:
+	footstep(ground, true)
+	play("land", player.position, -9.0)
+
+
+## Where something is cooking or melting, or Vector3.INF if nothing is.
+func cooking(at: Vector3) -> void:
+	loops["sizzle"].stream_paused = at == Vector3.INF
+	if at != Vector3.INF:
+		loops["sizzle"].position = at + Vector3(0, 0.5, 0)
 
 
 ## A bird somewhere in the trees nearby.

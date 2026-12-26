@@ -114,7 +114,7 @@ func anger() -> void:
 		if not w.alive:
 			continue
 		if first:
-			hunting.noise.emit("growl", w.position, 3.0, 14.0)
+			hunting.noise.emit("wolf_howl", w.position, 3.0, 14.0)
 			first = false
 		w.set_state(Wolf.State.WARN)
 	hunting.wolves_warned.emit()

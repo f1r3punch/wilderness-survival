@@ -202,12 +202,12 @@ func startle() -> void:
 
 func struck() -> void:
 	if hurt():
-		hunting.noise.emit("growl", position, 1.0, 9.0)
+		hunting.noise.emit("wolf_growl", position, 1.0, 9.0)
 		pack.anger()
 		return
 	alive = false
 	_gone = 0.0
-	hunting.noise.emit("growl", position, -2.0, 9.0)
+	hunting.noise.emit("wolf_growl", position, -2.0, 9.0)
 	pack.lose_nerve()
 	var t := create_tween()
 	t.tween_property(_body, "rotation:z", 1.5, 0.35).set_ease(Tween.EASE_IN)

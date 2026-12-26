@@ -244,6 +244,11 @@ func _touching(inv) -> void:
 	await _tap("menu")
 	_check(not _game.debug.panel.visible, "Menu closes them")
 
+	await _shot("t8b_jump.png")
+	await _tap("jump")
+	_check(player.body.airborne or _game.sounds.played.has("jump"), "Jump button jumps")
+	await _wait(0.8)
+
 	inv.add("spear", 1)
 	inv.add("tent", 1)
 	await _go(Vector3(3.0, 0.2, 7.0))
@@ -579,7 +584,7 @@ func _survive(inv) -> void:
 	await _press(KEY_F)
 	_game.start_cooking(Items.COOK[2])
 	await _wait(0.3)
-	_check(_game._cooking.is_empty(), "no cooking on a dead fire")
+	_check(_game.campfire.pot.is_empty(), "no cooking on a dead fire")
 	var wood: int = inv.count("wood")
 	await _click(_game.hud._fuel_button)
 	_check(fire.lit() and inv.count("wood") == wood - 1, "adding wood lights it again")
@@ -761,6 +766,40 @@ func _moves(inv) -> void:
 	await _press(KEY_ESCAPE)
 	_check(not _game.hud.help_open(), "Esc hides it")
 	_check(pace["run"] > pace["walk"] * 1.5, "holding Shift makes you run")
+
+	# Jumping: straight up, over the log by the fire, and not while a menu is open.
+	await _go(Vector3(-2.0, 0.2, 6.0))
+	await _wait(0.4)
+	var ground: float = player.position.y
+	var top := ground
+	Input.action_press("jump")
+	for i in 60:
+		await process_frame
+		top = maxf(top, player.position.y)
+		if i == 6 or i == 18:
+			await _pose_shot("m_jump_%d" % i)
+	Input.action_release("jump")
+	await _wait(0.5)
+	_check(top - ground > 0.6 and top - ground < 1.0, "Space jumps (%.2f m)" % (top - ground))
+	_check(absf(player.position.y - ground) < 0.05 and not player.body.airborne, "and comes back down")
+	_check(_heard("land") == 1, "landing is heard once")
+	await _press(KEY_TAB)
+	await _press(KEY_SPACE)
+	await _wait(0.1)
+	_check(not player.body.airborne, "no jumping while the backpack is open")
+	await _press(KEY_TAB)
+	var yaw: float = _game._yaw
+	_game.turn_view(-yaw)  # so that left is straight at the log
+	await _go(Vector3(3.2, 0.2, 0.0))
+	await _wait(0.4)
+	Input.action_press("move_left")
+	await _wait(1.0)
+	_check(player.position.x > 2.3, "the log is in the way (%s)" % player.position)
+	await _press(KEY_SPACE)
+	await _wait(0.9)
+	Input.action_release("move_left")
+	_check(player.position.x < 1.9 and absf(player.position.z) < 1.0, "but she can jump over it (%s)" % player.position)
+	_game.turn_view(yaw)
 
 	await _go(Vector3(2.0, 0.2, 5.5))
 	player.body.rotation.y = 1.1
@@ -964,12 +1003,43 @@ func _camp_life(inv) -> void:
 	_game.start_cooking(Items.COOK[1])
 	await _wait(2.5)
 	_check(inv.count("roast_berries") == 1 and inv.count("berries") == 1, "berries get roasted")
+
+	# Several at once, left on the fire and taken later.
+	var pot = _game.campfire.pot
+	inv.add("steak", 3)
+	inv.add("fish", 12)
+	await _click_recipe("cooked_steak")
+	await _click_recipe("cooked_steak")
+	_check(pot.waiting.size() == 2 and inv.count("steak") == 1, "two steaks go on the fire")
+	for entry in _game.hud._recipe_buttons:
+		if entry["recipe"]["makes"] == "cooked_fish" and entry["all"]:
+			await _click(entry["all"])
+	_check(pot.waiting.size() + pot.count_ready() + inv.count("cooked_steak") == 10 and inv.count("fish") == 4, "All fills the fire up to ten")
+	await _wait(0.6)
+	await _shot("5b_many.png")
 	await _press(KEY_F)
+	await _go(Vector3(3.5, 0.2, 6.5))
+	_check(not _game.hud.cooking_open(), "the panel closes")
+	Tuning.values["cook_time"] = 0.5
+	await _wait(5.5)
+	_check(pot.waiting.is_empty() and pot.count_ready() + inv.count("cooked_steak") == 10, "it all cooks while you're away")
+	Tuning.values["cook_time"] = 2.0
+	await _go(Vector3(0.3, 0.3, 1.7))
+	await _wait(0.3)
+	await _shot("5c_ready.png")
+	await _press(KEY_F)
+	await _wait(0.3)
+	_check(inv.count("cooked_fish") == 9 and inv.count("cooked_steak") == 2 and pot.is_empty() and not _game.hud.cooking_open(), "F takes everything that's ready")
+	inv.remove("cooked_fish", 7)
+	inv.remove("cooked_steak", 2)
+	inv.remove("steak", 1)
+	inv.remove("fish", 4)
 
 	_game.hunger = 30.0
 	await _hold("cooked_fish")
 	_game.use_held()
-	_check(_game.hunger > 70.0 and inv.count("cooked_fish") == 0, "eating fills the food bar")
+	_check(_game.hunger > 70.0 and inv.count("cooked_fish") == 1, "eating fills the food bar")
+	inv.remove("cooked_fish", 1)
 
 	_game.hunger = 30.0
 	await _press(KEY_TAB)
@@ -1561,6 +1631,8 @@ func _saving(inv) -> void:
 	_game.thirst = 47.0
 	_game.health = 72.0
 	_game.campfire.fuel = 33.0
+	_game.campfire.pot.waiting.assign(["cooked_fish", "stew"])
+	_game.campfire.pot.ready = {"cooked_steak": 3}
 	_game.scenery.drop_bag([{"id": "pelt", "count": 2}], 5.0, 12.0)
 	await _go(_ground(12.0, 9.0))
 	var gone_tree = _game.scenery.harvestables[_game.scenery.harvestables.size() - 1]
@@ -1587,6 +1659,9 @@ func _saving(inv) -> void:
 	_check(_game.map.seen(12.0, 9.0) and not _game.map.seen(Trader.SPOT.x, Trader.SPOT.y), "the map remembers where you've been")
 	_check(absf(_game.hunger - 61.0) < 3.0 and absf(_game.thirst - 47.0) < 3.0 and absf(_game.health - 72.0) < 5.0, "the same bars")
 	_check(absf(_game.campfire.fuel - 33.0) < 3.0, "the same fire")
+	var cooked: Cooker = _game.campfire.pot
+	_check(cooked.waiting.size() + cooked.count_ready() == 5 and cooked.ready.get("cooked_steak", 0) == 3, "with the food still on it")
+	_check(SaveGame._spare({"id": "axe", "count": 1, "wear": 58})["wear"] == 25, "a tool worn past the new limit keeps a few uses")
 	_check(_game.builder.structures.size() == 3 and _game.builder.structures[2].position.distance_to(tent_at) < 0.1, "and the tent still up")
 	_check(_game.builder.structures[1].items[3].get("count", 0) == 4, "the chest still holds its things")
 	_check(not _game.hunting.bear.alive and _game.hunting.bear._gone > 49.0, "the bear is still gone")
@@ -2257,8 +2332,23 @@ func _iron_age(inv) -> void:
 			await _shot("i6_furnace.png")
 		await _wait(Tuning.num("cook_time") * 0.5 + 0.4)
 	_check(inv.count("iron") == 2 and inv.count("iron_ore") == 0 and inv.count("wood") == 4, "ore melts into bars")
+	inv.add("iron_ore", 4)
+	for entry in hud._recipe_buttons:
+		if entry["recipe"]["makes"] == "iron" and entry["all"]:
+			await _click(entry["all"])
+	var furnace = _game.builder.structures.filter(func(s): return s.kind == "furnace")[0]
+	_check(furnace.pot.waiting.size() == 2 and inv.count("iron_ore") == 0, "All loads the furnace")
+	_check(_game.builder.stuck(furnace) != "", "a furnace in use can't be packed up")
 	await _stand_at("worktable")
 	_check(hud.station_open() == "", "walking off closes it")
+	await _wait(Tuning.num("cook_time") * 2.0)
+	_check(furnace.pot.count_ready() == 2, "the furnace works on alone")
+	await _stand_at("furnace")
+	await _press(KEY_F)
+	_check(inv.count("iron") == 4 and hud.station_open() == "", "F takes the bars out")
+	inv.remove("iron", 2)
+	inv.add("wood", 2)
+	await _stand_at("worktable")
 	await _press(KEY_F)
 	_check(hud.station_open() == "worktable", "F opens the crafting table")
 	await _shot("i7_table.png")

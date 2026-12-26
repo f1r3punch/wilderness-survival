@@ -159,7 +159,7 @@ func startle() -> void:
 			_heading = rotation.y
 			_t = 0.0
 			flying = true
-			hunting.noise.emit("whoosh", position, -8.0, 7.0)
+			hunting.noise.emit("wings", position, -8.0, 7.0)
 			return
 
 

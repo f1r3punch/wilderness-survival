@@ -57,8 +57,6 @@ var _busy := 0.0  # short pause between swings
 var _bow_hint := true
 var _save_wait := SAVE_EVERY
 var _leaving := false  # starting over: this game must not be saved again
-var _cooking: Dictionary = {}
-var _cook_time := 0.0
 
 
 func _ready() -> void:
@@ -134,7 +132,7 @@ func _ready() -> void:
 	hunting.bear.bit.connect(func() -> void: _bitten())
 	hunting.bear.beaten.connect(func() -> void: hud.message("You beat the bear!"))
 	hunting.landed.connect(func(at: Vector3) -> void: sounds.play("thud", at, -5.0))
-	hunting.caught.connect(func(at: Vector3) -> void: sounds.play("thud", at, -1.0))
+	hunting.caught.connect(func(at: Vector3) -> void: sounds.play("hit_animal", at, -1.0))
 
 	sounds.terrain = _terrain
 	sounds.campfire = campfire
@@ -142,6 +140,9 @@ func _ready() -> void:
 	sounds.scenery = scenery
 	add_child(sounds)
 	player.stepped.connect(sounds.footstep)
+	player.jumped.connect(func() -> void: sounds.play("jump", player.position, -15.0))
+	player.landed.connect(sounds.landing)
+	player.may_jump = func() -> bool: return not (hud.menu_open() or settings.is_open())
 	fishing.bite.connect(func() -> void: sounds.play("bite", fishing.bobber_position(), -4.0))
 
 	_camera.fov = 36.0
@@ -201,7 +202,7 @@ func _setup_input() -> void:
 	var keys := {
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
 		"move_up": [KEY_W, KEY_UP], "move_down": [KEY_S, KEY_DOWN],
-		"interact": [KEY_F], "bag": [KEY_TAB, KEY_I], "craft": [KEY_C], "help": [KEY_H], "run": [KEY_SHIFT], "debug": [KEY_F1], "close": [KEY_ESCAPE],
+		"interact": [KEY_F], "jump": [KEY_SPACE], "bag": [KEY_TAB, KEY_I], "craft": [KEY_C], "help": [KEY_H], "run": [KEY_SHIFT], "debug": [KEY_F1], "close": [KEY_ESCAPE],
 		"turn": [KEY_R], "pack": [KEY_X], "map": [KEY_M], "camera_left": [KEY_Q], "camera_right": [KEY_E]}
 	for i in Inventory.HOTBAR:
 		keys["slot_%d" % (i + 1)] = [KEY_1 + i]
@@ -415,7 +416,7 @@ func _bitten(by: Animal = hunting.bear, how_hard := "bear_bite", who := "bear") 
 	hud.set_health(health)
 	hud.flash()
 	hud.close_menus()
-	sounds.play("thud", player.position, -1.0)
+	sounds.play("body_hit", player.position, -1.0)
 	var away := (player.position - by.position) * Vector3(1, 0, 1)
 	player.velocity += away.normalized() * (11.0 if who == "bear" else 7.0)
 	player.play("hurt")
@@ -476,7 +477,7 @@ func _pass_out(knocked_by := "") -> void:
 		fishing.update_line(player.rod_tip())
 	player.body.fishing = false
 	player.body.biting = false
-	sounds.play("thud", player.position, -3.0)
+	sounds.play("body_fall", player.position, -3.0)
 	var fall := create_tween().set_parallel()
 	fall.tween_property(player.body, "rotation:x", -PI / 2, 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	fall.tween_property(player.body, "position:y", 0.3, 0.6)
@@ -742,7 +743,7 @@ func _remove_soil(soil: Soil) -> void:
 	_busy = 0.6
 	player.face(soil.position)
 	player.swing()
-	sounds.play_later(0.2, "step_dirt", soil.position, 0.0)
+	sounds.play_later(0.2, "dig", soil.position, 0.0)
 	if soil.plant != "":
 		# The plant goes first and gives its seeds back.
 		_gain({Soil.PLANTS[soil.plant]["seed"]: 1}, soil.position, false)
@@ -758,7 +759,7 @@ func _crop_name(kind: String) -> String:
 
 
 func _crow_came(at: Vector3) -> void:
-	sounds.play("bird", at, -2.0)
+	sounds.play("crow", at, -2.0)
 	if _flat_distance(at, player.position) < 35.0:
 		hud.message("A crow is after your vegetables! Chase it away!")
 
@@ -801,7 +802,7 @@ func _dig() -> void:
 		return
 	farm.add_at(at, turned)
 	_wear(slot, tool)
-	sounds.play("step_dirt", at, 2.0)
+	sounds.play("dig", at, 2.0)
 
 
 func _tend(plot: Soil) -> void:
@@ -835,7 +836,7 @@ func _tend(plot: Soil) -> void:
 			player.face(plot.position)
 			player.swing()
 			_sprinkle(plot.position)
-			sounds.play_later(0.2, "step_water", plot.position, -4.0)
+			sounds.play_later(0.2, "pour", plot.position, -4.0)
 			plot.water()
 			if farm.water == 0:
 				hud.message("Your watering can is empty.")
@@ -1089,7 +1090,7 @@ func _find_action() -> void:
 		"worktable":
 			hud.show_prompt("F  Use the crafting table")
 		"furnace":
-			hud.show_prompt("F  Use the furnace")
+			hud.show_prompt(_pot_prompt((_target as Structure).pot, "Use the furnace"))
 		"bench":
 			hud.show_prompt("F  Use the repair bench")
 		"drink":
@@ -1099,10 +1100,10 @@ func _find_action() -> void:
 		"bush":
 			hud.show_prompt("F  Pick berries     (X to remove the bush)")
 		"fire":
-			if held_item() == "wood":
+			if held_item() == "wood" and campfire.pot.ready.is_empty():
 				hud.show_prompt("F  Add wood to the fire")
 			else:
-				hud.show_prompt("F  Use the campfire" if campfire.lit() else "F  The fire is out")
+				hud.show_prompt(_pot_prompt(campfire.pot, "Use the campfire" if campfire.lit() else "The fire is out"))
 		"harvest":
 			var h := _target as Harvestable
 			var verb: String = {"tree": "Chop tree", "rock": "Mine boulder", "iron": "Mine iron"}[h.kind]
@@ -1160,16 +1161,20 @@ func interact() -> void:
 			if _busy <= 0.0:
 				_busy = 0.35
 				(_target as Structure).swing_door()
-				sounds.play("open" if (_target as Structure).open else "close", _target.position, -4.0)
+				sounds.play("door_open" if (_target as Structure).open else "door_close", _target.position, -4.0)
 		"chest":
 			hud.open_chest((_target as Structure).items)
 			sounds.play("open", _target.position, -5.0)
 		"worktable", "furnace", "bench":
+			if _action == "furnace" and _collect((_target as Structure).pot, _target.position):
+				return
 			hud.open_station(_action)
 			sounds.play("open", _target.position, -7.0)
 		"hunt":
 			_stab()
 		"fire":
+			if _collect(campfire.pot, campfire.position):
+				return
 			if held_item() == "wood":
 				feed_fire()
 				return
@@ -1349,42 +1354,96 @@ func repair(index: int) -> void:
 		sounds.play("craft", Vector3.INF, -7.0, 0.03)
 
 
-func start_smelting(recipe: Dictionary) -> void:
-	if _cooking.is_empty() and inventory.can_make(recipe):
-		_cooking = recipe
-		_cook_time = 0.0
-		sounds.cooking(true)
+func _pot_prompt(pot: Cooker, otherwise: String) -> String:
+	if not pot.ready.is_empty():
+		var left := "" if pot.waiting.is_empty() else ", %d still to go" % pot.waiting.size()
+		return "F  Take what's ready (%d%s)" % [pot.count_ready(), left]
+	return "F  " + otherwise + ("" if pot.waiting.is_empty() else "     (%d to go)" % pot.waiting.size())
 
 
-func start_cooking(recipe: Dictionary) -> void:
+## Takes whatever is ready off the fire or out of the furnace. False if there was nothing to take, or no room.
+func _collect(pot: Cooker, at: Vector3) -> bool:
+	if pot.ready.is_empty():
+		return false
+	var lines: PackedStringArray = []
+	for id: String in pot.ready.keys():
+		var some := inventory.add_some(id, pot.ready[id])
+		if some > 0:
+			lines.append("+%d %s" % [some, Items.title(id)])
+			pot.ready[id] -= some
+			if pot.ready[id] <= 0:
+				pot.ready.erase(id)
+	if lines.is_empty():
+		hud.message("Your backpack is full.")
+		return false
+	_pop("\n".join(lines), at)
+	player.face(at)
+	player.play("gather")
+	sounds.play("pick_stone" if at != campfire.position else "pick_berries", at, -6.0)
+	return true
+
+
+## The campfire or furnace whose panel is open, or null.
+func _open_pot() -> Cooker:
+	if hud.cooking_open():
+		return campfire.pot
+	if hud.station_open() == "furnace":
+		var s := builder.usable(player.position)
+		return s.pot if s else null
+	return null
+
+
+func start_smelting(recipe: Dictionary, all := false) -> void:
+	_put_on(recipe, all)
+
+
+func start_cooking(recipe: Dictionary, all := false) -> void:
 	if not campfire.lit():
 		hud.message("The fire is out. Add some wood first.")
-	elif _cooking.is_empty() and inventory.can_make(recipe):
-		_cooking = recipe
-		_cook_time = 0.0
-		sounds.cooking(true)
+	else:
+		_put_on(recipe, all)
+
+
+## Puts one more on, or as many as there are things for and room.
+func _put_on(recipe: Dictionary, all: bool) -> void:
+	var pot := _open_pot()
+	if pot == null:
+		return
+	if pot.room() <= 0:
+		hud.message("There's no more room. Wait for some to be ready.")
+		return
+	for i in (pot.room() if all else 1):
+		if not inventory.spend(recipe):
+			break
+		pot.put(recipe["makes"])
 
 
 func _update_cooking(delta: float) -> void:
 	if hud.cooking_open() and _flat_distance(player.position, campfire.position) > FIRE_RANGE + 0.4:
 		hud.set_cooking(false)
-	if not (hud.cooking_open() and campfire.lit()) and hud.station_open() != "furnace":
-		# Walking away, or the fire going out, cancels; nothing has been used up yet.
-		sounds.cooking(false)
-		_cooking = {}
-		hud.set_cook_progress(0.0)
-		return
-	if _cooking.is_empty():
-		return
-	_cook_time += delta
-	hud.set_cook_progress(minf(_cook_time / Tuning.num("cook_time"), 1.0))
-	if _cook_time >= Tuning.num("cook_time"):
-		if inventory.make(_cooking):
-			hud.message("%s is ready!" % Items.title(_cooking["makes"]))
-			sounds.play("pick_stone" if _cooking["makes"] == "iron" else "pick_berries", Vector3.INF, -6.0)
-		sounds.cooking(false)
-		_cooking = {}
-		hud.set_cook_progress(0.0)
+	var open := _open_pot()
+	var busy_at := Vector3.INF  # the nearest one at work, for the sizzle
+	var pots: Array = [[campfire.pot, campfire.position]] if campfire.lit() else []
+	for s: Structure in builder.structures:
+		if s.pot:
+			pots.append([s.pot, s.position])
+	for each: Array in pots:
+		var pot: Cooker = each[0]
+		var id := pot.cook(delta)
+		if id != "":
+			if pot == open and inventory.add_some(id, 1) > 0:
+				# Standing right there: straight into the backpack.
+				pot.ready[id] -= 1
+				if pot.ready[id] <= 0:
+					pot.ready.erase(id)
+				hud.message("%s is ready!" % Items.title(id))
+				sounds.play("pick_stone" if id == "iron" else "pick_berries", Vector3.INF, -6.0)
+			elif pot.waiting.is_empty() and not dead:
+				hud.message("Your iron is ready in the furnace!" if id == "iron" else "Your food is ready at the campfire!")
+		if not pot.waiting.is_empty() and (busy_at == Vector3.INF or player.position.distance_to(each[1]) < player.position.distance_to(busy_at)):
+			busy_at = each[1]
+	sounds.cooking(busy_at)
+	hud.show_pot(open)
 
 
 func eat(id: String) -> void:

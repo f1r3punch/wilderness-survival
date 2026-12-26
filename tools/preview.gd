@@ -52,7 +52,8 @@ func _run() -> void:
 		ids = []
 	if not ids.is_empty() and ids[0] == "poses":  # every action at three moments, with the tool it goes with
 		var sheet := [["", ""], ["walk", ""], ["run", ""], ["walk", "axe"], ["chop", "axe"], ["mine", "iron_pickaxe"], ["thrust", "iron_spear"], ["throw", "spear"], ["shoot", "bow"],
-				["fish", "iron_rod"], ["reel", "rod"], ["pour", "iron_can"], ["pickup", ""], ["gather", ""], ["drink", ""], ["eat", "berries"], ["hurt", ""], ["", "cooked_fish"]]
+				["fish", "iron_rod"], ["reel", "rod"], ["pour", "iron_can"], ["pickup", ""], ["gather", ""], ["drink", ""], ["eat", "berries"], ["hurt", ""], ["", "cooked_fish"],
+				["jump", ""], ["jump", "axe"], ["land", ""], ["", ""], ["run", "spear"], ["walk", "bow"]]
 		sheet = sheet.slice(int(ids[1]), int(ids[1]) + 6)
 		view.size = Vector2i(1800, 1000)
 		camera.size = 4.6
@@ -73,6 +74,8 @@ func _run() -> void:
 					her.off_hand.add_child(HeldTool.build_food(id))
 				var what: String = sheet[i][0]
 				her.fishing = what == "fish"
+				her.airborne = what == "jump"
+				her.rising = 4.0 - k * 4.0
 				for n in 60:
 					if Camper.ACTIONS.has(what):
 						var keys: Array = Camper.ACTIONS[what]["keys"]
@@ -80,6 +83,8 @@ func _run() -> void:
 						her._progress = keys[mini(k, keys.size() - 1)][0] - 0.02
 					her._stride = [0.0, 0.8, 1.57][k]
 					her._glance_wait = 9.0
+					if what == "land" and n == 57 - k * 4:
+						her.land(1.0)
 					her.animate(0.016, 0.0 if what not in ["walk", "run"] else 1.0 if what == "walk" else 1.7, what == "run", 0.0)
 		ids = []
 	for i in ids.size():
