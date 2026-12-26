@@ -15,6 +15,10 @@ var obstacles: Array[Node3D] = []  # bushes and the campfire
 var structures: Array[Structure] = []
 var problem := ""  # why it can't go here, or ""
 var _ghost: Structure
+var _opened := {}  # the walls and roofs hidden just now
+var _opened_for: Structure
+var _opened_count := 0
+var _opened_yaw := 0.0
 var _turn := 0.0
 var _quarters := 0  # extra turns for house pieces and furniture
 
@@ -297,6 +301,7 @@ func _add(kind: String, at: Vector3, turned: float) -> Structure:
 	s.rotation.y = turned
 	add_child(s)
 	structures.append(s)
+	_opened_count = -1
 	if kind == "floor":
 		_level(s, true)
 	scenery.settle(at, s)
@@ -360,6 +365,9 @@ func stuck(s: Structure) -> String:
 
 func pack_up(s: Structure) -> void:
 	structures.erase(s)
+	_opened_count = -1
+	if _opened_for == s:
+		_opened_for = null
 	if s.kind == "floor":
 		_level(s, false)
 		scenery.settle(s.position)
@@ -431,19 +439,61 @@ func indoors(at: Vector3) -> bool:
 	return f != null and _at("roof", f.position) != null
 
 
-## Fades the roof when the camper is inside, and any piece that hides them from the camera.
+## All the floors joined to this one: the house the camper is standing in.
+func _house_of(start: Structure) -> Array[Structure]:
+	var found: Array[Structure] = [start]
+	var left := _of("floor")
+	left.erase(start)
+	var i := 0
+	while i < found.size():
+		for f in left.duplicate():
+			if _flat(f.position, found[i].position) < Structure.CELL * 1.1:
+				found.append(f)
+				left.erase(f)
+		i += 1
+	return found
+
+
+## Works out which roofs and walls are between the camera and the inside of the camper's house.
+func _open_up(home: Structure, toward: Vector2) -> void:
+	_opened.clear()
+	if home == null:
+		return
+	var house := _house_of(home)
+	var inside_house := func(p: Vector3) -> bool: return house.any(func(f: Structure) -> bool: return f.covers(p, 0.0))
+	for s in structures:
+		if s.slot() == "roof" and inside_house.call(s.position):
+			_opened[s] = true
+		elif s.slot() == "edge":
+			# In the way if there's a room on the far side of it.
+			var across := Vector2(s.basis.z.x, s.basis.z.z).normalized()
+			var facing := across.dot(toward)
+			if absf(facing) > 0.3 and inside_house.call(s.position - Vector3(across.x, 0, across.y) * signf(facing) * 0.6):
+				_opened[s] = true
+
+
+## Opens up the house the camper is in, and fades any other piece that hides them from the camera.
 func clear_view(camper: Vector3, yaw: float) -> void:
 	var toward := Vector2(sin(yaw), cos(yaw))
-	var home := floor_under(camper) != null
+	var home := floor_under(camper)
+	# Only worked out again when something has changed.
+	if home != _opened_for or structures.size() != _opened_count or absf(angle_difference(yaw, _opened_yaw)) > 0.08:
+		_opened_for = home
+		_opened_count = structures.size()
+		_opened_yaw = yaw
+		_open_up(home, toward)
 	for s in structures:
 		var slot := s.slot()
 		if slot != "edge" and slot != "roof":
+			continue
+		s.hide_away(_opened.has(s))
+		if s.hidden:
 			continue
 		var from := Vector2(s.position.x - camper.x, s.position.z - camper.z)
 		var along := from.dot(toward)
 		var beside := absf(from.cross(toward))
 		if slot == "roof":
-			s.fade((home and from.length() < 9.0) or (along > -1.0 and along < 6.5 and beside < 2.4))
+			s.fade(along > -1.0 and along < 6.5 and beside < 2.4)
 		else:
 			s.fade(along > 0.15 and along < 4.2 and beside < 2.0)
 

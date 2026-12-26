@@ -30,6 +30,7 @@ const KINDS := {
 }
 
 static var _shapes := {}  # kind -> its mesh, shared by every one of them
+static var _stubs := {}  # kind -> just its lowest log, shown while the rest is hidden
 static var _leaf: ArrayMesh  # the part of a door that swings
 
 var kind := "tent"
@@ -38,6 +39,8 @@ var ghost := false  # see-through preview while choosing a spot
 var open := false  # doors
 var items: Array[Dictionary] = []  # chests: like Inventory.slots
 var faded := false
+var hidden := false  # taken out of view so you can see inside
+var _stub: MeshInstance3D
 var _tints: Array[StandardMaterial3D] = []
 var _body: MeshInstance3D
 var _hinge: Node3D
@@ -148,6 +151,34 @@ func fade(on: bool) -> void:
 	Make.fade(_body, on, 0.2)
 	if _door:
 		Make.fade(_door, on, 0.2)
+
+
+## Hides it while the camper is indoors. Walls leave their lowest log, so you can tell where they are.
+func hide_away(on: bool) -> void:
+	if hidden == on or _body == null:
+		return
+	hidden = on
+	_body.visible = not on
+	if _door:
+		_door.visible = not on
+	if slot() == "edge":
+		if _stub == null:
+			if not _stubs.has(kind):
+				_stubs[kind] = Make.merged(_lowest_log())
+			_stub = MeshInstance3D.new()
+			_stub.mesh = _stubs[kind]
+			add_child(_stub)
+		_stub.visible = on
+
+
+func _lowest_log() -> Array:
+	var tone := Make.wood(Color(0.62, 0.40, 0.23))
+	var gap := DOOR_WIDE if kind == "door" else 0.0
+	var length := (CELL - gap) / 2.0 + 0.14
+	var out: Array = []
+	for side in [-1.0, 1.0]:
+		out.append([Make.cylinder(0.145, 0.145, length, 10), tone, Vector3(side * (gap / 2.0 + length / 2.0), 0.14, 0), Vector3(0, 0, PI / 2.0)])
+	return out
 
 
 func swing_door(now := false) -> void:

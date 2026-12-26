@@ -23,6 +23,7 @@ A cosy forest survival game made in Godot 4.8.
 | Right click in backpack | Eat food |
 | H, or the ? button | Show or hide the list of controls |
 | Esc, or the Menu button | Close a menu, or open the game menu (sound, keys, debug sliders) |
+| Q and E | Turn the camera left and right |
 | Mouse wheel | Zoom |
 | F1 | Debug menu: sliders for drain rates, regrow times, speeds and more |
 
@@ -30,7 +31,7 @@ A cosy forest survival game made in Godot 4.8.
 
 1. Pick up loose sticks and stones near camp.
 2. Press C and make an axe (3 sticks, 2 stones) and a pickaxe (3 sticks, 3 stones).
-3. Chop trees, then pick the logs and sticks up off the ground. Mine boulders and pick up their stones the same way. Everything (trees, boulders, loose sticks and stones) comes back after 5 minutes.
+3. Chop trees, then pick the logs and sticks up off the ground. Mine boulders and pick up their stones the same way. Everything (trees, boulders, loose sticks and stones) comes back after 10 minutes.
 4. Make a fishing pole (4 sticks, 1 wood), stand by the pond, press F to cast, and press F again when the "!" appears.
 5. Cook at the campfire: 1 raw fish, or 5 berries.
 6. Eat to keep your food bar up, and drink with F to keep your water bar up. If either is empty you walk slowly and lose health. With both over 40% you slowly heal.
@@ -40,10 +41,11 @@ A cosy forest survival game made in Godot 4.8.
 10. The campfire burns wood: a full fire lasts 8 minutes and each log adds 2. If it goes out you can't cook until you add wood (F at the fire, or F with wood in hand).
 11. Make a bow (5 sticks, 1 wood) and arrows (2 sticks and 1 stone make 4). Each arrow works once. The number on the bow is how many are left.
 12. Deer live in the outer woods, most of them in the flower meadow to the south-east (down and right from camp). They hear you from far away. One arrow gets a deer, which leaves 3 venison and a hide.
-13. A bear lives in a rock cave to the north-east (up and right). Come close and it stands up and roars: run! A bite takes 15 health. If you shoot it, it gets angry and chases you anywhere until you're far away, at camp or under your own roof; shoot again and it comes back. Eight hits kill it (a bar shows how it's doing) and it leaves 4 steaks and 2 hides. Another moves in after 5 minutes. If it knocks you out you keep all your things.
+13. A bear lives in a rock cave to the north-east (up and right). Come close and it stands up and roars: run! A bite takes 15 health. If you shoot it, it gets angry and chases you anywhere until you're far away, at camp or under your own roof; shoot again and it comes back. Eight hits kill it (a bar shows how it's doing) and it leaves 4 steaks and 2 hides. Another moves in after 10 minutes. If it knocks you out you keep all your things.
 14. Meats differ: rabbit is a small meal, venison is juicy and helps thirst, bear steak fills you up most but makes you thirsty. Rabbits also leave fur.
-15. Build a house (Make, then House): floors first, then walls, windows and doors on the sides of a floor, then roofs (sloped, corner, peaked, pointed, flat). Pieces snap together and the ground levels itself under a floor. F opens doors and chests. A bed (needs hide and fur) is where you wake up. A chest holds 16 stacks.
+15. Build a house (Make, then House): floors first, then walls, windows and doors on the sides of a floor, then roofs (sloped, corner, peaked, pointed, flat). Pieces snap together and the ground levels itself under a floor. F opens doors and chests. A bed (needs hide and fur) is where you wake up. A chest holds 16 stacks. While you are inside, the roof and the walls nearest the camera disappear (their bottom log stays) so you can see the room; turning the camera swaps which walls are hidden.
 16. X packs up anything you built, digs out a stump, or removes a berry bush for good. Nothing grows back through a building.
+17. Crafting and cooking also use what is in any chest within 15 metres (about six floor pieces). Your backpack is used first, then the nearest chest.
 
 The game saves by itself every 10 seconds and when it is closed. Menu, then Start over, begins a new game (it asks first).
 
@@ -76,7 +78,7 @@ Saving, bow, deer, bear, bigger map and houses were built on 2026-12-25 and are 
 - With a free Apple ID the app stops opening after 7 days and must be installed again.
 - The user chose to keep the GitHub repository public, which also keeps the builds free.
 - Godot only prepares the Xcode project (`export_project_only`), because signing needs a developer account. The app icon is `icon.svg`; Godot refuses to export for iPad without one.
-- Touch controls (added 2026-12-25, for kids of 5 and 8): invisible thumb stick on the lower left (push far to run), drag the right side to look, pinch to zoom, one big button that does whatever fits and takes out the right tool itself. Extra buttons: Menu, Bag, Make, Throw, Turn, Pack up.
+- Touch controls (added 2026-12-25, for kids of 5 and 8): invisible thumb stick on the lower left (push far to run), drag the right side to look, put two fingers down anywhere to turn and zoom like a map (twist and pinch), one big button that does whatever fits and takes out the right tool itself. Extra buttons: Menu, Bag, Make, Throw, Turn, Pack up.
 - On the iPad, Controls and Debug sliders in the Menu open only after holding the Grown-ups button. Sound is open to everyone.
 - The Menu has a button to switch between iPad controls and mouse and keyboard, any time. The game remembers the choice. On iPad controls it sits behind the Grown-ups button. (`set_touch` in `main.gd`; starting with `-- --touch` always begins on iPad controls.)
 - Volumes, keys and look speed are remembered. Keys can be changed in Menu, then Controls.
@@ -119,4 +121,4 @@ Carved wood and cream, set in `scripts/look.gd`. Health, food and water sit bott
 
 ## Discarding items (added 2026-12-25)
 - With the backpack open, drag an item outside the panels to drop the whole stack in front of you. F picks it up again.
-- Dropped items flicker for the last 10 seconds, then vanish after 2 minutes ("Dropped items vanish" in the F1 debug menu).
+- Dropped items flicker for the last 10 seconds, then vanish after 10 minutes ("Dropped items vanish" in the F1 debug menu).

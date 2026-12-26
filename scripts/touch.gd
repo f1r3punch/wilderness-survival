@@ -1,6 +1,7 @@
 class_name TouchControls
 extends CanvasLayer
-## iPad controls: an unseen thumb stick on the left, drag or pinch on the right to look around, one big
+## iPad controls: an unseen thumb stick on the left, one finger on the right to look around, two fingers
+## anywhere to turn and zoom like a map, one big
 ## button that does whatever makes sense, and a Menu button.
 ## Fingers are read directly, so walking and pressing a button at the same time both work.
 
@@ -17,6 +18,10 @@ var _canvas := Control.new()
 var _stick_finger := -1
 var _stick_from := Vector2.ZERO
 var _stick_at := Vector2.ZERO
+const PAIR_TIME := 0.18  # two fingers landing this close together are a map gesture, not the thumb stick
+const PAIR_GAP := 620.0
+var _stick_since := 0
+var _look_since := 0
 var _looking := {}  # finger -> where it is
 var _action_finger := -1
 
@@ -221,12 +226,26 @@ func _touch_down(finger: int, at: Vector2) -> void:
 				_hud.select(i)
 			return
 	var s := _size()
+	var now := Time.get_ticks_msec()
+	# Two fingers put down together turn and zoom the view, wherever they land.
+	if _stick_finger >= 0 and _looking.is_empty() and now - _stick_since < PAIR_TIME * 1000.0 and at.distance_to(_stick_from) < PAIR_GAP:
+		_looking[_stick_finger] = _stick_at
+		_looking[finger] = at
+		_stick_finger = -1
+		_steer()
+		return
+	if _looking.size() == 1 and now - _look_since < PAIR_TIME * 1000.0 and at.distance_to(_looking.values()[0]) < PAIR_GAP:
+		_looking[finger] = at
+		return
 	if at.x < s.x * 0.45 and at.y > s.y * 0.25:
 		if _stick_finger < 0:
+			_stick_since = now
 			_stick_finger = finger
 			_stick_from = at
 			_stick_at = at
 	elif at.x >= s.x * 0.45:
+		if _looking.is_empty():
+			_look_since = now
 		_looking[finger] = at
 
 
@@ -246,6 +265,9 @@ func _touch_move(finger: int, at: Vector2) -> void:
 					var now := at.distance_to(_looking[other])
 					if now > 20.0 and was > 20.0:
 						_game.zoom_by(was / now)
+						# Twisting turns the ground with your fingers, like a paper map.
+						var twist := angle_difference((before - _looking[other]).angle(), (at - _looking[other]).angle())
+						_game.turn_view(twist)
 
 
 func _touch_up(finger: int) -> void:

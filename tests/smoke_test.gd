@@ -57,7 +57,11 @@ func _collect_drops() -> void:
 	for drop in _game.scenery.pickups.filter(func(p): return p.once):
 		if is_instance_valid(drop):
 			await _go(drop.position + Vector3(0, 0.2, 0.2))
-			await _press(KEY_F)
+			for i in 3:  # something else close by may be picked up first
+				await _press(KEY_F)
+				await _wait(0.1)
+				if not is_instance_valid(drop) or drop.is_queued_for_deletion():
+					break
 
 
 func _drag(a: Control, b: Control) -> void:
@@ -152,8 +156,28 @@ func _touching(inv) -> void:
 	await _finger(1, right + Vector2(100, 0), true)
 	await _slide(1, right + Vector2(100, 0), right + Vector2(260, 0))
 	_check(_game._zoom < zoom, "spreading two fingers zooms in")
+	var was: float = _game._yaw
+	await _slide(1, right + Vector2(260, 0), right + Vector2(150, 200))
+	_check(angle_difference(was, _game._yaw) > 0.6, "twisting two fingers turns the view (%.2f)" % angle_difference(was, _game._yaw))
+	await _slide(1, right + Vector2(150, 200), right + Vector2(260, 0))
 	await _finger(0, right, false)
 	await _finger(1, right, false)
+
+	# Two fingers together in the middle of the screen: a map gesture, not walking.
+	var middle := Vector2(size.x * 0.4, size.y * 0.5)
+	start = player.position
+	was = _game._yaw
+	for k in 2:
+		var e := InputEventScreenTouch.new()
+		e.index = k
+		e.position = middle + Vector2(k * 200, 0)
+		e.pressed = true
+		root.push_input(e, true)
+	await _slide(1, middle + Vector2(200, 0), middle + Vector2(60, 190))
+	_check(player.position.distance_to(start) < 0.1 and angle_difference(was, _game._yaw) > 0.6, "two fingers turn the view from anywhere")
+	await _slide(1, middle + Vector2(60, 190), middle + Vector2(200, 0))
+	await _finger(0, middle, false)
+	await _finger(1, middle, false)
 
 	var bush = _game.bushes[0]
 	await _go(bush.position + Vector3(0, 0.2, 1.0))
@@ -202,8 +226,8 @@ func _touching(inv) -> void:
 	menu.show_page("sound")
 	await _wait(0.3)
 	await _shot("t8_sound.png")
-	menu._volume_sliders["effects_volume"].value = 60.0
-	_check(Tuning.num("effects_volume") == 60.0 and FileAccess.file_exists(SettingsMenu.path), "volume changes and is saved")
+	menu._volume_sliders["effects_volume"].value = 45.0
+	_check(Tuning.num("effects_volume") == 45.0 and FileAccess.file_exists(SettingsMenu.path), "volume changes and is saved")
 	menu.show_page("keys")
 	await _wait(0.3)
 	await _shot("t8_keys.png")
@@ -422,7 +446,7 @@ func _discarding(inv) -> void:
 	Tuning.values["drop_life"] = 5.0
 	await _wait(6.0)
 	_check(dropped.call().is_empty(), "dropped things vanish after a while")
-	Tuning.values["drop_life"] = 120.0
+	Tuning.values["drop_life"] = 600.0
 	await _wait(0.5)
 
 
@@ -1222,6 +1246,27 @@ func _house(inv) -> void:
 	_check(b.indoors(player.position), "now it's indoors")
 	await _wait(0.4)
 	await _shot("h_roof_inside.png")
+	var roofs: Array = b.structures.filter(func(s): return s.slot() == "roof")
+	_check(roofs.all(func(s): return not s._body.visible) and not door._body.visible, "indoors, the roof and front walls are out of the way")
+	var far_wall = b._at("edge", f.position + back)
+	_check(far_wall._body.visible, "the far wall stays")
+	_game.turn_view(-_game._yaw)
+	await _wait(0.3)
+	Input.action_press("camera_left")
+	await _wait(1.4)
+	Input.action_release("camera_left")
+	await _wait(0.4)
+	_check(absf(_game._yaw) > 2.0, "Q turns the camera (%.1f)" % _game._yaw)
+	_check(not far_wall._body.visible and door._body.visible, "and the walls swap over")
+	await _shot("h_turned.png")
+	var turned: float = _game._yaw
+	Input.action_press("camera_right")
+	await _wait(0.5)
+	Input.action_release("camera_right")
+	await _wait(0.4)
+	_check(angle_difference(turned, _game._yaw) < -0.5, "E turns it back")
+	_game.turn_view(-_game._yaw)
+	await _wait(0.5)
 	await _press(KEY_F)
 	await _wait(0.3)
 	if not _game.hud.chest_open():
@@ -1239,7 +1284,28 @@ func _house(inv) -> void:
 	_check(b.stuck(chest) != "", "a full chest can't be packed up")
 	_game.hud.send_across(100 + chest.items.find_custom(func(s): return s.get("id", "") == "steak"))
 	_check(inv.count("steak") == 5 and chest.is_empty(), "and it comes back out")
+	# Crafting from the chest.
+	chest.items[0] = {"id": "stone", "count": 4}
+	chest.items[1] = {"id": "stick", "count": 9}
+	inv.remove("stone", inv.count("stone"))
+	inv.remove("stick", inv.count("stick"))
+	inv.add("stick", 1)
 	_game.hud.close_menus()
+	await _press(KEY_C)
+	await _click(_game.hud._tabs["Weapons"])
+	await _wait(0.2)
+	await _shot("h_craft_chest.png")
+	await _click_recipe("arrow")
+	_check(inv.count("arrow") == 4 and inv.count("stick") == 0 and chest.items[0]["count"] == 3 and chest.items[1]["count"] == 8, "crafting uses the backpack first, then the chest")
+	await _press(KEY_C)
+	var stay: Vector3 = player.position
+	await _go(_ground(stay.x + 24.0, stay.z))
+	_check(inv.in_reach("stone") == 0, "a chest far away doesn't count")
+	await _go(stay)
+	chest.items[0] = {}
+	chest.items[1] = {}
+	inv.add("stone", 3)
+	inv.add("stick", 8)
 	_check(b.stuck(f) != "", "a floor with walls on it stays put")
 
 	# From outside.

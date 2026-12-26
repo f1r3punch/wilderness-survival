@@ -35,9 +35,13 @@ var settings := SettingsMenu.new()
 var sounds := Sounds.new()
 var _terrain := Terrain.new()
 var _camera := Camera3D.new()
+const TURN_SPEED := 2.2  # radians a second
+const CHEST_RANGE := 15.0  # crafting can use what is in chests this close
 var _zoom := 1.0
-var _yaw := CAMERA_YAW  # turned by dragging on the iPad
+var _yaw := CAMERA_YAW  # turned with Q and E, or fingers on the iPad
 var _pitch := CAMERA_PITCH
+var _chests_seen := 0
+var _spin := 0.0  # how fast Q or E is turning the camera
 var touch: TouchControls
 var _target: Node3D  # the bush, pickup, tree or rock in reach
 var _action := ""  # "bush", "pickup", "harvest", "fire", "fish", "drink", "build", "hunt", "structure" or ""
@@ -121,6 +125,7 @@ func _ready() -> void:
 	add_child(_camera)
 	_place_camera(1.0)
 	hud.inventory = inventory
+	inventory.nearby = _chests_nearby
 	add_child(hud)
 	add_child(debug)
 	debug.setup(self, hud)
@@ -163,7 +168,7 @@ func _setup_input() -> void:
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
 		"move_up": [KEY_W, KEY_UP], "move_down": [KEY_S, KEY_DOWN],
 		"interact": [KEY_F], "bag": [KEY_TAB, KEY_I], "craft": [KEY_C], "help": [KEY_H], "run": [KEY_SHIFT], "debug": [KEY_F1], "close": [KEY_ESCAPE],
-		"turn": [KEY_R], "pack": [KEY_X]}
+		"turn": [KEY_R], "pack": [KEY_X], "camera_left": [KEY_Q], "camera_right": [KEY_E]}
 	for i in Inventory.HOTBAR:
 		keys["slot_%d" % (i + 1)] = [KEY_1 + i]
 	for action: String in keys:
@@ -228,6 +233,21 @@ func look(drag: Vector2) -> void:
 	player.camera_yaw = _yaw
 
 
+## Swings the camera round the camper by an angle.
+func turn_view(angle: float) -> void:
+	look(Vector2(-angle / 0.006, 0.0))
+
+
+## Q and E: speeds up and slows down gently.
+func _turn_with_keys(delta: float) -> void:
+	var push := 0.0
+	if not dead and not settings.is_open():
+		push = Input.get_axis("camera_right", "camera_left")
+	_spin = lerpf(_spin, push * TURN_SPEED, 1.0 - exp(-10.0 * delta))
+	if absf(_spin) > 0.01:
+		turn_view(_spin * delta)
+
+
 func zoom_by(factor: float) -> void:
 	_zoom = clampf(_zoom * factor, 0.55, 1.45)
 
@@ -248,6 +268,7 @@ func _flat_distance(a: Vector3, b: Vector3) -> float:
 
 
 func _process(delta: float) -> void:
+	_turn_with_keys(delta)
 	_place_camera(1.0 - exp(-8.0 * delta))
 	# Stand still while the menu is up, so pressing a new key doesn't walk off.
 	player.frozen = dead or settings.is_open()
@@ -282,6 +303,9 @@ func _process(delta: float) -> void:
 		hud.message("Tap Shoot to fire an arrow." if touch else "Left click to shoot where you point.")
 
 	_update_cooking(delta)
+	if hud.craft_open() and _chests_nearby().size() != _chests_seen:
+		_chests_seen = _chests_nearby().size()
+		hud.refresh()
 	if hud.chest_open() and builder.usable(player.position) == null:
 		hud.close_menus()  # walked away from it
 
@@ -882,6 +906,15 @@ func _return_spear() -> void:
 		if inventory.id_at(i) == "spear":
 			inventory.swap(i, _spear_slot)
 			return
+
+
+## What's in every chest close enough to craft from, nearest first.
+func _chests_nearby() -> Array:
+	var chests := builder.structures.filter(func(s: Structure) -> bool:
+		return s.kind == "chest" and _flat_distance(s.position, player.position) < CHEST_RANGE)
+	chests.sort_custom(func(a: Structure, b: Structure) -> bool:
+		return _flat_distance(a.position, player.position) < _flat_distance(b.position, player.position))
+	return chests.map(func(s: Structure) -> Array: return s.items)
 
 
 func craft(recipe: Dictionary) -> void:

@@ -9,6 +9,7 @@ const SIZE := 32
 const STACK := 99
 const MATERIALS: Array[String] = ["stick", "stone", "wood", "arrow", "fur", "hide"]
 
+var nearby: Callable  # gives the contents of chests close enough to craft from; set by the game
 var slots: Array[Dictionary] = []  # {} when empty, else {"id": ..., "count": ...}
 
 
@@ -104,9 +105,39 @@ func swap(a: int, b: int) -> void:
 	changed.emit()
 
 
+func _chests() -> Array:
+	return nearby.call() if nearby.is_valid() else []
+
+
+## How many there are to craft with: carried, and in chests nearby.
+func in_reach(id: String) -> int:
+	var total := count(id)
+	for chest: Array in _chests():
+		for s: Dictionary in chest:
+			if s.get("id", "") == id:
+				total += int(s["count"])
+	return total
+
+
+## Uses up what's carried first, then what's in the chests.
+func _use(id: String, amount: int) -> void:
+	var carried := mini(count(id), amount)
+	if carried > 0:
+		remove(id, carried)
+	amount -= carried
+	for chest: Array in _chests():
+		for i in chest.size():
+			if amount > 0 and chest[i].get("id", "") == id:
+				var some := mini(int(chest[i]["count"]), amount)
+				chest[i]["count"] -= some
+				amount -= some
+				if chest[i]["count"] <= 0:
+					chest[i] = {}
+
+
 func can_make(recipe: Dictionary) -> bool:
 	for id: String in recipe["needs"]:
-		if count(id) < int(recipe["needs"][id]):
+		if in_reach(id) < int(recipe["needs"][id]):
 			return false
 	return true
 
@@ -116,10 +147,15 @@ func make(recipe: Dictionary) -> bool:
 	if not can_make(recipe):
 		return false
 	var before := slots.duplicate(true)
+	var chests := _chests()
+	var stored := chests.duplicate(true)
 	for id: String in recipe["needs"]:
-		remove(id, int(recipe["needs"][id]))
+		_use(id, int(recipe["needs"][id]))
 	if not add(recipe["makes"], recipe.get("count", 1)):
 		slots = before
+		for i in chests.size():
+			chests[i].assign(stored[i])
 		changed.emit()
 		return false
+	changed.emit()
 	return true

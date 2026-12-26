@@ -15,7 +15,7 @@ signal slot_clicked
 const CONTROLS := [
 	["W A S D", "Walk"], ["Shift", "Run"], ["F", "Interact"], ["1 - 8", "Hold an item"],
 	["Left click", "Eat, swing, shoot or place"], ["Right click", "Throw the spear"], ["R", "Turn what you're placing"], ["X", "Pack up or remove"], ["Tab", "Backpack"], ["C", "Crafting"],
-	["Mouse wheel", "Zoom"], ["Esc", "Close, or Menu"], ["F1", "Debug sliders"], ["H", "Show or hide this"]]
+	["Q E", "Turn the camera"], ["Mouse wheel", "Zoom"], ["Esc", "Close, or Menu"], ["F1", "Debug sliders"], ["H", "Show or hide this"]]
 
 var inventory: Inventory
 var _drop_zone := Control.new()
@@ -43,6 +43,7 @@ var _bag: PanelContainer
 var _chest: PanelContainer
 var _chest_items: Array[Dictionary] = []  # what is in the chest that is open
 var _chest_hint: Label
+var _craft_hint: Label
 var _craft: PanelContainer
 var _sections := {}  # category name -> its block in the crafting menu
 var _tabs := {}  # category name -> its button
@@ -195,6 +196,7 @@ func refresh_keys() -> void:
 	for action: String in ["move_up", "move_left", "move_down", "move_right"]:
 		walk += SettingsMenu.key_name(action) + " "
 	_help_keys["W A S D"].text = walk.strip_edges()
+	_help_keys["Q E"].text = "%s %s" % [SettingsMenu.key_name("camera_left"), SettingsMenu.key_name("camera_right")]
 	var actions := {"Shift": "run", "F": "interact", "R": "turn", "X": "pack", "Tab": "bag", "C": "craft", "H": "help"}
 	for shown: String in actions:
 		_help_keys[shown].text = SettingsMenu.key_name(actions[shown])
@@ -338,6 +340,7 @@ func _build_crafting() -> void:
 	_craft = _bubble(Control.PRESET_CENTER, Vector2(0, -60))
 	var column := _column(_craft, 12)
 	_label(column, "Crafting", 30)
+	_craft_hint = _label(column, "Things in your nearby chests count too.", 18)
 	var row := _row(column, 22)
 	var side := _column(row, 10)
 	for tab: String in ["All"] + Items.CATEGORIES:
@@ -424,7 +427,7 @@ func _recipe(parent: Node, recipe: Dictionary, what: Signal, campfire_only := fa
 		# What you have / what it takes, in orange when you're short.
 		for id: String in recipe["needs"]:
 			var need: int = recipe["needs"][id]
-			var have := inventory.count(id)
+			var have := inventory.in_reach(id)
 			var text := "%s %d/%d" % [Items.title(id), have, need]
 			button.draw_string(font, Vector2(x, 53), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16,
 					Color(0.90, 0.98, 0.74) if have >= need else Look.SHORT)
@@ -460,6 +463,7 @@ func _slot_pressed(index: int) -> void:
 
 
 func refresh() -> void:
+	_craft_hint.visible = not inventory._chests().is_empty()
 	for slot in _slots:
 		var index := slot.index
 		var data := stack(index)
