@@ -53,8 +53,8 @@ The game opens on the main menu: Continue, Worlds, Sound, Controls and Quit, ove
 16. X packs up anything you built, digs out a stump, or removes a berry bush for good. Nothing grows back through a building.
 17. Crafting and cooking also use what is in any chest within 15 metres (about six floor pieces). Your backpack is used first, then the nearest chest.
 
-18. The trader's stall is in the woods to the north; a faint dirt road leads there from camp. The trader buys only: rabbit and turkey meat 1 coin, steak 2, venison 3, fur 1, wolf pelt 3, hide 4, fish 1, carrots and potatoes 2, pumpkins 3. He sells any seeds for 5, iron ore 15, logs 7, sticks 5 and stone 7. "All" sells every full lot at once.
-19. Farming: make a hoe (4 sticks, 2 stones) and a watering can (3 wood, 1 stone). Hold the hoe and press F to plow soil nearly anywhere; the ground levels itself. New squares click onto the sides of a field with no gaps. The first square lines up with a nearby house, and R turns it. At empty soil, a row of seed packets lets you choose what to plant; then press F. Fill the can at the pond or river (10 waterings), hold it and press F to water. A plant takes 5 minutes to grow and needs water twice; a blue drop above it means it's thirsty. Dry plants wait, they never die. X removes empty soil; with the hoe in hand it digs up a plant too and gives the seeds back.
+18. The trader's stall is in the woods to the north; a faint dirt road leads there from camp. The trader buys only: rabbit and turkey meat 1 coin, steak 2, venison 3, fur 1, wolf pelt 3, hide 4, fish 1, carrots and potatoes 2, pumpkins 3. He sells any seeds for 5 and iron ore for 15. He no longer sells logs, sticks or stone. "All" sells every full lot at once.
+19. Farming: make a hoe (4 sticks, 2 stones) and a watering can (3 wood, 1 stone). Hold the hoe and press F to plow soil nearly anywhere; the ground levels itself. New squares click onto the sides of a field with no gaps. The first square lines up with a nearby house, and R turns it. At empty soil, a row of seed packets lets you choose what to plant; then press F. Fill the can at the pond or river (10 waterings), hold it and press F to water. A plant takes 5 minutes to grow and needs water twice; a blue drop above it means it's thirsty. Dry plants wait, they never die. Picking a plant also gives 1 to 3 of its seeds back, by chance. X removes empty soil; with the hoe in hand it digs up a plant too and gives the seeds back.
 20. Vegetables can be eaten raw, sold, or cooked (baked potato, roast pumpkin, vegetable stew).
 21. Crows come for vegetables that are well grown. You have about 12 seconds to run at one before it eats the plant. A scarecrow (5 sticks, 2 wood, 2 fur, under Structures) keeps them 9 metres away.
 22. Wild turkeys live in small flocks. They take 2 hits, leave meat and feathers, and fly off when frightened.
@@ -87,7 +87,9 @@ The game saves by itself every 10 seconds and when it is closed. Menu, then Star
 40. The tanning rack (6 sticks, 4 wood) turns a hide and a wood into leather, and sews a jacket (3 leather, 1 linen), trousers (3 and 1), boots (2 and 1) and the leather backpack (4 and 2). Leather is warmer and tougher than linen.
 41. The cauldron (2 iron, 6 stone, 3 sticks) brews potions. More recipes can go there later.
 42. The cozy carpet (4 linen) lies on a wooden floor, and furniture can stand on it.
-43. Fish jump in the pond and under the waterfall now and then.
+43. Wall candles (1 log, 1 stick and 1 fur or cotton make two; under House) hang on any wall of a house, on the side you're standing. They light the room at night.
+44. The tools in your hotbar show on you: spear and bow crossed on your back, axe and pickaxe at your hips. The one in your hand leaves its place.
+45. Fish jump in the pond and under the waterfall now and then.
 
 ## Direction
 
@@ -102,6 +104,15 @@ Look to aim for: the "Split-Level Lives" concept set, https://opengame.io/gui?se
 Birds, wind, waterfall, river, pond, campfire, faint crickets, footsteps for each kind of ground, and every action. One quiet clarinet piece plays now and then, with long gaps, and fades away in danger. Volumes are in the F1 menu. The recordings are free ones from OpenGameArt; `sounds/CREDITS.md` lists them. The waterfall one legally needs its credit if the game is ever shared.
 
 ## Next
+
+**Pick the new sounds.** Five sounds are recorded and connected, but silent until the user picks: axe and pickaxe at the hips, spear and bow on the back, the backpack, taking a tool in hand, lighting a candle. The page is `tools/sounds/samples/more.html` (made by `tools/sounds/gear.py -- samples`; not in Git). Put the picks in `PICKED` in `gear.py`, run it with `-- use`, then import.
+
+**A livelier forest (2026-12-27).** Built and tested, not yet played by the user, and not on GitHub or tried on an iPad:
+- Walking is a real stroll at about half the old speed (`WALK` in `player.gd`), copied from a video the user chose: straight front leg, heel first, arms low and loose. Running is as fast as before.
+- Tools and backpacks swing on her with real weight (`scripts/gear.gd`).
+- Footprints in snow, sand and mud that fade, with puffs of snow, sand, dust, grass and water (`scripts/footsteps.gd`).
+- Sunbeams morning and evening, mist at dawn, petals in spring, pollen in summer, leaves in autumn, butterflies, dragonflies over the pond, splashing rain, glittering snow and blowing powder (`scripts/ambience.gd`).
+- Ask the user: is the walk too slow for long trips? Is there too much or too little of any effect?
 
 **A brand new woman (2026-12-26, approved by the user).** She is sculpted from scratch in Blender to match the user's sample picture: straight dark brown hair tucked behind one ear, big grey-green eyes and full brows. She starts in a worn-out shirt and shorts, barefoot. The linen set is the picture's outfit: blue shirt, jeans, belt and reddish-brown shoes. The leather set is a furry winter outfit. The user rejected a version based on a downloaded model: **never use a model pack for characters.** Always show pictures and get a yes before replacing a character. **Next: the trader gets the same treatment**, starting with a picture from the user or a few simple questions. She has not been tried on an iPad yet: her model is heavier than the old one (about 60,000 triangles in linen and 77,000 in winter clothes, instead of 50,000).
 
@@ -121,7 +132,7 @@ Birds, wind, waterfall, river, pond, campfire, faint crickets, footsteps for eac
 - Leave alone: grass footsteps, the user's own reel, the older sounds the user prefers for tool swings, fish biting, landing from a jump and watering, and the ElevenLabs drinking, wolf howl and growl, crow and gobble.
 - The bleeding sound is Hurt_woman_3 from the user's own pack (MyCustomSoundPack in their Downloads), which has more sounds for later.
 - Music: one 90 second clarinet piece, `sounds/music_1.ogg`. A second would be saved as `music_2.ogg`.
-- ElevenLabs: about 3,690 credits used. Ask before spending more. Take one at a time; if it is busy, try again automatically. Never layer old recordings instead. Model `eleven_text_to_sound_v3`, node type `sfx`, flow `K10HkYEv9hlF7vSBlWZT`.
+- ElevenLabs: about 3,900 credits used (of 10,000 on the free plan). Ask before spending more. Take one at a time; if it is busy, try again automatically. Never layer old recordings instead. Model `eleven_text_to_sound_v3`, node type `sfx`, flow `K10HkYEv9hlF7vSBlWZT`.
 - The birds test failed once in five runs (its arrow missed the turkey). If it happens again, look at how that test aims.
 
 **Waiting for the user** (from the 2026-12-26 playtest):
@@ -189,7 +200,8 @@ Carved wood and cream, set in `scripts/look.gd`. Health, food and water sit top 
 
 ## For Claude
 
-- `scripts/camper.gd` holds the character's movement: `GAITS` is how she walks, jogs and sprints (blended by speed), `ACTIONS` every action as poses with timings, and `blow()` says when a swing lands. `scripts/woman.gd` bends the bones of the player's model to those poses (feet stay on the ground, left hand joins the tool). The trader has his own model with the same bones (`model` in `camper.gd`).
+- `scripts/gear.gd`: something new to wear, like a charm, is one call to `hang()` with a spot in `SPOTS`. Each thing is a weight on a short string, and the backpack has its own bone (`pack`, added by `woman.gd` as the game loads). `scripts/ambience.gd` switches each effect off when its season, hour or weather isn't on. The house slot `wall` in `structure.gd` is for things that hang on walls. The `effects` part of the test checks all this. When running test parts side by side, give each its own folder, or their saved games clash.
+- `scripts/camper.gd` holds the character's movement: `GAITS` is how she walks, jogs and sprints (blended by speed), each row also says how much she rises, how far the leg swings ahead, how bent the elbows are, how narrow the feet land and how far the toes lift; `ACTIONS` every action as poses with timings, and `blow()` says when a swing lands. `scripts/woman.gd` bends the bones of the player's model to those poses (feet stay on the ground, left hand joins the tool). The trader has his own model with the same bones (`model` in `camper.gd`).
 - `player.gd` moves it and sends a `stepped` signal with the ground type (grass, dirt, stone, water) for footstep sounds.
 - `scripts/touch.gd` is the iPad controls, `scripts/settings.gd` the game menu. `-- --touch` turns touch mode on; the `touch` test part needs it.
 - `scripts/sounds.gd` plays everything. Files named `chop_1`, `chop_2` and so on in `sounds/` are picked at random by `play("chop")`.

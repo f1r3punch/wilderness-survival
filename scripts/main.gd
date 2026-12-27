@@ -211,6 +211,8 @@ func _ready() -> void:
 	player.stepped.connect(sounds.footstep)
 	player.jumped.connect(func() -> void: sounds.play("jump", player.position, -15.0))
 	player.landed.connect(sounds.landing)
+	player.body.rattled.connect(func(what: String, hard: float) -> void:
+		sounds.maybe("gear_" + what, player.position, lerpf(-27.0, -17.0, hard)))
 	player.may_jump = func() -> bool: return not (hud.menu_open() or settings.is_open())
 	fishing.bite.connect(func() -> void: sounds.play("bite", fishing.bobber_position(), -4.0))
 
@@ -410,7 +412,8 @@ func _process(delta: float) -> void:
 	if dead:
 		return
 	player.speed_scale = (0.6 if hunger <= 0.0 or thirst <= 0.0 or warmth <= 0.0 else 1.0) * Tuning.num("walk_speed")
-	player.hold(held_item())
+	if player.hold(held_item()):
+		sounds.maybe("gear_draw", Vector3.INF, -15.0)
 	player.body.carry(inventory.on_show(hud.selected))
 	hud.set_fuel(campfire.fuel)
 	var pointer := aim_point()

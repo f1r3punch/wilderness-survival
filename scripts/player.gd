@@ -163,9 +163,11 @@ func _on_footstep(is_running: bool) -> void:
 		_splash.restart()
 
 
-func hold(id: String) -> void:
+## Puts this in her hand. True if a tool came out or went away.
+func hold(id: String) -> bool:
 	if id == _held_id:
-		return
+		return false
+	var tools := Items.kind_of(id) != "" or Items.kind_of(_held_id) != ""
 	_held_id = id
 	_fire = null
 	if _tool:
@@ -185,6 +187,7 @@ func hold(id: String) -> void:
 	elif body.holding_food:
 		_food = HeldTool.build_food(id)
 		body.off_hand.add_child(_food)
+	return tools
 
 
 ## How much of the torch in hand is left, 1 to 0. It burns low at the end.
