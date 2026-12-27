@@ -1954,6 +1954,13 @@ func _saving(inv) -> void:
 	_check(player_at().distance_to(_game.CAMP_SPAWN) < 0.8, "at the campfire")
 	await _press(KEY_ESCAPE)
 	_check(_game.settings.is_open(), "and its menu works")
+	await _wait(0.2)
+	var before := [_game.day.time, _game.hunger, _game.campfire.fuel]
+	await _wait(1.5)
+	_check(paused and before == [_game.day.time, _game.hunger, _game.campfire.fuel], "the day, hunger and the fire stand still while the menu is up")
+	await _press(KEY_ESCAPE)
+	await _wait(1.0)
+	_check(not paused and not _game.settings.is_open() and _game.day.time != before[0], "Escape again carries on")
 	_game.settings.reset_keys()
 	_check(SettingsMenu.key_name("interact") == "F", "keys are still right")
 

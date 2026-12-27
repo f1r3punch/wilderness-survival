@@ -2,7 +2,7 @@ class_name SettingsMenu
 extends Node
 ## The game menu: sound volumes, key controls and the debug sliders. On the iPad, the parts that
 ## change how the game plays open only after a long press, so little fingers stay out.
-## Volumes, keys, look speed and the choice of iPad or mouse controls are remembered between games.
+## The game stands still while it is up. Volumes, keys, look speed and the choice of iPad or mouse controls are remembered between games.
 
 const HOLD := 1.5
 const VOLUMES := ["music_volume", "nature_volume", "effects_volume", "cricket_volume", "weather_volume"]
@@ -40,6 +40,9 @@ static func key_name(action: String) -> String:
 func setup(game: Node3D, hud: Hud) -> void:
 	_game = game
 	_hud = hud
+	# What still works while the game is paused: this menu, its button, and the sounds.
+	for node: Node in [self, hud._menu_button, game.sounds, game.music]:
+		node.process_mode = Node.PROCESS_MODE_ALWAYS
 	for action: String in KEYS:
 		if not _defaults.has(action):  # already known after starting over
 			_defaults[action] = InputMap.action_get_events(action)
@@ -49,6 +52,7 @@ func setup(game: Node3D, hud: Hud) -> void:
 
 func _build() -> void:
 	panel = _hud._bubble(Control.PRESET_CENTER, Vector2.ZERO)
+	panel.process_mode = Node.PROCESS_MODE_ALWAYS
 	var holder := _hud._column(panel, 0)
 	_build_main(holder)
 	_build_sound(holder)
@@ -104,7 +108,7 @@ func _build_main(parent: Node) -> void:
 	_button(column, "Start over", show_page.bind("over"))
 	_locked = [_button(column, "Controls", show_page.bind("keys")),
 			_button(column, "Debug sliders", open_debug)]
-	_hud._label(column, "Your game saves by itself.", 18).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hud._label(column, "The game is paused. It saves by itself.", 18).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_switch = _button(column, "Switch to mouse and keyboard" if TouchControls.on else "Switch to iPad controls",
 			_switch_controls)
 	_locked.append(_switch)
@@ -208,10 +212,12 @@ func open() -> void:
 		_grown.visible = true
 	show_page("main")
 	panel.visible = true
+	get_tree().paused = true
 
 
 func close() -> void:
 	panel.visible = false
+	get_tree().paused = false
 	_waiting = ""
 	_stop_holding()
 
@@ -310,6 +316,13 @@ func _input(event: InputEvent) -> void:
 		bind(_waiting, code)
 	_waiting = ""
 	_show_keys()
+
+
+## The paused game can't hear the key that closes the menu, so this does.
+func _unhandled_input(event: InputEvent) -> void:
+	if is_open() and not _game.stage and event.is_action_pressed("close"):
+		get_viewport().set_input_as_handled()
+		_game._toggle_settings()
 
 
 func _stop_holding() -> void:

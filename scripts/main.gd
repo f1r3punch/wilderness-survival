@@ -257,6 +257,7 @@ func set_touch(on: bool) -> void:
 	TouchControls.on = on
 	if on and not touch and not stage:
 		touch = TouchControls.new()
+		touch.process_mode = Node.PROCESS_MODE_ALWAYS  # its Menu button closes the menu of a paused game
 		add_child(touch)
 		touch.setup(self, hud)
 	elif not on and touch:
@@ -1951,9 +1952,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if dead or stage:
 		return
 	if settings.is_open():
-		if event.is_action_pressed("close"):
-			_toggle_settings()
-		return
+		return  # it listens for its own key
 	if event.is_action_pressed("interact"):
 		interact()
 	elif event.is_action_pressed("bag"):
