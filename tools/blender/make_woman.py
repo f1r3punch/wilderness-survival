@@ -1,4 +1,5 @@
-"""The camper: a woman with loose dark hair, sculpted from scratch after a sample picture, with every set of clothes
+"""NOT IN THE GAME ANY MORE: the camper is now the blonde woman in tools/blender/blonde. Running this without a file name would overwrite her.
+The old camper: a woman with loose dark hair, sculpted from scratch after a sample picture, with every set of clothes
 as a mesh of its own on the same bones. woman_head.py shapes her head, face and hair; woman_body.py her body, hands and feet.
 Run:  blender -b --factory-startup -P tools/blender/make_woman.py            (add  -- <file.glb> her linen_shirt  for only some meshes)
 then: godot --path . --headless --import"""

@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cnvoxdfkyggh5"
-path="res://.godot/imported/camper_hands.jpg-a31c31962af363aa1c9ad05604104618.ctex"
+uid="uid://cys3ec33qf26n"
+path="res://.godot/imported/camper_face_color.jpg-bdaeb106ee8f846c8efa0d1ef1b28508.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "96be132e285729e222deb2c80121fdec"
+"md5": "8cf52e3b796f1ebb2da6deab5beae293"
 }
 
 [deps]
 
-source_file="res://models/camper_hands.jpg"
-dest_files=["res://.godot/imported/camper_hands.jpg-a31c31962af363aa1c9ad05604104618.ctex"]
+source_file="res://models/camper_face_color.jpg"
+dest_files=["res://.godot/imported/camper_face_color.jpg-bdaeb106ee8f846c8efa0d1ef1b28508.ctex"]
 
 [params]
 

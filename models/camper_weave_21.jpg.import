@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bg4klu3645sqb"
-path="res://.godot/imported/camper_hair_bumps.jpg-bb960ae3e6e3f5db37385c4908937313.ctex"
+uid="uid://cs6mtq53ymig3"
+path="res://.godot/imported/camper_weave_21.jpg-c1c45af85d2be010301bb3348e77a690.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "97da82ddc7497257df70c17c1eab23a1"
+"md5": "660f5101f825cbaadeefcc79550be1d7"
 }
 
 [deps]
 
-source_file="res://models/camper_hair_bumps.jpg"
-dest_files=["res://.godot/imported/camper_hair_bumps.jpg-bb960ae3e6e3f5db37385c4908937313.ctex"]
+source_file="res://models/camper_weave_21.jpg"
+dest_files=["res://.godot/imported/camper_weave_21.jpg-c1c45af85d2be010301bb3348e77a690.ctex"]
 
 [params]
 

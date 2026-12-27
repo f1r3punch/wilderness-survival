@@ -14,9 +14,6 @@ const EYES_SHUT := 0.95
 ## Things done with both hands on the tool. The poses say where along it the left one holds.
 const BOTH_HANDS: Array[String] = ["chop", "mine", "hoe", "thrust", "reel", "cast"]
 
-## Her model holds every piece of clothing. These are what shows on each part of her when there's nothing on it.
-const BARE := {"body": ["undershirt", "arms"], "legs": ["shorts", "legs"], "feet": ["feet"]}
-
 var model: PackedScene = MODEL
 var _bones: Skeleton3D
 var _index := {}
@@ -49,20 +46,14 @@ func _ready() -> void:
 	wear({})
 
 
-## Shows her in these clothes: part of the body -> item. She's in her undershirt and shorts underneath.
+## Shows what she has on. For now her T-shirt, jeans and sneakers are part of her, so only the backpack changes:
+## the new worn-out and leather outfits are still to be made, and the old clothes don't fit her.
 func wear(outfit: Dictionary) -> void:
 	if model != MODEL:
 		return
 	var shown := ["her"]
-	for part: String in BARE:
-		if outfit.has(part):
-			shown.append(outfit[part])
-			if outfit[part] == "linen_shirt":  # short sleeves
-				shown.append("arms")
-		else:
-			shown.append_array(BARE[part])
-	if outfit.has("back"):  # its straps lie closer over thin clothes than over a jacket
-		shown.append_array([outfit["back"], "thick_straps" if outfit.get("body", "") == "leather_jacket" else "straps"])
+	if outfit.has("back"):
+		shown.append_array([outfit["back"], "straps"])
 	for mesh: Node3D in _bones.find_children("*", "MeshInstance3D", true, false):
 		mesh.visible = String(mesh.name) in shown
 

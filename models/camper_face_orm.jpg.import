@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bgaue1afuhenq"
-path="res://.godot/imported/camper_leather_25.jpg-c89dead48a38724a84d981370fafaeba.ctex"
+uid="uid://rfedlkul1xu2"
+path="res://.godot/imported/camper_face_orm.jpg-eb89ad5cde003be11e587cd1bbef815c.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "d89225e6c24a0228b3f72eff3043d19c"
+"md5": "bb67482f98a90d9a9130473dfa28cf19"
 }
 
 [deps]
 
-source_file="res://models/camper_leather_25.jpg"
-dest_files=["res://.godot/imported/camper_leather_25.jpg-c89dead48a38724a84d981370fafaeba.ctex"]
+source_file="res://models/camper_face_orm.jpg"
+dest_files=["res://.godot/imported/camper_face_orm.jpg-eb89ad5cde003be11e587cd1bbef815c.ctex"]
 
 [params]
 

@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cqbrtvxesdgm8"
-path="res://.godot/imported/camper_undershirt_bumps.jpg-50470330cfb3b6fb2773b6db5155e80d.ctex"
+uid="uid://cbeypeei46wil"
+path="res://.godot/imported/camper_body_orm.jpg-d435dc02a9e33b6e44ed8bf8c90bdc62.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "c5f06a111b974358d781d82f5974b09a"
+"md5": "0334fa38a8ed9d8d64a4293715f3c97d"
 }
 
 [deps]
 
-source_file="res://models/camper_undershirt_bumps.jpg"
-dest_files=["res://.godot/imported/camper_undershirt_bumps.jpg-50470330cfb3b6fb2773b6db5155e80d.ctex"]
+source_file="res://models/camper_body_orm.jpg"
+dest_files=["res://.godot/imported/camper_body_orm.jpg-d435dc02a9e33b6e44ed8bf8c90bdc62.ctex"]
 
 [params]
 

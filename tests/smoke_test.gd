@@ -3188,7 +3188,9 @@ func _clothes(inv) -> void:
 	var hud = _game.hud
 	var seen := func() -> Array: return player.body._woman._bones.find_children("*", "MeshInstance3D", true, false).filter(func(m): return m.visible).map(func(m): return String(m.name))
 	_empty(inv)
-	_check(inv.outfit().size() == 1 and "undershirt" in seen.call() and "shorts" in seen.call() and "feet" in seen.call() and not "linen_shirt" in seen.call(), "everyone starts in their underwear")
+	# Her T-shirt, jeans and sneakers are part of her until the new clothes are made: then check here that each piece shows.
+	var just_her := func() -> bool: return seen.call().all(func(m): return m == "her" or m == "straps" or m.ends_with("_backpack")) and "her" in seen.call() and "straps" in seen.call()
+	_check(inv.outfit().size() == 1 and just_her.call(), "she starts with only a backpack to her name")
 	await _go(_ground(3.0, 6.0))
 	player.body.rotation.y = player.camera_yaw + 0.4
 	_game._zoom = 0.24
@@ -3213,7 +3215,7 @@ func _clothes(inv) -> void:
 	_check(inv.outfit().get("body", "") == "linen_shirt" and inv.count("linen") == 6, "a linen shirt can be sewn, and goes straight on")
 	await _click_recipe("linen_trousers")
 	await _click_recipe("linen_shoes")
-	_check(inv.outfit().size() == 4 and "linen_trousers" in seen.call() and "linen_shoes" in seen.call() and not "shorts" in seen.call() and not "feet" in seen.call(), "trousers and shoes too")
+	_check(inv.outfit().size() == 4 and inv.outfit().get("legs", "") == "linen_trousers" and inv.outfit().get("feet", "") == "linen_shoes" and just_her.call(), "trousers and shoes too")
 	await _press(KEY_ESCAPE)
 	await _go(_ground(3.0, 5.0))
 	player.body.rotation.y = player.camera_yaw + 0.4
@@ -3224,7 +3226,7 @@ func _clothes(inv) -> void:
 	await _shot("w4_backpack.png")
 	var worn_slot := func(part: String) -> Control: return hud._slots.filter(func(s): return s.part == part)[0]
 	await _click(worn_slot.call("feet"))
-	_check(not inv.outfit().has("feet") and inv.count("linen_shoes") == 1 and "feet" in seen.call(), "clicking what she's wearing takes it off")
+	_check(not inv.outfit().has("feet") and inv.count("linen_shoes") == 1 and just_her.call(), "clicking what she's wearing takes it off")
 	inv.add("berries", 3)
 	var berries: Control = hud._slots.filter(func(s): return s.item == "berries")[0]
 	var shoes: Control = hud._slots.filter(func(s): return s.item == "linen_shoes")[0]
@@ -3254,7 +3256,7 @@ func _clothes(inv) -> void:
 	_game.health = 100.0
 	_game._bitten(_game.hunting.packs[0].wolves[0], "wolf_bite", "wolves")
 	await _wait(0.3)
-	_check(not inv.outfit().has("feet") and "feet" in seen.call() and "torn" in hud._toast.text, "worn-out shoes fall apart")
+	_check(not inv.outfit().has("feet") and just_her.call() and "torn" in hud._toast.text, "worn-out shoes fall apart")
 	Tuning.values["linen_uses"] = 12.0
 	inv.take_loot()
 	_check(inv.outfit().size() == 3, "clothes stay on when you're knocked out")

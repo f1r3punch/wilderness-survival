@@ -133,12 +133,20 @@ Birds, wind, waterfall, river, pond, campfire, faint crickets, footsteps for eac
 5. Does the hotbar click feel right? (Claude can't hear it.)
 6. How do the numbers feel: bunny speed, fire burn time, health loss? Do the bear's roar and the bow sound right, and is the angry bear too scary or too easy for the kids? Night darkness is the two rows for 0.78 and 0.93 in `LOOKS` in `day_night.gd`.
 7. How do farming, the trader's prices, the crows, turkeys and wolves feel? Are the wolves too scary for the kids? Are wolves at 8 hits and deer at 4 too hard?
-8. Does the new woman look right while playing, from every side and in all three outfits?
+8. Does the new blonde woman look right while playing, from every side and with each backpack?
 9. Does the trader look right? Should there be a man or children to choose from as the player?
 
 Settled on 2026-12-26: 30 uses for stone and 100 for iron tools feel good, and iron is not too hard to reach.
 
 Sound notes: keep sharp highs out; sounds made from scratch "hurt my ears". `tools/sounds/eleven.py`, `wild.py` and `more.py` make the pages of samples to pick from, in `tools/sounds/samples` (not kept in Git; the old ones were deleted on 2026-12-26 and can be made again). Keep `tools/sounds/recordings`: those cost credits. Names in `BORROWED` in `sounds.gd` use an old sound until a file with their own name exists. Animal step loudness is set where each animal calls `hunting.step()`.
+
+**New character (2026-12-27).** The player is now a blonde woman with a side ponytail, blue eyes, a blue and white T-shirt, ripped jeans and white sneakers. Tripo made her shape from the user's picture; her colours, hair strands, arms, blinking and bones were done in Blender. The user saw her and approved her before she went in. All three backpacks fit her.
+
+**Next: her clothes.** Putting on or taking off clothes still works (warmth, protection, wear), but you can't see it on her yet. Agreed with the user:
+- The outfit she has on now becomes level 2, linen (so it has to be cut into shirt, trousers and shoes, with her body underneath).
+- Level 1 (worn-out) and level 3 (leather) get brand new clothes. Show the user the designs before they go in the game.
+- Then redo the clothes icons. No logos or writing on clothes.
+- Tripo: use model H2.5, which allows 15 free downloads a month (one used in December 2026).
 
 Tool wear, iron, the workshop, the Blender tools and the new camper were built on 2026-12-26, saved on this PC only.
 
@@ -190,7 +198,7 @@ Carved wood and cream, set in `scripts/look.gd`. Health, food and water sit top 
 - `scripts/day_night.gd` is the clock, the sky and the one light that is both sun and moon (`LOOKS` is its colours through the day). `scripts/fireflies.gd` has the bugs. Animal steps go through `Hunting.step()`, which leaves out far ones.
 - Trees are made by `tools/blender/make_trees.py` into `models/trees`; `scenery.gd` decides which kind stands where. See them all with `preview.gd` and the word `trees`. Where trees stand must not change, or saves stop fitting.
 - `scripts/weather.gd` decides the season, the weather and how cold it is (`LOOKS` has a row for each season), and tells the shaders through `shaders/seasons.gdshaderinc`. `main.gd` (`chill`, `_keep_warm`) works out the warmth bar. Snow on stones and roofs is `shaders/frost.gdshader`, laid over them only while there is snow.
-- Clothes are separate meshes on the camper's bones, made by `make_woman.py`; `woman.gd` `wear()` shows them. Worn things live in `inventory.slots[32]` to `[35]`; the last is the backpack, and `inventory.room()` is how many places can be used. `change_pack()` puts one on or off. `scripts/vitals.gd` draws the red and frosty screen edges.
+- **The camper is the blonde woman in `tools/blender/blonde/`** (read its README; `her.blend` is the finished model). Do not run `make_woman.py`: it would put the old dark-haired woman back over `models/camper.glb`. Her T-shirt, jeans and sneakers are still part of her mesh, so `woman.gd` `wear()` only shows backpacks and straps. The old clothes stay in the file for the pictures and for lying on the ground. Worn things live in `inventory.slots[32]` to `[35]`; the last is the backpack, and `inventory.room()` is how many places can be used. `change_pack()` puts one on or off. `scripts/vitals.gd` draws the red and frosty screen edges.
 - Herbs, bottles, bandages, cotton, linen and the loom are made by `tools/blender/make_items.py`.
 - `scripts/main_menu.gd` (`menu.tscn`, where the game starts) shows `main.tscn` with `stage` on as its background. The title picture is made by `tools/blender/make_title.py`. Test it with `godot --path . -s res://tests/menu_test.gd -- <folder>`.
 - `scripts/save_game.gd` saves to `user://saved_game.dat` (world 1), `saved_game_2.dat` and `saved_game_3.dat`. Trees, bushes and loose things are remembered by position, so don't move existing ones in an update; add new ones instead. Anything new that should be remembered has to be added there.
