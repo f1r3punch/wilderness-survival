@@ -103,6 +103,10 @@ Birds, wind, waterfall, river, pond, campfire, faint crickets, footsteps for eac
 
 ## Next
 
+**Her new look and movement (2026-12-26), saved on this PC only.** She was resculpted in Blender: natural face with real eyelids, hair in combed-back locks, better hands and feet, and clothes with folds, a linen weave and leather grain. She now blends between walking, jogging and sprinting by speed, leans into turns, and swings tools with her whole body, both hands on the handle. The user chose: refined but fitting the forest, no crouching, and **her first; the trader gets the same treatment only after the user has approved her**. `models/trader.glb` was left alone; running `make_trader.py` now would already change his sleeves, hands and eyes.
+
+**The chopping and mining ring:** a small ring beside a tree or rock fills with every hit and turns green when it's done (`scripts/work_ring.gd`).
+
 **Speed and clean-up (2026-12-26), saved on this PC only.** Killing a rabbit froze the game for almost 2 seconds, and other animals and rocks hitched a little, because the things they leave were put together on the spot. They are now made once while the game loads. Animals, berry bushes, the camp, the cliff and the shore are drawn in far fewer pieces, and look the same. The rules for this are under "Keeping it quick" at the end of "For Claude".
 
 **Last GitHub upload:** commit 9736329 on 2026-12-26. The iPad build succeeded; this version has not been tried on an iPad yet.
@@ -125,7 +129,8 @@ Birds, wind, waterfall, river, pond, campfire, faint crickets, footsteps for eac
 5. Does the hotbar click feel right? (Claude can't hear it.)
 6. How do the numbers feel: bunny speed, fire burn time, health loss? Do the bear's roar and the bow sound right, and is the angry bear too scary or too easy for the kids? Night darkness is the two rows for 0.78 and 0.93 in `LOOKS` in `day_night.gd`.
 7. How do farming, the trader's prices, the crows, turkeys and wolves feel? Are the wolves too scary for the kids? Are wolves at 8 hits and deer at 4 too hard?
-8. Does the new trader look right? Should there be a man or children to choose from as the player?
+8. Do her new look, her movement and the tool swings feel right? If so, the trader is next.
+9. Does the trader look right? Should there be a man or children to choose from as the player?
 
 Settled on 2026-12-26: 30 uses for stone and 100 for iron tools feel good, and iron is not too hard to reach.
 
@@ -170,7 +175,7 @@ Carved wood and cream, set in `scripts/look.gd`. Health, food and water sit top 
 
 ## For Claude
 
-- `scripts/camper.gd` holds the character's movement: walking, running, idling and every action, as poses with timings. `scripts/woman.gd` bends the bones of the player's model to those poses (feet stay on the ground, left hand joins the tool). The trader has his own model with the same bones (`model` in `camper.gd`).
+- `scripts/camper.gd` holds the character's movement: `GAITS` is how she walks, jogs and sprints (blended by speed), `ACTIONS` every action as poses with timings, and `blow()` says when a swing lands. `scripts/woman.gd` bends the bones of the player's model to those poses (feet stay on the ground, left hand joins the tool). The trader has his own model with the same bones (`model` in `camper.gd`).
 - `player.gd` moves it and sends a `stepped` signal with the ground type (grass, dirt, stone, water) for footstep sounds.
 - `scripts/touch.gd` is the iPad controls, `scripts/settings.gd` the game menu. `-- --touch` turns touch mode on; the `touch` test part needs it.
 - `scripts/sounds.gd` plays everything. Files named `chop_1`, `chop_2` and so on in `sounds/` are picked at random by `play("chop")`.
@@ -189,7 +194,7 @@ Carved wood and cream, set in `scripts/look.gd`. Health, food and water sit top 
 - The debug menu's defaults in `scripts/tuning.gd` are the real game balance. Debug changes are not saved, so ask the user for numbers they like and put them there.
 - `terrain.gd` decides where the river runs; `river.gd` draws it.
 - The trader is `tools/blender/make_trader.py`, which borrows the hands, boots and bones from `make_camper.py`; check him with `preview.gd` and the word `trader`.
-- The camper, tools, weapons and arrows are sculpted by Python scripts run in Blender (5.3): `tools/blender/make_camper.py`, `make_tools.py` and their shared kit `sculpt.py`, which write `models/*.glb`. How to run them is at the top of each file; then import with Godot. Never edit the `.glb` files by hand. To check them: `godot --path . -s res://tools/preview.gd -- <picture.png> 0 camper` (or `50 poses 0`, `6` or `12` for every action, or `65 axe iron_axe` for tools).
+- The camper, tools, weapons and arrows are sculpted by Python scripts run in Blender (5.3): `tools/blender/make_camper.py`, `make_tools.py` and their shared kit `sculpt.py`, which write `models/*.glb`. How to run them is at the top of each file; then import with Godot. Never edit the `.glb` files by hand. While working on her, `-- <file.glb> her undershirt` after the Blender command makes only those meshes, somewhere else. Folds in cloth are `sleeve_folds`, `leg_folds` and `body_folds`; the weave and leather grain are pictures made in `sculpt.py` that Godot saves as `models/camper_weave.png` and `camper_leather.png`. To check them: `godot --path . -s res://tools/preview.gd -- <picture.png> 0 camper` (all her clothes show at once there; use `0.6 swing chop axe` for a whole swing in eight moments and `0.6 stride` for walking, jogging and sprinting; also `50 poses 0`, `6` or `12` for every action, or `65 axe iron_axe` for tools).
 - A recipe can take one thing instead of another with `"or"`, as the torch does with fur or cotton. Never list the same thing twice in the Make menu (the user asked).
 - Tools: `Items.kind_of()` is the sort ("axe"), the id says stone or iron ("axe", "iron_axe"). Wear is `"wear"` in the inventory slot. Crafting table recipes are `Items.TABLE`, the furnace's `Items.SMELT`.
 - Iron veins are at `Scenery.MINES` and `DEN_IRON`; a pack with a `post` guards each mine.

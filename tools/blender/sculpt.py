@@ -56,6 +56,17 @@ def curve(points, n=6):
     return out + [p[-1]]
 
 
+def tube(points, n=6):
+    """A tube through points of (x, y, z, radius) that swells and narrows smoothly, like an arm or a leg."""
+    line = curve(points, n)
+    return path([q[:3] for q in line], [float(q[3]) for q in line])
+
+
+def pleat(t):
+    """Folds in cloth: round on top, sharp where they meet. One fold for every full turn of t."""
+    return 1 - 2 * np.abs(np.sin(t * 0.5))
+
+
 def box(c, half, round_=0.0, turn=None):
     c = V(*c); h = V(*half) - round_
     def f(P):
@@ -217,7 +228,7 @@ def step(a, b, x):
 
 class Part:
     """One painted piece. paint(P, N) gives a colour (0 to 1, as on screen) for every corner."""
-    def __init__(self, f, lo, hi, voxel, tris, paint, rough=0.8, metal=0.0, name="part", sharp=None, shade=0.03, weights=None, dark=0.55):
+    def __init__(self, f, lo, hi, voxel, tris, paint, rough=0.8, metal=0.0, name="part", sharp=None, shade=0.03, weights=None, dark=0.55, keep=None, tex=None):
         self.__dict__.update(locals())
 
     def build(self, material):
@@ -249,7 +260,13 @@ class Part:
         have = sum(len(p.vertices) - 2 for p in me.polygons)
         if have > self.tris:
             d = ob.modifiers.new("trim", "DECIMATE"); d.ratio = self.tris / have
+            if self.keep is not None:  # where to leave more triangles, for a face
+                g = ob.vertex_groups.new(name="trim"); much = np.clip(self.keep(pts), 0, 1)
+                for k in range(11):
+                    g.add(np.nonzero(np.round(much * 10) == k)[0].tolist(), k / 10, "REPLACE")
+                d.vertex_group = "trim"; d.invert_vertex_group = True; d.vertex_group_factor = 1.0
             bpy.ops.object.modifier_apply(modifier="trim")
+            ob.vertex_groups.clear()
         me = ob.data
         # Outward faces, whatever order the converter used.
         import bmesh
@@ -271,6 +288,13 @@ class Part:
         for k in (0.35, 1.0):
             ao = np.minimum(ao, np.clip((self.world(P + N * self.shade * k) if hasattr(self, "world") else self.f(P + N * self.shade * k)) / (self.shade * k), 0, 1) * 0.5 + 0.5)
         color = np.asarray(color, np.float32) * (self.dark + (1 - self.dark) * (ao[:, None] * 2 - 1).clip(0, 1))
+        if self.tex:  # darker down in the folds
+            color = color * (0.74 + 0.26 * np.clip(self.f(P + N * 0.008) / 0.0072, 0, 1))[:, None]
+            uv = me.uv_layers.new(name="UVMap"); size = TILE[self.tex]
+            flat = np.empty(len(me.polygons) * 3, np.float32); me.polygons.foreach_get("normal", flat); flat = np.abs(flat.reshape(-1, 3))
+            loops = np.empty(len(me.loops), np.int32); me.loops.foreach_get("vertex_index", loops)
+            Q = P[loops]; side = np.repeat((flat[:, 0] > flat[:, 1]), 3); top = np.repeat(flat[:, 2] > 0.8, 3)
+            uv.data.foreach_set("uv", (np.column_stack([np.where(side & ~top, Q[:, 2], Q[:, 0]), np.where(top, Q[:, 2], Q[:, 1])]) / size).astype(np.float32).ravel())
         att = me.color_attributes.new("Color", "FLOAT_COLOR", "POINT")
         att.data.foreach_set("color", np.column_stack([lin(np.clip(color, 0, 1)), np.ones(len(P))]).astype(np.float32).ravel())
         me.color_attributes.render_color_index = 0; me.color_attributes.active_color_index = 0
@@ -279,14 +303,38 @@ class Part:
         return ob
 
 
+TILE = {"weave": 0.040, "leather": 0.070}  # how many metres one picture covers
+
+
+def bumps(tex):
+    """A small picture of bumps that repeats: woven threads, or the grain of leather."""
+    n = 128; y, x = np.mgrid[0:n, 0:n] / n * 2 * np.pi
+    if tex == "weave":
+        k = 14; over = np.sign(np.sin(x * k) * np.sin(y * k)); uneven = 1 + 0.25 * np.sin(x * 3 + 1) * np.sin(y * 2) + 0.2 * np.sin(y * 5 + x)
+        h = np.where(over > 0, np.abs(np.sin(x * k)), np.abs(np.sin(y * k))) * uneven * 0.9
+    else:
+        rng = np.random.default_rng(4); at = rng.random((150, 2)) * n; gy, gx = np.mgrid[0:n, 0:n]
+        d = np.stack([np.hypot((gx - a + n / 2) % n - n / 2, (gy - b + n / 2) % n - n / 2) for a, b in at]); d.sort(axis=0)
+        h = np.clip((d[1] - d[0]) / 3.5, 0, 1) * 1.3
+    nx = np.roll(h, 1, 1) - np.roll(h, -1, 1); ny = np.roll(h, 1, 0) - np.roll(h, -1, 0)
+    v = np.stack([nx * 0.55, ny * 0.55, np.ones_like(h)], axis=2); v /= np.linalg.norm(v, axis=2)[:, :, None]
+    image = bpy.data.images.new(tex, n, n, alpha=False); image.colorspace_settings.name = "Non-Color"
+    image.pixels.foreach_set(np.concatenate([v * 0.5 + 0.5, np.ones((n, n, 1))], axis=2).astype(np.float32).ravel()); image.pack()
+    return image
+
+
 _mats = {}
-def material(rough, metal):
-    key = (round(rough, 2), round(metal, 2))
+def material(rough, metal, tex=None):
+    key = (round(rough, 2), round(metal, 2), tex)
     if key not in _mats:
-        m = bpy.data.materials.new("paint_%d_%d" % (rough * 100, metal * 100)); m.use_nodes = True
+        m = bpy.data.materials.new("paint_%d_%d%s" % (rough * 100, metal * 100, "_" + tex if tex else "")); m.use_nodes = True
         b = m.node_tree.nodes["Principled BSDF"]; b.inputs["Roughness"].default_value = rough; b.inputs["Metallic"].default_value = metal
         a = m.node_tree.nodes.new("ShaderNodeVertexColor"); a.layer_name = "Color"
         m.node_tree.links.new(a.outputs["Color"], b.inputs["Base Color"])
+        if tex:
+            t = m.node_tree.nodes.new("ShaderNodeTexImage"); t.image = bpy.data.images.get(tex) or bumps(tex)
+            n = m.node_tree.nodes.new("ShaderNodeNormalMap"); n.inputs["Strength"].default_value = 0.28 if tex == "weave" else 0.5
+            m.node_tree.links.new(t.outputs["Color"], n.inputs["Color"]); m.node_tree.links.new(n.outputs["Normal"], b.inputs["Normal"])
         _mats[key] = m
     return _mats[key]
 
