@@ -1020,6 +1020,9 @@ func _world() -> void:
 	await _press(KEY_F1)
 	_check(_game.debug.panel.visible, "F1 opens the debug menu")
 	var slider: HSlider = _game.debug.sliders["food_drain"]
+	_check(not slider.is_visible_in_tree(), "categories start folded away")
+	await _click(_game.debug._groups["Food and water"][0])
+	_check(slider.is_visible_in_tree(), "clicking a category opens it")
 	await _click(slider)
 	_check(Tuning.num("food_drain") > 0.45, "clicking a slider changes the number")
 	var food: float = _game.hunger

@@ -107,6 +107,8 @@ Birds, wind, waterfall, river, pond, campfire, faint crickets, footsteps for eac
 
 **Last GitHub upload:** commit 9736329 on 2026-12-26. The iPad build succeeded; this version has not been tried on an iPad yet.
 
+**Rain and snow** now come 1,000 seconds (over three game days) after the last ones stop: `dry_time` in `tuning.gd`. **The F1 menu** is in fold-out categories: a new slider goes in `SLIDERS` in `tuning.gd` next to others of its kind, and `GROUPS` names the first slider of each category.
+
 **Sounds are finished.** Every sound on the list is picked and in the game, and every new one has an ElevenLabs take. The picks live in `tools/sounds/` (`PICKED` in `wild.py`, plus `more.py`, `garden.py`, `breaks.py`, `animals.py`, `hits.py` and the step scripts). A pick can be put back in the game with its `-- use` or `wild_use <name>` command. Old recordings are in `tools/sounds/originals`; copy a sound there before replacing it.
 - Leave alone: grass footsteps, the user's own reel, the older sounds the user prefers for tool swings, fish biting, landing from a jump and watering, and the ElevenLabs drinking, wolf howl and growl, crow and gobble.
 - The bleeding sound is Hurt_woman_3 from the user's own pack (MyCustomSoundPack in their Downloads), which has more sounds for later.

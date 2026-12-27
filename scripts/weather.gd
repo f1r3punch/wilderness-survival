@@ -160,7 +160,7 @@ func change(to: String, hard := 1.0) -> void:
 			_last = to
 	falling = to
 	_most = hard
-	_left = randf_range(80.0, 160.0) if to != "" else randf_range(0.6, 1.3) * Tuning.num("dry_time")
+	_left = randf_range(80.0, 160.0) if to != "" else Tuning.num("dry_time")
 
 
 func _process(delta: float) -> void:
