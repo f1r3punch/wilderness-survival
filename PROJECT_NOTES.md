@@ -103,7 +103,7 @@ Birds, wind, waterfall, river, pond, campfire, faint crickets, footsteps for eac
 
 ## Next
 
-**A brand new woman (2026-12-26, approved by the user).** She is sculpted from scratch in Blender to match the user's sample picture: straight dark brown hair tucked behind one ear, big grey-green eyes and full brows. She starts in a worn-out shirt and shorts, barefoot. The linen set is the picture's outfit: blue shirt, jeans, belt and reddish-brown shoes. The leather set is a furry winter outfit. The user rejected a version based on a downloaded model: **never use a model pack for characters.** Always show pictures and get a yes before replacing a character. **Next: the trader gets the same treatment**, starting with a picture from the user or a few simple questions. She is saved on this PC only and not tried on an iPad: her model is heavier than the old one (about 60,000 triangles in linen and 77,000 in winter clothes, instead of 50,000).
+**A brand new woman (2026-12-26, approved by the user).** She is sculpted from scratch in Blender to match the user's sample picture: straight dark brown hair tucked behind one ear, big grey-green eyes and full brows. She starts in a worn-out shirt and shorts, barefoot. The linen set is the picture's outfit: blue shirt, jeans, belt and reddish-brown shoes. The leather set is a furry winter outfit. The user rejected a version based on a downloaded model: **never use a model pack for characters.** Always show pictures and get a yes before replacing a character. **Next: the trader gets the same treatment**, starting with a picture from the user or a few simple questions. She has not been tried on an iPad yet: her model is heavier than the old one (about 60,000 triangles in linen and 77,000 in winter clothes, instead of 50,000).
 
 **Her movement (2026-12-26).** She blends between walking, jogging and sprinting by speed, leans into turns, and swings tools with her whole body, both hands on the handle. No crouching (the user's choice).
 
@@ -113,7 +113,7 @@ Birds, wind, waterfall, river, pond, campfire, faint crickets, footsteps for eac
 
 **Speed and clean-up (2026-12-26).** Killing a rabbit froze the game for almost 2 seconds, and other animals and rocks hitched a little, because the things they leave were put together on the spot. They are now made once while the game loads. Animals, berry bushes, the camp, the cliff and the shore are drawn in far fewer pieces, and look the same. The rules for this are under "Keeping it quick" at the end of "For Claude".
 
-**Last GitHub upload:** commit 249e11e on 2026-12-26 (her new look and movement, the ring, the speed-up). Not tried on an iPad yet: check that it still runs smoothly there.
+**Last GitHub upload:** commit d3a82ab on 2026-12-26 (the brand new woman, pausing). Not tried on an iPad yet: check that it still runs smoothly there.
 
 **Rain and snow** now come 1,000 seconds (over three game days) after the last ones stop: `dry_time` in `tuning.gd`. **The F1 menu** is in fold-out categories: a new slider goes in `SLIDERS` in `tuning.gd` next to others of its kind, and `GROUPS` names the first slider of each category.
 
