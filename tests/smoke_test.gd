@@ -3008,7 +3008,7 @@ func _packs(inv) -> void:
 	_empty(inv)
 	inv.slots[inv.BACK] = {}
 	inv.changed.emit()
-	_check(inv.room() == 8 and not "straps" in seen.call(), "no backpack: eight places, and nothing on her back")
+	_check(inv.room() == 8 and not seen.call().any(func(m): return "straps" in m), "no backpack: eight places, and nothing on her back")
 	for i in 8:
 		inv.slots[i] = {"id": "axe", "count": 1, "wear": 0}
 	_check(not inv.add("fur", 1), "with those full nothing more can be carried")
@@ -3033,7 +3033,7 @@ func _packs(inv) -> void:
 	await _click_recipe("small_backpack")
 	await _press(KEY_C)
 	_check(inv.id_at(inv.BACK) == "small_backpack" and inv.count("hide") == 0 and inv.room() == 20, "a small backpack of hide goes straight on, with 12 more places")
-	_check("small_backpack" in seen.call() and "straps" in seen.call(), "and can be seen on her back")
+	_check("small_backpack" in seen.call() and "worn_straps" in seen.call(), "and can be seen on her back")
 	await _go(_ground(3.0, 6.0))
 	player.body.rotation.y = player.camera_yaw + PI - 0.5
 	_game._zoom = 0.24
@@ -3188,9 +3188,14 @@ func _clothes(inv) -> void:
 	var hud = _game.hud
 	var seen := func() -> Array: return player.body._woman._bones.find_children("*", "MeshInstance3D", true, false).filter(func(m): return m.visible).map(func(m): return String(m.name))
 	_empty(inv)
-	# Her T-shirt, jeans and sneakers are part of her until the new clothes are made: then check here that each piece shows.
-	var just_her := func() -> bool: return seen.call().all(func(m): return m == "her" or m == "straps" or m.ends_with("_backpack")) and "her" in seen.call() and "straps" in seen.call()
-	_check(inv.outfit().size() == 1 and just_her.call(), "she starts with only a backpack to her name")
+	# Exactly these can be seen, besides her head and hands and what's on her back.
+	var shows := func(pieces: Array) -> bool:
+		var there: Array = seen.call().filter(func(m): return not m.ends_with("_backpack") and not m.ends_with("_straps"))
+		there.sort()
+		pieces = pieces + ["her"]
+		pieces.sort()
+		return there == pieces
+	_check(inv.outfit().size() == 1 and shows.call(["undershirt", "arms", "shorts", "legs", "feet"]) and "worn_straps" in seen.call(), "she starts with only a backpack to her name")
 	await _go(_ground(3.0, 6.0))
 	player.body.rotation.y = player.camera_yaw + 0.4
 	_game._zoom = 0.24
@@ -3215,7 +3220,7 @@ func _clothes(inv) -> void:
 	_check(inv.outfit().get("body", "") == "linen_shirt" and inv.count("linen") == 6, "a linen shirt can be sewn, and goes straight on")
 	await _click_recipe("linen_trousers")
 	await _click_recipe("linen_shoes")
-	_check(inv.outfit().size() == 4 and inv.outfit().get("legs", "") == "linen_trousers" and inv.outfit().get("feet", "") == "linen_shoes" and just_her.call(), "trousers and shoes too")
+	_check(inv.outfit().size() == 4 and inv.outfit().get("legs", "") == "linen_trousers" and inv.outfit().get("feet", "") == "linen_shoes" and shows.call(["linen_shirt", "arms", "linen_trousers", "linen_shoes", "ankles"]) and "linen_straps" in seen.call(), "trousers and shoes too")
 	await _press(KEY_ESCAPE)
 	await _go(_ground(3.0, 5.0))
 	player.body.rotation.y = player.camera_yaw + 0.4
@@ -3226,7 +3231,7 @@ func _clothes(inv) -> void:
 	await _shot("w4_backpack.png")
 	var worn_slot := func(part: String) -> Control: return hud._slots.filter(func(s): return s.part == part)[0]
 	await _click(worn_slot.call("feet"))
-	_check(not inv.outfit().has("feet") and inv.count("linen_shoes") == 1 and just_her.call(), "clicking what she's wearing takes it off")
+	_check(not inv.outfit().has("feet") and inv.count("linen_shoes") == 1 and shows.call(["linen_shirt", "arms", "linen_trousers", "feet"]), "clicking what she's wearing takes it off")
 	inv.add("berries", 3)
 	var berries: Control = hud._slots.filter(func(s): return s.item == "berries")[0]
 	var shoes: Control = hud._slots.filter(func(s): return s.item == "linen_shoes")[0]
@@ -3256,7 +3261,7 @@ func _clothes(inv) -> void:
 	_game.health = 100.0
 	_game._bitten(_game.hunting.packs[0].wolves[0], "wolf_bite", "wolves")
 	await _wait(0.3)
-	_check(not inv.outfit().has("feet") and just_her.call() and "torn" in hud._toast.text, "worn-out shoes fall apart")
+	_check(not inv.outfit().has("feet") and "feet" in seen.call() and not "linen_shoes" in seen.call() and "torn" in hud._toast.text, "worn-out shoes fall apart")
 	Tuning.values["linen_uses"] = 12.0
 	inv.take_loot()
 	_check(inv.outfit().size() == 3, "clothes stay on when you're knocked out")

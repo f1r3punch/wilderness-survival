@@ -1,6 +1,7 @@
 extends SceneTree
 ## Lays models out in a row under the game's light and saves a picture, to check them after changing them:
 ##   godot --path . -s res://tools/preview.gd -- <picture.png> <turn in degrees> axe iron_axe ...
+## With clothes among them, "poses" and "stride" show her wearing those: ... 50 poses 0 leather_jacket leather_boots
 
 func _initialize() -> void:
 	_run()
@@ -9,6 +10,10 @@ func _initialize() -> void:
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var ids := args.slice(2)
+	var worn := {}
+	for id in ids:
+		if Items.clothes_part(id) != "" and ids[0] in ["poses", "stride"]:
+			worn[Items.clothes_part(id)] = id
 	await process_frame
 	var view := SubViewport.new()
 	view.size = Vector2i(230 * ids.size(), 640)
@@ -65,6 +70,7 @@ func _run() -> void:
 				her.position = Vector3(-3.7 + (i % 3) * 2.85 + k * 0.85, 0.35, 1.2 - 3.4 * floorf(i / 3.0))
 				her.rotation.y = deg_to_rad(float(args[1]))
 				view.add_child(her)
+				her.wear(worn)
 				var id: String = sheet[i][1]
 				her.tool_kind = Items.kind_of(id)
 				her.holding_food = Items.food(id) > 0
@@ -86,6 +92,26 @@ func _run() -> void:
 					if what == "land" and n == 57 - k * 4:
 						her.land(1.0)
 					her.animate(0.016, 0.0 if what not in ["walk", "run"] else 1.0 if what == "walk" else 1.7, what == "run", 0.0)
+		ids = []
+	if not ids.is_empty() and ids[0] == "outfits":  # each piece with others, front and back
+		var kits := [[], ["linen_shirt", "linen_trousers", "linen_shoes"], ["leather_jacket", "leather_trousers", "leather_boots"],
+				["linen_backpack"], ["linen_shirt", "linen_trousers", "linen_shoes", "leather_backpack"], ["leather_jacket", "leather_trousers", "leather_boots", "small_backpack"],
+				["linen_shirt", "leather_boots", "small_backpack"], ["leather_jacket", "linen_shoes", "linen_backpack"], ["leather_trousers", "leather_backpack"], ["linen_trousers", "leather_boots"]]
+		view.size = Vector2i(2000, 1000)
+		camera.size = 4.4
+		camera.position = Vector3(0, 0.0, 10)
+		for i in kits.size() * 2:
+			var her := Camper.new()
+			her.position = Vector3(-4.0 + (i % 10) * 0.88, 0.1 - 2.1 * (i / 10), 0)
+			her.rotation.y = deg_to_rad(float(args[1])) + (PI if i % 2 else 0.0)
+			view.add_child(her)
+			var on := {}
+			for id: String in kits[i / 2]:
+				on[Items.clothes_part(id)] = id
+			her.wear(on)
+			for n in 40:
+				her._glance_wait = 9.0
+				her.animate(0.016, 0.0, false, 0.0)
 		ids = []
 	if not ids.is_empty() and ids[0] == "swing":  # a whole action in eight moments: swing chop axe
 		view.size = Vector2i(1900, 620)
@@ -118,6 +144,7 @@ func _run() -> void:
 				her.position = Vector3(-3.5 + k, 0.31 - row * 2.3, 0)
 				her.rotation.y = deg_to_rad(float(args[1]))
 				view.add_child(her)
+				her.wear(worn)
 				var speed: float = [0.38, 1.0, 1.7][row]
 				her._stride = PI / 2 + k * TAU / 8.0 - 90 * 0.016 * TAU / Camper.gait(speed * Camper.PACE)["time"]
 				for n in 90:

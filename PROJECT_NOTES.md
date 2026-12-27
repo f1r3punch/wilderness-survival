@@ -80,7 +80,7 @@ The game saves by itself every 10 seconds and when it is closed. Menu, then Star
 33. A bite sometimes makes you bleed (35 in 100): health drains for about 30 seconds and then it stops by itself. A bandage (1 linen makes 2) stops it at once. Under a quarter of your health the screen goes red at the edges and beats like a heart.
 34. Healing herbs are the pink flowers in the woods. 3 herbs and 2 berries make a potion in a cauldron, which gives back 50 health. A bandage only stops bleeding. The trader sells bandages for 15 and potions for 20.
 35. Cotton grows from seeds like the vegetables. The loom (6 wood, 6 sticks, under Workshop) turns 2 cotton into 1 linen, and sews linen into a shirt (3), trousers (3) and shoes (2).
-36. Everyone starts in an undershirt and shorts. The backpack shows you and what you wear. Full linen makes bites hurt 20% less, bleeding 40% less likely, and keeps you much warmer. Clothes wear out after about 12 bites; the repair bench mends them.
+36. Everyone starts in an old T-shirt and shorts, barefoot. The backpack shows you and what you wear. Full linen makes bites hurt 20% less, bleeding 40% less likely, and keeps you much warmer. Clothes wear out after about 12 bites; the repair bench mends them.
 37. Seasons: spring, summer, autumn, winter, 5 days each, shown beside the bars. It rains in the first three (rain waters your crops) and snows in winter. The fourth bar is warmth. Cold nights, rain, snow and winter drain it; the campfire, linen clothes, a roof and a torch help. At zero you slow down and lose health.
 38. In winter the pond freezes: you can walk on it, but not fish or drink there. The river still runs. Berries and vegetables don't grow until spring.
 39. You start without a backpack, with only the eight places at the bottom. A small backpack (2 hide and 2 sticks, in the Make menu) adds 12, a linen one (4 linen, at the loom) adds 18, and a leather one (tanning rack) adds 24. Backpacks never wear out, and only come off when everything fits without them.
@@ -142,10 +142,12 @@ Sound notes: keep sharp highs out; sounds made from scratch "hurt my ears". `too
 
 **New character (2026-12-27).** The player is now a blonde woman with a side ponytail, blue eyes, a blue and white T-shirt, ripped jeans and white sneakers. Tripo made her shape from the user's picture; her colours, hair strands, arms, blinking and bones were done in Blender. The user saw her and approved her before she went in. All three backpacks fit her.
 
-**Next: her clothes.** Putting on or taking off clothes still works (warmth, protection, wear), but you can't see it on her yet. Agreed with the user:
-- The outfit she has on now becomes level 2, linen (so it has to be cut into shirt, trousers and shoes, with her body underneath).
-- Level 1 (worn-out) and level 3 (leather) get brand new clothes. Show the user the designs before they go in the game.
-- Then redo the clothes icons. No logos or writing on clothes.
+**Her clothes (2026-12-27).** What she wears shows on her again, piece by piece, in any mix, with every backpack. The user approved pictures of the two new outfits first:
+- Level 1 (nothing put on): a patched old T-shirt, ragged shorts and bare feet.
+- Level 2, linen: the blue and white T-shirt, ripped jeans and white sneakers she came with.
+- Level 3, leather: a caramel jacket with a fluffy cream collar and cuffs, leather trousers with knee patches, and boots with fur tops.
+- The pictures of clothes and backpacks in the menus match. No logos or writing on clothes.
+- Not tried on an iPad yet with these clothes (about 70,000 to 85,000 triangles, depending on what she wears).
 - Tripo: use model H2.5, which allows 15 free downloads a month (one used in December 2026).
 
 Tool wear, iron, the workshop, the Blender tools and the new camper were built on 2026-12-26, saved on this PC only.
@@ -198,7 +200,7 @@ Carved wood and cream, set in `scripts/look.gd`. Health, food and water sit top 
 - `scripts/day_night.gd` is the clock, the sky and the one light that is both sun and moon (`LOOKS` is its colours through the day). `scripts/fireflies.gd` has the bugs. Animal steps go through `Hunting.step()`, which leaves out far ones.
 - Trees are made by `tools/blender/make_trees.py` into `models/trees`; `scenery.gd` decides which kind stands where. See them all with `preview.gd` and the word `trees`. Where trees stand must not change, or saves stop fitting.
 - `scripts/weather.gd` decides the season, the weather and how cold it is (`LOOKS` has a row for each season), and tells the shaders through `shaders/seasons.gdshaderinc`. `main.gd` (`chill`, `_keep_warm`) works out the warmth bar. Snow on stones and roofs is `shaders/frost.gdshader`, laid over them only while there is snow.
-- **The camper is the blonde woman in `tools/blender/blonde/`** (read its README; `her.blend` is the finished model). Do not run `make_woman.py`: it would put the old dark-haired woman back over `models/camper.glb`. Her T-shirt, jeans and sneakers are still part of her mesh, so `woman.gd` `wear()` only shows backpacks and straps. The old clothes stay in the file for the pictures and for lying on the ground. Worn things live in `inventory.slots[32]` to `[35]`; the last is the backpack, and `inventory.room()` is how many places can be used. `change_pack()` puts one on or off. `scripts/vitals.gd` draws the red and frosty screen edges.
+- **The camper is the blonde woman in `tools/blender/blonde/`** (read its README; `her.blend` is the finished model). Do not run `make_woman.py`: it would put the old dark-haired woman back over `models/camper.glb`. `clothes.py` there cuts her outfit into linen pieces, makes the worn-out and leather clothes and writes `models/camper.glb`. `woman.gd` `wear()` picks which pieces show: skin under thick clothes isn't drawn, and there are three sets of straps, one for each top. Check them with `preview.gd`: `25 outfits` for ten mixes from both sides, or add clothes after `poses 0` or `stride 0`. Worn things live in `inventory.slots[32]` to `[35]`; the last is the backpack, and `inventory.room()` is how many places can be used. `change_pack()` puts one on or off. `scripts/vitals.gd` draws the red and frosty screen edges.
 - Herbs, bottles, bandages, cotton, linen and the loom are made by `tools/blender/make_items.py`.
 - `scripts/main_menu.gd` (`menu.tscn`, where the game starts) shows `main.tscn` with `stage` on as its background. The title picture is made by `tools/blender/make_title.py`. Test it with `godot --path . -s res://tests/menu_test.gd -- <folder>`.
 - `scripts/save_game.gd` saves to `user://saved_game.dat` (world 1), `saved_game_2.dat` and `saved_game_3.dat`. Trees, bushes and loose things are remembered by position, so don't move existing ones in an update; add new ones instead. Anything new that should be remembered has to be added there.

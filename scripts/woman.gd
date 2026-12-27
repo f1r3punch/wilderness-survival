@@ -10,6 +10,7 @@ const GRIP := Vector3(0.024, -0.070, 0.0)  # middle of the closed fist from the 
 const UPPER := 0.26  # shoulder to elbow
 const LOWER := 0.297  # elbow to the middle of the fist
 const EYES_SHUT := 0.95
+const STRAPS := {"undershirt": "worn_straps", "linen_shirt": "linen_straps", "leather_jacket": "leather_straps"}
 
 ## Things done with both hands on the tool. The poses say where along it the left one holds.
 const BOTH_HANDS: Array[String] = ["chop", "mine", "hoe", "thrust", "reel", "cast"]
@@ -46,14 +47,23 @@ func _ready() -> void:
 	wear({})
 
 
-## Shows what she has on. For now her T-shirt, jeans and sneakers are part of her, so only the backpack changes:
-## the new worn-out and leather outfits are still to be made, and the old clothes don't fit her.
+## Shows her in these clothes: part of the body -> item. Where she wears nothing she has her old T-shirt and
+## shorts, and bare feet. Skin that would be under something thick isn't drawn at all.
 func wear(outfit: Dictionary) -> void:
 	if model != MODEL:
 		return
-	var shown := ["her"]
-	if outfit.has("back"):
-		shown.append_array([outfit["back"], "straps"])
+	var body: String = outfit.get("body", "undershirt")
+	var legs: String = outfit.get("legs", "shorts")
+	var feet: String = outfit.get("feet", "feet")
+	var shown := ["her", body, legs, feet]
+	if body != "leather_jacket":  # short sleeves
+		shown.append("arms")
+	if legs == "shorts":
+		shown.append("legs")
+	if feet == "linen_shoes":  # they're low
+		shown.append("ankles")
+	if outfit.has("back"):  # the straps lie closely over whatever is under them
+		shown.append_array([outfit["back"], STRAPS[body]])
 	for mesh: Node3D in _bones.find_children("*", "MeshInstance3D", true, false):
 		mesh.visible = String(mesh.name) in shown
 
