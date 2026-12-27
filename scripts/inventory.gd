@@ -67,6 +67,10 @@ func outfit() -> Dictionary:
 
 
 ## The tools in the hotbar that aren't in hand, one of each kind and the iron one if there are two: these show on her.
+func in_hotbar(id: String) -> bool:
+	return range(HOTBAR).any(func(i: int) -> bool: return id_at(i) == id)
+
+
 func on_show(held: int) -> Array[String]:
 	var best := {}
 	for i in HOTBAR:

@@ -3,30 +3,34 @@ extends Node3D
 ## Rolling forest ground with a flat camp clearing, a pond, and a river that drops off a cliff,
 ## runs through the pond and leaves the forest.
 
-const HALF := 102.0
+# Land sets these: where the water and the road are, and how far the ground goes. These are the first land's.
+static var HALF := 102.0
 const CHUNK := 17.0  # the ground is built in squares, so the ones out of sight cost nothing
 const FINE := 0.5  # how detailed the ground is near camp and along the river, and further out
 const COARSE := 1.0
 const RIVER_CELL := 4.0
 const RIVER_REACH := 13.0  # the river shapes the ground no further away than this
-const POND := Vector2(-8.0, 0.0)
-const POND_RADIUS := 4.6
+static var POND := Vector2(-8.0, 0.0)
+static var POND_RADIUS := 4.6
 const WATER_LEVEL := -0.22
-const FALLS := Vector2(-13.0, -9.0)  # foot of the waterfall, on the far side of the pond
+static var FALLS := Vector2(-13.0, -9.0)  # foot of the waterfall, on the far side of the pond
 const CLIFF_HEIGHT := 4.2
 const TOP_HALF := 0.95  # half the width of the stream on the clifftop
 
 ## The faint dirt road from camp to the trader's stall.
-const ROAD: Array[Vector2] = [Vector2(0.0, -2.0), Vector2(0.9, -7.0), Vector2(1.4, -12.0), Vector2(-0.4, -18.0), Vector2(0.2, -23.0),
+static var ROAD: Array[Vector2] = [Vector2(0.0, -2.0), Vector2(0.9, -7.0), Vector2(1.4, -12.0), Vector2(-0.4, -18.0), Vector2(0.2, -23.0),
 		Vector2(1.8, -28.0), Vector2(4.6, -34.0), Vector2(5.6, -39.0), Vector2(4.5, -44.4)]
+static var INFLOW: Array[Vector2] = [FALLS - (FALLS - POND).normalized() * 0.05, Vector2(-11.6, -6.6), Vector2(-10.6, -4.6), Vector2(-9.7, -2.4)]
+static var OUTFLOW: Array[Vector2] = [Vector2(-9.4, 2.6), Vector2(-10.6, 5.2), Vector2(-11.2, 9.0), Vector2(-13.8, 13.5),
+		Vector2(-18.5, 17.5), Vector2(-22.5, 23.5), Vector2(-29.0, 28.5), Vector2(-34.0, 36.0), Vector2(-42.0, 44.0), Vector2(-52.0, 53.0), Vector2(-62.0, 63.0), Vector2(-74.0, 76.0), Vector2(-88.0, 88.0), Vector2(-104.0, 104.0)]
 var _road := _smooth(ROAD)
+var _road_box := Rect2(-4.0, -48.0, 13.0, 48.0)
 
 # Cliff directions: "back" points away from the pond into the cliff, "side" runs along its face.
 var cliff_back := (FALLS - POND).normalized()
 var cliff_side := cliff_back.orthogonal()
-var inflow := _smooth([FALLS - cliff_back * 0.05, Vector2(-11.6, -6.6), Vector2(-10.6, -4.6), Vector2(-9.7, -2.4)])
-var outflow := _smooth([Vector2(-9.4, 2.6), Vector2(-10.6, 5.2), Vector2(-11.2, 9.0), Vector2(-13.8, 13.5),
-		Vector2(-18.5, 17.5), Vector2(-22.5, 23.5), Vector2(-29.0, 28.5), Vector2(-34.0, 36.0), Vector2(-42.0, 44.0), Vector2(-52.0, 53.0), Vector2(-62.0, 63.0), Vector2(-74.0, 76.0), Vector2(-88.0, 88.0), Vector2(-104.0, 104.0)])
+var inflow := _smooth(INFLOW)
+var outflow := _smooth(OUTFLOW)
 var _river_cells := {}  # square of the map -> the bits of river near it: [leaving, index]
 const PAD_SLOPE := 0.8  # how steep the banks around levelled ground are; gentle enough to walk up
 const PAD_EDGE := 0.75  # flat ground this far out from a floor
@@ -46,10 +50,15 @@ var _patches := FastNoiseLite.new()
 
 
 func _init() -> void:
-	_hills.seed = 7
+	_hills.seed = Land.seed_for(7)
 	_hills.frequency = 0.055
-	_patches.seed = 21
+	_patches.seed = Land.seed_for(21)
 	_patches.frequency = 0.14
+	if Land.number != 0:
+		_road_box = Rect2(_road[0], Vector2.ZERO)
+		for p in _road:
+			_road_box = _road_box.expand(p)
+		_road_box = _road_box.grow(4.0)
 	for leaving in [false, true]:
 		var path := outflow if leaving else inflow
 		for i in path.size() - 1:
@@ -93,7 +102,7 @@ func cliff_point(u: float, v: float, y: float) -> Vector3:
 
 
 func top_level(u: float) -> float:
-	return CLIFF_HEIGHT - 0.2 + maxf(u - 1.4, 0.0) * 0.03
+	return CLIFF_HEIGHT - 0.2 + maxf(u - 1.4, 0.0) * (0.03 if Land.number == 0 else 0.012)
 
 
 func top_bend(u: float) -> float:
@@ -111,7 +120,7 @@ func river_at(x: float, z: float) -> Vector3:
 	var u := from_falls.dot(cliff_back)
 	if u > 0.0:
 		best = Vector3(absf(from_falls.dot(cliff_side) - top_bend(u)), top_level(u), TOP_HALF)
-	elif x < 0.0:
+	if (u <= 0.0 and x < 0.0) if Land.number == 0 else absf(from_falls.dot(cliff_side)) > 6.0 or u <= 0.0:
 		for bit: Array in _river_cells.get(Vector2i(floori(x / RIVER_CELL), floori(z / RIVER_CELL)), []):
 			var leaving: bool = bit[0]
 			var i: int = bit[1]
@@ -157,7 +166,7 @@ func ground_kind(at: Vector3) -> String:
 
 ## How far a spot is from the middle of the road (a big number when nowhere near).
 func road_distance(x: float, z: float) -> float:
-	if x < -4.0 or x > 9.0 or z > 0.0 or z < -48.0:
+	if x < _road_box.position.x or x > _road_box.end.x or z > _road_box.end.y or z < _road_box.position.y:
 		return 100.0
 	var p := Vector2(x, z)
 	var best := 100.0
@@ -251,10 +260,10 @@ func natural_height(x: float, z: float) -> float:
 	h *= smoothstep(4.0, 12.0, camp) * smoothstep(POND_RADIUS + 0.5, POND_RADIUS + 6.0, pd)
 	var from_falls := Vector2(x, z) - FALLS
 	h *= smoothstep(3.0, 12.0, from_falls.length())
-	h += smoothstep(77.0, 96.0, camp) * 5.0
+	h += smoothstep(Player.LIMIT - 3.0, Player.LIMIT + 16.0, camp) * 5.0
 	var u := from_falls.dot(cliff_back)
 	h += smoothstep(0.0, 1.2, u) * (1.0 - smoothstep(4.0, 10.0, absf(from_falls.dot(cliff_side)))) * CLIFF_HEIGHT
-	h -= (1.0 - smoothstep(POND_RADIUS * 0.35, POND_RADIUS + 0.4, pd)) * 1.5
+	h -= (1.0 - smoothstep(POND_RADIUS - 2.99, POND_RADIUS + 0.4, pd)) * 1.5
 
 	# Dig the river channel, with low banks that always hold the water in.
 	var r := river_at(x, z)
@@ -288,7 +297,7 @@ func _color(x: float, z: float) -> Color:
 	var r := river_at(x, z)
 	c = c.lerp(Color(0.66, 0.57, 0.40), 1.0 - smoothstep(r.z + 0.1, r.z + 0.9, r.x))
 	c = c.lerp(Color(0.36, 0.38, 0.33), 1.0 - smoothstep(r.z * 0.4, r.z, r.x))
-	c = c.lerp(Color(0.22, 0.28, 0.24), 1.0 - smoothstep(POND_RADIUS * 0.4, POND_RADIUS - 0.6, pd))
+	c = c.lerp(Color(0.22, 0.28, 0.24), 1.0 - smoothstep(POND_RADIUS - 2.76, POND_RADIUS - 0.6, pd))
 	return c
 
 

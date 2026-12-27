@@ -100,6 +100,34 @@ const ACTIONS := {
 		[0.86, {"ar": -0.75, "er": -1.05, "yr": 0.75, "or": 0.05, "nod": 0.38, "lean": 0.12, "look": -0.12}]]},
 }
 
+## Taking a tool from its place, for each way of reaching there. Putting it back is the same thing backwards. Her hand
+## goes to the tool by itself (see Woman.bend); these are the rest of her, and where the arm comes from and goes to.
+const TAKES := {
+	"over": [  # over the right shoulder, and forward past her head
+		[0.22, {"ar": -2.20, "er": -1.75, "or": 0.50, "twist": -0.16, "lean": -0.03, "nod": 0.06, "look": -0.14}],
+		[0.46, {"ar": -2.70, "er": -2.05, "or": 0.40, "twist": -0.30, "lean": 0.05, "roll": -0.05, "nod": 0.14, "look": -0.26, "al": 0.12}],
+		[0.68, {"ar": -2.25, "er": -0.95, "or": 0.32, "twist": -0.06, "lean": 0.03, "nod": 0.02, "tool": 0.0}],
+		[0.86, {"ar": -0.95, "er": -0.95, "or": 0.16, "twist": 0.05, "tool": 0.45}]],
+	"low": [  # behind her back, and out past her side
+		[0.22, {"ar": 0.30, "er": -0.55, "or": 0.45, "twist": -0.22, "nod": 0.08, "look": -0.18}],
+		[0.46, {"ar": 0.70, "er": -0.75, "or": 0.30, "twist": -0.42, "lean": 0.05, "roll": -0.04, "nod": 0.16, "look": -0.34, "al": -0.10}],
+		[0.70, {"ar": 0.25, "er": -0.95, "or": 0.75, "twist": -0.18, "nod": 0.06, "look": -0.12, "tool": 0.55}],
+		[0.86, {"ar": -0.35, "er": -0.95, "or": 0.28, "twist": 0.03, "tool": 0.25}]],
+	"right": [  # off her belt on the same side
+		[0.22, {"ar": 0.22, "er": -0.90, "or": 0.40, "twist": -0.08, "nod": 0.16, "look": -0.18}],
+		[0.46, {"ar": 0.32, "er": -1.05, "or": 0.30, "twist": -0.18, "lean": 0.07, "roll": -0.05, "nod": 0.26, "look": -0.32}],
+		[0.70, {"ar": -0.18, "er": -1.25, "or": 0.32, "twist": -0.03, "nod": 0.14, "look": -0.10, "tool": 0.60}],
+		[0.86, {"ar": -0.42, "er": -1.05, "or": 0.16, "tool": 0.40}]],
+	"left": [  # the left hand takes it off her belt and passes it to the right one
+		[0.22, {"al": 0.20, "el": -0.80, "ol": 0.38, "twist": 0.08, "nod": 0.18, "look": 0.18}],
+		[0.46, {"al": 0.30, "el": -1.00, "ol": 0.30, "twist": 0.18, "lean": 0.07, "roll": 0.05, "nod": 0.28, "look": 0.32, "ar": -0.45, "er": -1.25, "yr": 0.20}],
+		[0.70, {"al": -0.65, "el": -1.25, "yl": -0.45, "ar": -0.72, "er": -1.15, "yr": 0.45, "twist": 0.04, "nod": 0.18, "look": 0.05, "tool": 0.75}],
+		[0.86, {"al": -0.30, "el": -0.80, "ar": -0.50, "er": -1.05, "yr": 0.15, "tool": 0.45}]],
+}
+const TAKE_TIME := 0.62
+const PUT_TIME := 0.56
+const GRABS := 0.46  # how far through taking a tool her hand closes on it
+
 ## How she gets along at different speeds, blended by how fast she's really going so her feet stay where
 ## they land: a walk, an easy jog (her usual pace) and a sprint. Measured on her model.
 ## speed in metres a second, seconds for a whole stride, how far a planted foot goes back under her, how much of that is
@@ -150,6 +178,7 @@ var _glance := 0.0
 var _glance_wait := 3.0
 var _last_yaw := 0.0
 var _turn := 0.0
+var _taking := {}  # the tool being taken out or put away: {"id", "spot", "put"}
 var _going := 0.0  # `speed` a moment ago
 var _surge := 0.0  # speeding up (+) or slowing down (-)
 var _from := REST.duplicate()  # the pose an action started in
@@ -188,8 +217,8 @@ func foot(side: String) -> Vector3:
 
 
 ## Shows these tools on her back and hips.
-func carry(ids: Array) -> void:
-	gear.carry(ids)
+func carry(ids: Array, away: Array = []) -> void:
+	gear.carry(ids, away)
 
 
 ## Coming down on her feet: `hard` is 1 for a whole jump.
@@ -197,7 +226,68 @@ func land(hard: float) -> void:
 	_give_speed += 7.5 * hard
 
 
+## Starts taking a tool from a spot of Gear's, or putting it back there.
+func handle(id: String, spot: String, put: bool) -> void:
+	play(("put_" if put else "take_") + String(Gear.TAKEN[spot]["move"]))
+	_taking = {"id": id, "spot": spot, "put": put}
+
+
+## Has her hand closed on the tool she's taking, or let go of the one she's putting away?
+func handled() -> bool:
+	return _taking.is_empty() or _progress >= (1.0 - GRABS if _taking["put"] else GRABS)
+
+
+func handling() -> bool:
+	return not _taking.is_empty()
+
+
+func stop_handling() -> void:
+	if handling():
+		_action = ""
+		_taking = {}
+
+
+## For Woman: where the tool hangs, how much her hand is drawn to it, and how much of the way it still is from there to
+## how she holds it.
+func reaching() -> Dictionary:
+	if _taking.is_empty():
+		return {}
+	var spot: String = _taking["spot"]
+	var out := gear.hung(_taking["id"], spot)
+	var t := 1.0 - _progress if _taking["put"] else _progress
+	out["hand"] = Gear.TAKEN[spot]["hand"]
+	out["elbow"] = Gear.TAKEN[spot]["elbow"]
+	out["tip"] = Gear.TAKEN[spot].get("tip", 0.0)
+	out["there"] = 1.0 - smoothstep(GRABS + 0.02, 0.84, t)
+	if not out["real"]:
+		out["there"] = 0.0
+	out["drawn"] = smoothstep(0.06, GRABS - 0.04, t) * (1.0 - smoothstep(GRABS + 0.14, 0.88, t))
+	if out["hand"] == "l":  # this one stays on it until the right hand has it
+		out["drawn"] = smoothstep(0.06, GRABS - 0.04, t) * (1.0 - smoothstep(0.84, 0.98, t))
+	return out
+
+
+static var _all_keys := {}
+
+
+static func keys_of(action: String) -> Array:
+	if ACTIONS.has(action):
+		return ACTIONS[action]["keys"]
+	if not _all_keys.has(action):
+		var keys: Array = TAKES[action.get_slice("_", 1)].duplicate()
+		if action.begins_with("put_"):
+			keys.reverse()
+			keys = keys.map(func(k: Array) -> Array: return [1.0 - k[0], k[1]])
+		_all_keys[action] = keys
+	return _all_keys[action]
+
+
+static func time_of(action: String) -> float:
+	return ACTIONS[action]["time"] if ACTIONS.has(action) else PUT_TIME if action.begins_with("put_") else TAKE_TIME
+
+
 func play(action: String) -> void:
+	_taking = {}
 	_action = action
 	_progress = 0.0
 	_from = _pose.duplicate()
@@ -232,13 +322,14 @@ func animate(delta: float, speed: float, running: bool, yaw: float) -> void:
 	var snap := 15.0
 	if _action != "":
 		var before := _progress
-		_progress += delta / float(ACTIONS[_action]["time"])
+		_progress += delta / time_of(_action)
 		if _action in ["chop", "mine", "hoe", "thrust", "throw"]:
 			var lands := blow(_action) / float(ACTIONS[_action]["time"])
 			if before < lands and _progress >= lands:
 				_give_speed += 1.6  # she feels the blow land
 		if _progress >= 1.0:
 			_action = ""
+			_taking = {}
 		else:
 			target = _action_pose(target, speed)
 			snap = 55.0
@@ -462,7 +553,7 @@ func _moving_pose(delta: float, speed: float, running: bool) -> Dictionary:
 
 
 func _action_pose(base: Dictionary, speed: float) -> Dictionary:
-	var keys: Array = ACTIONS[_action]["keys"]
+	var keys := keys_of(_action)
 	var out := base.duplicate()
 	var still := 1.0 - clampf(speed * 1.5, 0.0, 1.0)
 	for joint: String in out:

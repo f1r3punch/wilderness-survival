@@ -202,18 +202,39 @@ func bend(who: Camper, pose: Dictionary, delta: float, speed: float, blink: bool
 	var arm := chest * _turn(pose["ar"], pose["yr"] * 0.6, -pose["or"])
 	var fore := arm * _turn(pose["er"])
 	var angle: float = pose["tool"] - pose["ar"] - pose["er"] - lean
+	var wrist := fore * _turn(clampf(wrapf(angle - PI / 2, -PI, PI), -0.7, 0.7) if tool_ else 0.0)
+	var held := fore * _turn(angle)
+	var takes := who.reaching()  # a tool on its way from her back or hip to her hand, or back there
+	var drawn: float = takes.get("drawn", 0.0)
+	var there: float = takes.get("there", 0.0)
+	if drawn > 0.0 and takes["hand"] == "r":
+		var place: Transform3D = takes["place"]
+		var reach := _reach(place * Vector3(0, takes["along"], 0), place.basis.y, "r", takes["elbow"])
+		arm = Basis(Quaternion(arm).slerp(Quaternion(reach[0]), drawn))
+		fore = Basis(Quaternion(fore).slerp(Quaternion(reach[1]), drawn))
+		wrist = Basis(Quaternion(wrist).slerp(Quaternion(reach[2]), drawn))
 	_face("arm_r", arm)
 	_face("elbow_r", fore)
-	_face("hand_r", fore * _turn(clampf(wrapf(angle - PI / 2, -PI, PI), -0.7, 0.7) if tool_ else 0.0))
-	var held := fore * _turn(angle)
-	who.hand.transform = Transform3D(held * Basis(Vector3.UP, pose["edge"]), _at["hand_r"] + (_now["hand_r"] as Basis) * GRIP - held.y * float(pose["slide"]))
+	_face("hand_r", wrist)
+	var fist: Vector3 = _at["hand_r"] + (_now["hand_r"] as Basis) * GRIP
+	var in_hand := Transform3D(held * Basis(Vector3.UP, pose["edge"]), fist - held.y * float(pose["slide"]))
+	if there > 0.0:
+		var place: Transform3D = takes["place"]
+		var size := lerpf(1.0, takes["size"], there)
+		var way := Basis(Quaternion(in_hand.basis.orthonormalized()).slerp(Quaternion(place.basis.orthonormalized()), pow(there, 3.0) if takes["hand"] == "r" else there))  # upright while it's still behind her, so it never goes through her
+		way = Basis(Vector3.BACK, float(takes["tip"]) * pow(sin(PI * there), 0.6)) * way
+		var at := in_hand.origin.lerp(place.origin, there) + Vector3(0.02, 0.0, 0.13) * sin(PI * there)  # out in front of her on the way over
+		if takes["hand"] == "r":  # it slides through her fist until she has it where she wants it
+			at = (fist - way.y * float(takes["along"]) * there).lerp(place.origin, smoothstep(0.8, 1.0, there))
+		in_hand = Transform3D(way.scaled_local(Vector3.ONE * size), at)
+	who.hand.transform = in_hand
 	who.forearm.transform = Transform3D(fore, _at["elbow_r"] + fore * Vector3(0, -0.145, 0))
 
 	# The left arm, which joins in when a tool takes two hands.
 	var pull: bool = who.tool_kind == "bow" and action == "shoot" and doing[1] < 0.325
 	var winds := action == "bandage"  # the left hand goes round and round the right arm
 	var sips: bool = action == "potion" and doing[1] > 0.14 and doing[1] < 0.86  # and lifts a bottle to her mouth
-	var wants: bool = winds or sips or (tool_ and (action in BOTH_HANDS or who.fishing or pull))
+	var wants: bool = winds or sips or (tool_ and (action in BOTH_HANDS or who.fishing or pull)) or (drawn > 0.3 and takes["hand"] == "l")
 	_both = lerpf(_both, 1.0 if wants else 0.0, ease_)
 	arm = chest * _turn(pose["al"], pose["yl"] * 0.6, pose["ol"])
 	fore = arm * _turn(pose["el"])
@@ -240,6 +261,14 @@ func bend(who: Camper, pose: Dictionary, delta: float, speed: float, blink: bool
 		arm = Basis(Quaternion(arm).slerp(Quaternion(reach[0]), _both))
 		fore = Basis(Quaternion(fore).slerp(Quaternion(reach[1]), _both))
 		palm = Basis(Quaternion(palm).slerp(Quaternion(reach[2]), _both))
+	if drawn > 0.0 and takes["hand"] == "l":  # takes it off her hip and brings it over to the right hand
+		var tool_at: Transform3D = takes["place"]
+		if tool_ and there < 1.0:
+			tool_at = Transform3D(who.hand.transform.basis.orthonormalized(), who.hand.transform.origin)
+		var reach := _reach(tool_at * Vector3(0, lerpf(0.17, takes["along"], there), 0), tool_at.basis.y, "l", takes["elbow"] if there > 0.5 else Vector3(0.55, -1.0, -0.25))
+		arm = Basis(Quaternion(arm).slerp(Quaternion(reach[0]), drawn))
+		fore = Basis(Quaternion(fore).slerp(Quaternion(reach[1]), drawn))
+		palm = Basis(Quaternion(palm).slerp(Quaternion(reach[2]), drawn))
 	_face("arm_l", arm)
 	_face("elbow_l", fore)
 	_face("hand_l", palm)
@@ -249,7 +278,7 @@ func bend(who: Camper, pose: Dictionary, delta: float, speed: float, blink: bool
 		at += Vector3(-0.045, 0, 0)
 	who.off_hand.transform = Transform3D(fore.scaled_local(Vector3.ONE * 0.75), _at["hand_l"] + palm * at - fore * Vector3(0, -0.1, 0.04) * 0.75)
 
-	_fist["r"] = lerpf(_fist["r"], 1.0 if tool_ else 0.40 + 0.35 * speed, ease_)
+	_fist["r"] = lerpf(_fist["r"], 1.0 if tool_ else 0.12 if drawn > 0.3 and takes["hand"] == "r" else 0.40 + 0.35 * speed, ease_)
 	_fist["l"] = lerpf(_fist["l"], 1.0 if wants else 0.32 if _palm_up > 0.5 else 0.40 + 0.35 * speed, ease_)
 	for k: String in ["r", "l"]:
 		var way := 1.0 if k == "r" else -1.0
@@ -260,11 +289,11 @@ func bend(who: Camper, pose: Dictionary, delta: float, speed: float, blink: bool
 	_swing_tail(delta, speed, lean)
 
 
-## Points the left arm so its fist closes round `hold`, on something running along `shaft`.
+## Points an arm so its fist closes round `hold`, on something running along `shaft`.
 ## Gives the upper arm, forearm and hand.
-func _reach(hold: Vector3, shaft: Vector3) -> Array:
+func _reach(hold: Vector3, shaft: Vector3, side := "l", elbow := Vector3(0.55, -1.0, -0.25)) -> Array:
 	var chest: Basis = _now["chest"]
-	var shoulder: Vector3 = _at["chest"] + chest * (_rest["arm_l"] - _rest["chest"])
+	var shoulder: Vector3 = _at["chest"] + chest * (_rest["arm_" + side] - _rest["chest"])
 	var out: Array = []
 	var target := hold
 	for tries in 2:
@@ -272,7 +301,7 @@ func _reach(hold: Vector3, shaft: Vector3) -> Array:
 		var far := clampf(to.length(), 0.12, UPPER + LOWER - 0.004)
 		to = to.normalized()
 		var bend_ := acos(clampf((UPPER * UPPER + far * far - LOWER * LOWER) / (2.0 * UPPER * far), -1.0, 1.0))
-		var down := chest * Vector3(0.55, -1.0, -0.25)  # where the elbow would rather be
+		var down := chest * elbow  # where the elbow would rather be
 		down = (down - to * down.dot(to)).normalized()
 		var a := to * cos(bend_) + down * sin(bend_)
 		var f := (to * far - a * UPPER).normalized()
@@ -280,7 +309,7 @@ func _reach(hold: Vector3, shaft: Vector3) -> Array:
 		var x := (-a).cross(z)
 		var grip_z := (shaft - f * shaft.dot(f)).normalized()
 		out = [Basis(x, -a, z), Basis(x, -f, x.cross(-f)), Basis((-f).cross(grip_z), -f, grip_z)]
-		target = hold + (out[2] as Basis) * Vector3(GRIP.x, 0, 0)
+		target = hold + (out[2] as Basis) * Vector3(GRIP.x if side == "l" else -GRIP.x, 0, 0)
 	return out
 
 

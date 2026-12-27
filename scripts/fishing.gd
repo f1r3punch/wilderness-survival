@@ -76,7 +76,7 @@ func _jump_about(delta: float) -> void:
 			_leap_wait = _rng.randf_range(7.0, 22.0)
 			var here: Vector3 = near.call() if near.is_valid() else Vector3.ZERO
 			var by_falls := frozen or _rng.randf() < 0.35
-			if here.distance_to(falls if by_falls else Vector3(Terrain.POND.x, 0, Terrain.POND.y)) < 26.0:
+			if here.distance_to(falls if by_falls else Vector3(Terrain.POND.x, 0, Terrain.POND.y)) < 21.4 + Terrain.POND_RADIUS:
 				leap(by_falls)
 		return
 	_leap += delta / LEAP_TIME
@@ -97,7 +97,7 @@ func leap(by_falls := false) -> void:
 		a = falls_way + _rng.randf_range(-0.35, 0.35)
 		_leap_from = falls + Vector3(_rng.randf_range(-0.4, 0.4), 0, _rng.randf_range(-0.4, 0.4))
 	else:
-		var out := Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(0.3, 2.4)
+		var out := Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(0.3, Terrain.POND_RADIUS - 2.2)
 		_leap_from = Vector3(Terrain.POND.x + out.x, Terrain.WATER_LEVEL, Terrain.POND.y + out.y)
 	_leap_way = Vector3(sin(a), 0, cos(a))
 	_leap_high = _rng.randf_range(0.75, 1.15) + (0.35 if by_falls else 0.0)
@@ -139,7 +139,7 @@ func _splash_at(at: Vector3, how_big: float) -> void:
 func cast(from: Vector3, wait := 1.0) -> void:
 	_wait = wait
 	var toward := Vector2(from.x, from.z) - Terrain.POND
-	var spot := Terrain.POND + toward.normalized() * Terrain.POND_RADIUS * 0.45
+	var spot := Terrain.POND + toward.normalized() * (Terrain.POND_RADIUS - 2.53)
 	_bobber.position = Vector3(spot.x, Terrain.WATER_LEVEL + 0.05, spot.y)
 	state = State.WAITING
 	_timer = _rng.randf_range(0.4, 1.0) * _wait * Tuning.num("bite_time")
@@ -185,8 +185,9 @@ func _process(delta: float) -> void:
 	_jump_about(delta)
 	for i in _fish.size():
 		_fish[i].visible = not frozen
-		var a := _time * (0.25 + i * 0.07) * (1.0 if i % 2 == 0 else -1.0) + i * 1.7
-		var r := 1.2 + i * 0.55
+		var wide := Terrain.POND_RADIUS / 4.6
+		var a := _time * (0.25 + i * 0.07) / wide * (1.0 if i % 2 == 0 else -1.0) + i * 1.7
+		var r := (1.2 + i * 0.55) * wide
 		var fish := _fish[i]
 		fish.position = Vector3(Terrain.POND.x + cos(a) * r, Terrain.WATER_LEVEL + 0.045, Terrain.POND.y + sin(a) * r)
 		fish.rotation.y = -a if i % 2 == 0 else PI - a

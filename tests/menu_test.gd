@@ -80,6 +80,8 @@ func _run() -> void:
 	await _press(_find("Start"))
 	await _wait(3.0)
 	var game: Node = current_scene
+	var land := Land.number
+	_check(land != 0 and game.hunting.gators.size() == 3, "a new game gets a land of its own, with alligators")
 	_check(game.get("stage") == false and game.weather.season() == "Winter" and Tuning.level == "hard" and is_equal_approx(Tuning.times("bites"), 1.4), "the game starts in winter, and hard")
 	_check(game.inventory.room() == 8 and game.inventory.outfit().is_empty(), "with nothing on but underwear, and no backpack")
 	await _shot("m5_game.png")
@@ -98,6 +100,7 @@ func _run() -> void:
 	await _wait(3.0)
 	game = current_scene
 	_check(game.inventory.count("axe") == 1 and Tuning.level == "hard" and game.weather.season() == "Winter", "Continue carries on where it was")
+	_check(Land.number == land, "in the same land")
 	game.to_menu()
 	await _wait(3.2)
 	menu = current_scene
@@ -108,6 +111,7 @@ func _run() -> void:
 	await _wait(3.0)
 	game = current_scene
 	_check(game.weather.season() == "Spring" and Tuning.level == "easy" and game.inventory.count("axe") == 0, "world 1 is a separate game")
+	_check(Land.number != land and Land.number != 0, "with another land")
 	game.to_menu()
 	await _wait(3.2)
 	menu = current_scene

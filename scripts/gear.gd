@@ -23,6 +23,16 @@ const SPOTS := {
 ## Where along each tool it's hung, how much smaller it's worn, and its turn about its own length.
 const HUNG := {"axe": [0.52, 0.80, PI], "pickaxe": [0.55, 0.78, 0.0], "torch": [0.30, 0.80, 0.0], "can": [0.0, 0.80, PI],
 		"spear": [0.50, 0.85, 0.0], "bow": [0.0, 0.88, PI / 2], "rod": [0.42, 0.85, PI / 2], "hoe": [0.42, 0.85, PI / 2]}
+## How she takes a thing from each place and puts it back: which hand, how far above where it hangs she takes hold
+## of it, which way her elbow goes, the movement (see Camper.TAKES), and how far
+## the tool is tipped outward on its way past her.
+const TAKEN := {
+	"back_a": {"hand": "r", "grab": -0.33, "elbow": Vector3(-0.75, -0.15, -0.9), "move": "low", "tip": 1.0},
+	"back_b": {"hand": "r", "grab": 0.40, "elbow": Vector3(-0.8, 0.75, 0.25), "move": "over"},
+	"hip_l": {"hand": "l", "grab": -0.13, "elbow": Vector3(0.75, -0.1, -0.9), "move": "left"},
+	"hip_r": {"hand": "r", "grab": -0.09, "elbow": Vector3(-0.75, -0.1, -0.9), "move": "right", "tip": 0.35},
+	"pack": {"hand": "r", "grab": 0.0, "elbow": Vector3(-0.8, 0.75, 0.25), "move": "over"},  # out of the backpack, or nowhere special
+}
 const THICK := {"leather_jacket": 0.030, "linen_shirt": 0.008}  # clothes push things out
 const DEEP := {"small_backpack": 0.095, "linen_backpack": 0.120, "leather_backpack": 0.118}  # and so does a pack
 
@@ -49,9 +59,11 @@ class Swing:
 	var quiet := 0.0
 
 
-## Which tools show where when these are carried: spot -> item.
-static func places(carried: Array) -> Dictionary:
+## Which tools show where when these are carried: spot -> item. The places of `away`, the ones in her hand, stay
+## empty until they're back.
+static func places(carried: Array, away: Array = []) -> Dictionary:
 	var out := {}
+	carried = carried + away.filter(func(id: String) -> bool: return not id in carried)
 	for group: Array in [[BACK, ["back_a", "back_b"]], [HIPS, ["hip_l", "hip_r"]]]:
 		var free: Array = group[1].duplicate()
 		var rest: Array = []
@@ -69,14 +81,17 @@ static func places(carried: Array) -> Dictionary:
 		for id: String in rest:
 			if not free.is_empty():
 				out[free.pop_front()] = id
+	for spot: String in out.keys():
+		if out[spot] in away:
+			out.erase(spot)
 	return out
 
 
-func carry(carried: Array) -> void:
-	if carried == _worn:
+func carry(carried: Array, away: Array = []) -> void:
+	if [carried, away] == _worn:
 		return
-	_worn = carried.duplicate()
-	var want := places(carried)
+	_worn = [carried.duplicate(), away.duplicate()]
+	var want := places(carried, away)
 	for spot: String in ["back_a", "back_b", "hip_l", "hip_r"]:
 		var id: String = want.get(spot, "")
 		if hanging.has(spot) and hanging[spot].id != id:
@@ -130,6 +145,36 @@ func _tool(id: String, spot: String) -> Node3D:
 		for y in [0.13, -0.15]:
 			Make.part(root, ring, _leather, Vector3(0, y, 0))
 	return root
+
+
+## Where a tool goes when nothing else is in the way.
+static func place_for(id: String, carried: Array, away: Array = []) -> String:
+	var all := places(carried, away)
+	for spot: String in all:
+		if all[spot] == id:
+			return spot
+	return "pack"
+
+
+## The tool itself as it hangs still at a spot, whether it's there now or not: where it is, which way it points, how
+## big it's worn and how far along it she takes hold.
+func hung(id: String, spot: String) -> Dictionary:
+	if spot == "pack":
+		return {"place": Transform3D(woman.turned("chest"), woman.spot("chest", Vector3(-0.17, 1.40, -0.16))), "size": 1.0, "along": 0.0, "real": false}
+	var how: Dictionary = SPOTS[spot]
+	var out: float = THICK.get(woman.outfit.get("body", ""), 0.0)
+	var place: Vector3 = how["at"]
+	if spot.begins_with("hip"):
+		place.x += signf(place.x) * out
+	else:
+		place.z -= maxf(out, DEEP.get(woman.outfit.get("back", ""), 0.0))
+	var bone: String = how["bone"]
+	var on := woman.turned(bone) if not how["loose"] else Basis.IDENTITY
+	var rest := _upright(on, (how["down"] as Vector3).normalized())
+	var tool: Array = HUNG[Items.kind_of(id)]
+	var size: float = tool[1]
+	var low := float(tool[0]) * size  # how far under the hook the tool's own middle is
+	return {"place": Transform3D(rest * Basis(Vector3.UP, tool[2]), woman.spot(bone, place) - rest.y * low), "size": size, "along": float(TAKEN[spot]["grab"]) + low, "real": true}
 
 
 ## Each step shakes everything a little.

@@ -171,6 +171,47 @@ func _run() -> void:
 				her._glance_wait = 9.0
 				her.animate(0.016, 0.0 if i < 6 else Player.WALK if i % 2 == 0 else 1.7, i % 2 == 1, 0.0)
 		ids = []
+	if not ids.is_empty() and ids[0] in ["take", "put"]:  # reaching for each tool, seven moments of it: take spear bow iron_axe iron_pickaxe
+		var tools: Array = Array(ids.slice(1)).filter(func(id: String) -> bool: return Items.kind_of(id) != "")
+		var on := {}
+		for id in ids.slice(1):
+			if Items.clothes_part(id) != "":
+				on[Items.clothes_part(id)] = id
+		view.size = Vector2i(1900, 540 * tools.size())
+		camera.size = 2.05 * tools.size()
+		camera.position = Vector3(0, 0, 10)
+		for j in tools.size():
+			for i in 7:
+				var her := Camper.new()
+				her.position = Vector3(-3.0 + i * 1.0, (tools.size() / 2.0 - j) * 2.05 - 1.95, 0)
+				her.rotation.y = deg_to_rad(float(args[1]))
+				view.add_child(her)
+				her.wear(on)
+				var id: String = tools[j]
+				var put: bool = ids[0] == "put"
+				var away := tools.filter(func(t: String) -> bool: return t != id)
+				her.carry(away if put else tools)
+				if put:
+					her.tool_kind = Items.kind_of(id)
+					her.hand.add_child(HeldTool.build(id))
+				for n in 60:
+					her._glance_wait = 9.0
+					her.animate(0.016, 0.0, false, 0.0)
+				her.handle(id, Gear.place_for(id, tools), put)
+				var moved := false
+				while her.acting() and her._progress < [0.14, 0.30, 0.44, 0.52, 0.64, 0.78, 0.93][i]:
+					her.animate(0.008, 0.0, false, 0.0)
+					if her.handled() and not moved:
+						moved = true
+						if put:
+							her.hand.get_child(0).free()
+							her.tool_kind = ""
+							her.carry(tools)
+						else:
+							her.tool_kind = Items.kind_of(id)
+							her.hand.add_child(HeldTool.build(id))
+							her.carry(away)
+		ids = []
 	if not ids.is_empty() and ids[0] == "trees":
 		var all := ["fir1", "fir2", "fir3", "pine1", "oak1", "oak2", "maple1", "birch1", "birch2", "willow1", "snag1"]
 		view.size = Vector2i(1800, 1200)

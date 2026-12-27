@@ -321,7 +321,7 @@ func _begin() -> void:
 	SaveGame.pick(_slot)
 	SaveGame.erase()
 	Tuning.level = _level
-	_go("Starting a new game...", _season)
+	_go("Making a new land...", _season)
 
 
 func play(n: int) -> void:
@@ -342,6 +342,7 @@ func _go(words: String, season: String) -> void:
 	var tree := get_tree()
 	var game: Node = load("res://main.tscn").instantiate()
 	game.start_season = season
+	game.land = Land.fresh_number()
 	tree.root.remove_child(self)
 	tree.root.add_child(game)
 	tree.current_scene = game

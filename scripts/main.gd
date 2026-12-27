@@ -13,9 +13,6 @@ const HEAL_PER_SECOND := 0.6
 const HEAL_ABOVE := 40.0  # food and water both need to be over this to heal
 const HUNGER_PER_SECOND := 0.22  # a full bar lasts about seven and a half minutes
 const THIRST_PER_SECOND := 0.3  # a full bar lasts about five and a half minutes
-const BUSH_SPOTS: Array[Vector2] = [
-	Vector2(3.8, -2.8), Vector2(5.2, 1.6), Vector2(-1.8, -5.6), Vector2(-4.6, 6.0),
-	Vector2(10.5, -6.0), Vector2(-9.0, -8.5), Vector2(8.0, 8.5), Vector2(-15.0, 6.0)]
 
 var player := Player.new()
 var inventory := Inventory.new()
@@ -44,7 +41,7 @@ var debug := DebugMenu.new()
 var ring := WorkRing.new()  # how far along chopping or mining is
 var settings := SettingsMenu.new()
 var sounds := Sounds.new()
-var _terrain := Terrain.new()
+var _terrain: Terrain
 var day := DayNight.new()
 var fireflies := Fireflies.new()
 var footsteps := Footsteps.new()
@@ -78,18 +75,21 @@ var _save_wait := SAVE_EVERY
 var _leaving := false  # starting over: this game must not be saved again
 var stage := false  # only the scenery behind the main menu: nobody plays and nothing is saved
 var start_season := ""  # the season a new game begins in
+var land := 0  # which land a new game is in (see Land); a saved one remembers its own
 var music := Music.new()
 
 
 func _ready() -> void:
 	_setup_input()
 	add_child(day)
+	Land.lay(0 if stage else SaveGame.land_of(land))
+	_terrain = Terrain.new()
 	add_child(_terrain)
 
 	scenery.terrain = _terrain
 	scenery.reserve(0, 0, 5.0)
-	for i in BUSH_SPOTS.size():
-		var spot := BUSH_SPOTS[i]
+	for i in Scenery.BUSHES.size():
+		var spot := Scenery.BUSHES[i]
 		scenery.reserve(spot.x, spot.y, 1.4)
 		var bush := BerryBush.new()
 		if i % 3 == 2:
@@ -156,6 +156,8 @@ func _ready() -> void:
 	hunting.torches = _burning_torches
 	hunting.wolf_bit.connect(func(by: Wolf) -> void: _bitten(by, "wolf_bite", "wolves"))
 	hunting.noise.connect(func(what: String, at: Vector3, volume: float, reach: float) -> void:
+		if not sounds.has(what):  # the alligator's own sounds, until some are picked
+			what = {"gator_hiss": "growl", "gator_snap": "thud"}.get(what, what)
 		sounds.play(what, at, volume, 0.08, "Effects", reach))
 	hunting.stepped.connect(func(what: String, at: Vector3, volume: float) -> void:
 		if sounds.has(what):
@@ -163,6 +165,10 @@ func _ready() -> void:
 	hunting.bear.warned.connect(func() -> void: hud.message("A bear! This is its home. Run away!"))
 	hunting.bear.bit.connect(func() -> void: _bitten())
 	hunting.bear.beaten.connect(func() -> void: hud.message("You beat the bear!"))
+	hunting.frozen = weather.frozen
+	hunting.gator_warned.connect(func() -> void: hud.message("An alligator! Step back from the water!"))
+	hunting.gator_bit.connect(func(by: Gator) -> void: _bitten(by, "gator_bite", "alligator"))
+	hunting.gator_beaten.connect(func() -> void: hud.message("You beat the alligator!"))
 	hunting.landed.connect(func(at: Vector3) -> void: sounds.play("thud", at, -5.0))
 	hunting.caught.connect(func(at: Vector3) -> void: sounds.play("hit_animal", at, -1.0))
 
@@ -213,6 +219,7 @@ func _ready() -> void:
 	player.landed.connect(sounds.landing)
 	player.body.rattled.connect(func(what: String, hard: float) -> void:
 		sounds.maybe("gear_" + what, player.position, lerpf(-27.0, -17.0, hard)))
+	player.drew.connect(func() -> void: sounds.maybe("gear_draw", Vector3.INF, -15.0))
 	player.may_jump = func() -> bool: return not (hud.menu_open() or settings.is_open())
 	fishing.bite.connect(func() -> void: sounds.play("bite", fishing.bobber_position(), -4.0))
 
@@ -412,9 +419,8 @@ func _process(delta: float) -> void:
 	if dead:
 		return
 	player.speed_scale = (0.6 if hunger <= 0.0 or thirst <= 0.0 or warmth <= 0.0 else 1.0) * Tuning.num("walk_speed")
-	if player.hold(held_item()):
-		sounds.maybe("gear_draw", Vector3.INF, -15.0)
-	player.body.carry(inventory.on_show(hud.selected))
+	player.hold(held_item(), inventory.in_hotbar(player._held_id))
+	player.show_gear(inventory.on_show(hud.selected))
 	hud.set_fuel(campfire.fuel)
 	var pointer := aim_point()
 	var above := _camera.position - pointer
@@ -629,7 +635,7 @@ func start_over() -> void:
 	SaveGame.erase()
 	settings.close()
 	player.frozen = true
-	_swap("res://main.tscn", "Starting a new game...")
+	_swap("res://main.tscn", "Making a new land...")
 
 
 ## Saves, and goes back to the main menu.
@@ -648,6 +654,8 @@ func _swap(scene: String, words: String) -> void:
 	await get_tree().create_timer(0.9, true, false, true).timeout
 	var tree := get_tree()
 	var fresh: Node = load(scene).instantiate()
+	if scene == "res://main.tscn":
+		fresh.land = Land.fresh_number()
 	if touch:
 		touch._release_all()
 	tree.root.remove_child(self)

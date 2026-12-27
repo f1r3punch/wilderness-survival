@@ -5,7 +5,6 @@ extends RefCounted
 
 const NOTICES := 12.0
 const LOSES_YOU := 20.0
-const FURTHEST := 74.0
 
 var hunting: Hunting
 var home := Vector2.INF
@@ -28,7 +27,7 @@ func move_out(from_player := 32.0) -> void:
 			_leave()
 		return
 	for i in 12:
-		var spot := hunting.random_spot(Hunting.WILD_FROM + 7.0, FURTHEST, from_player)
+		var spot := hunting.random_spot(Hunting.WILD_FROM + 7.0, Land.far(74.0), from_player)
 		if spot == Vector3.INF or not hunting.can_stand(spot.x, spot.z, 0.4) or not hunting.is_wild(Vector2(spot.x, spot.z), 7.0):
 			continue
 		settle(Vector2(spot.x, spot.z))

@@ -6,10 +6,11 @@ signal stepped(ground: String, running: bool)
 signal trod(ground: String, running: bool, side: String)  # the same, and which foot, for Footsteps
 signal jumped
 signal landed(ground: String)
+signal drew  # her hand closed on a tool she carries, or let go of it in its place
 
 const SPEED := 4.2  # metres a second that count as 1 for Camper; running is this times the run_speed slider
 const WALK := 0.55  # and walking this much of it
-const LIMIT := 80.0
+static var LIMIT := 80.0  # how far from camp she can go; set by Land
 const JUMP := 4.9  # clears logs, stumps and small rocks (about 80 cm)
 const SWINGS := {"axe": "chop", "pickaxe": "mine", "spear": "thrust", "rod": "cast", "bow": "shoot", "hoe": "hoe", "can": "pour", "torch": "chop"}
 
@@ -34,6 +35,10 @@ var _roll: Node3D  # a bandage being wound on
 var _wrap: Node3D  # and the bandage on her arm afterwards
 var _wrapped := 0.0  # seconds it stays there
 var _held_id := ""
+var _showing: Array = []  # tools that belong on her back and hips now
+var _in_hand := ""  # the tool she really has in her hand; it lags behind _held_id while she reaches for it
+var _swaps: Array[Dictionary] = []  # what she still has to put away and take out: {"id", "spot", "put", "shown", "begun", "done"}
+var _here := 0.0  # seconds she's been in the game
 var _on_boards := false
 var _on_ice := false  # out on the frozen pond
 var ice := false  # the pond is hard enough to walk on; set by Weather
@@ -163,31 +168,119 @@ func _on_footstep(is_running: bool) -> void:
 		_splash.restart()
 
 
-## Puts this in her hand. True if a tool came out or went away.
-func hold(id: String) -> bool:
+## Puts this in her hand. True if a tool came out or went away. She reaches for tools: the last one goes back where it
+## belongs first, unless it's gone (`kept` false: thrown or broken), and then she takes out the new one.
+func hold(id: String, kept := true) -> bool:
 	if id == _held_id:
 		return false
-	var tools := Items.kind_of(id) != "" or Items.kind_of(_held_id) != ""
+	settle_hands()
+	var before := _held_id
+	var stows := Items.kind_of(before) != ""
+	var draws := Items.kind_of(id) != ""
 	_held_id = id
-	_fire = null
-	if _tool:
-		_tool.queue_free()
-		_tool = null
 	if _food:
 		_food.queue_free()
 		_food = null
-	body.tool_kind = Items.kind_of(id)
 	body.holding_food = Items.food(id) > 0 or Items.use_of(id) != ""
-	if body.tool_kind != "":
-		_tool = HeldTool.build(id)
-		body.hand.add_child(_tool)
-		if body.tool_kind == "torch":
-			_fire = Torch.fire()
-			_tool.add_child(_fire)
-	elif body.holding_food:
+	if not draws and body.holding_food:
 		_food = HeldTool.build_food(id)
 		body.off_hand.add_child(_food)
-	return tools
+	if stows:
+		if kept:
+			_swaps.append({"id": before, "spot": "", "put": true})
+		else:
+			_empty_hand()
+	if draws:
+		_swaps.append({"id": id, "spot": _spot_of(id), "put": false})
+	if _here < 1.0 or frozen or body.acting():
+		settle_hands()
+	return stows or draws
+
+
+## The tools she has with her that belong on her back and at her hips.
+func show_gear(ids: Array) -> void:
+	_showing = ids
+	_dress()
+
+
+func _dress() -> void:
+	var on := _showing.duplicate()
+	var away: Array = [_held_id] if Items.kind_of(_held_id) != "" else []
+	for swap in _swaps:
+		if not swap.get("done", false):
+			if swap["put"]:
+				on.erase(swap["id"])
+				if not swap["id"] in away:
+					away.append(swap["id"])
+			elif swap["spot"] != "pack" and not swap["id"] in on:
+				on.append(swap["id"])  # still hanging there until she takes it
+	body.carry(on, away.filter(func(id: String) -> bool: return not id in on))
+
+
+func _spot_of(id: String) -> String:
+	for spot: String in body.gear.hanging:
+		if body.gear.hanging[spot].id == id:
+			return spot
+	return "pack"
+
+
+func _empty_hand() -> void:
+	_fire = null
+	_in_hand = ""
+	if _tool:
+		_tool.queue_free()
+		_tool = null
+	body.tool_kind = ""
+
+
+func _fill_hand(id: String) -> void:
+	_empty_hand()
+	_in_hand = id
+	body.tool_kind = Items.kind_of(id)
+	_tool = HeldTool.build(id)
+	body.hand.add_child(_tool)
+	if body.tool_kind == "torch":
+		_fire = Torch.fire()
+		_tool.add_child(_fire)
+
+
+## The moment her hand closes on it or lets go.
+func _swap_now(swap: Dictionary) -> void:
+	swap["done"] = true
+	if swap["put"]:
+		_empty_hand()
+	else:
+		_fill_hand(swap["id"])
+
+
+## Whatever she was putting away or taking out is done at once, because there's something more urgent.
+func settle_hands() -> void:
+	if _swaps.is_empty():
+		return
+	for swap in _swaps:
+		if not swap.get("done", false):
+			_swap_now(swap)
+	_swaps.clear()
+	body.stop_handling()
+	_dress()
+
+
+func _change_hands() -> void:
+	if _swaps.is_empty():
+		return
+	var swap := _swaps[0]
+	if not swap.get("begun", false):
+		swap["begun"] = true
+		if swap["put"]:
+			swap["spot"] = Gear.place_for(swap["id"], _showing, [_held_id] if Items.kind_of(_held_id) != "" else [])
+		body.handle(swap["id"], swap["spot"], swap["put"])
+		return
+	if body.handled() and not swap.get("done", false):
+		_swap_now(swap)
+		_dress()
+		drew.emit()
+	if not body.handling():
+		_swaps.pop_front()
 
 
 ## How much of the torch in hand is left, 1 to 0. It burns low at the end.
@@ -198,15 +291,18 @@ func burn(left: float) -> void:
 
 ## Uses whatever is in hand.
 func swing() -> void:
+	settle_hands()
 	body.play(SWINGS.get(Items.kind_of(_held_id), "gather"))
 
 
 func play(action: String) -> void:
+	settle_hands()
 	body.play(action)
 
 
 ## Shows the food being eaten, even when it came straight out of the backpack.
 func eat(id: String) -> void:
+	settle_hands()
 	body.play("eat")
 	var bite := HeldTool.build_food(id)
 	body.off_hand.add_child(bite)
@@ -222,6 +318,7 @@ func drip(many := 2) -> void:
 
 ## Uncorks a potion and drinks it down.
 func sip(id: String) -> void:
+	settle_hands()
 	_drop_props()
 	body.play("potion")
 	_bottle = HeldTool.build(id)
@@ -235,6 +332,7 @@ func sip(id: String) -> void:
 
 ## Winds a bandage round her right arm. It stays on for a while.
 func bandage() -> void:
+	settle_hands()
 	_drop_props()
 	unwrap()
 	body.play("bandage")
@@ -276,6 +374,8 @@ func _drop_props() -> void:
 
 ## Keeps a bottle or bandage in her left hand, turned the right way for what she's doing.
 func _carry_props(delta: float) -> void:
+	_here += delta
+	_change_hands()
 	if _wrap:
 		_wrapped -= delta
 		if _wrapped <= 0.0:

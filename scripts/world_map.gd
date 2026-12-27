@@ -3,7 +3,7 @@ extends Node
 ## The map and the little map in the corner. The woods start out hidden and fill in as the camper
 ## walks them, so the trader and the bear's cave are things to find.
 
-const SPAN := 90.0  # the map reaches this far from camp each way
+static var SPAN := 90.0  # the map reaches this far from camp each way; set by Land
 const FOG := 3.0  # metres to a square of the fog
 const SEE := 15.0  # how far round the camper gets uncovered
 const NEAR := 28.0  # how far the little map reaches

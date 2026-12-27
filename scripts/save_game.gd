@@ -63,7 +63,7 @@ static func erase() -> void:
 
 
 static func write(game: Node3D) -> void:
-	var data := {"version": VERSION, "at": game.player.position, "facing": game.player.body.rotation.y,
+	var data := {"version": VERSION, "land": Land.number, "at": game.player.position, "facing": game.player.body.rotation.y,
 			"health": game.health, "hunger": game.hunger, "thirst": game.thirst, "fuel": game.campfire.fuel, "bleeding": game.bleeding, "warmth": game.warmth, "weather": game.weather.save(),
 			"slots": game.inventory.slots.duplicate(true), "selected": game.hud.selected, "spear_slot": game._spear_slot}
 	var built: Array = []
@@ -103,6 +103,7 @@ static func write(game: Node3D) -> void:
 	data["torches"] = game.torches.map(func(t: Torch) -> Array: return [t.position, t.wear])
 	if not game.hunting.bear.alive:
 		data["bear_gone"] = game.hunting.bear._gone
+	data["gators_gone"] = game.hunting.gators.map(func(g: Gator) -> float: return -1.0 if g.alive else g._gone)
 	data["dropped"] = dropped
 	data["bags"] = bags
 	data["time"] = game.day.time
@@ -140,6 +141,14 @@ static func _spare(stack: Dictionary) -> Dictionary:
 	if stack.has("wear"):
 		stack["wear"] = mini(stack["wear"], maxi(Items.uses(stack["id"]) - 5, 0))
 	return stack
+
+
+## Which land the saved game is in, or `otherwise` if nothing is saved. Worlds from before there was more than one are in the first.
+static func land_of(otherwise: int) -> int:
+	var data := _read(path)
+	if data.is_empty():
+		data = _read(path + ".old")
+	return otherwise if data.is_empty() else data.get("land", 0)
 
 
 ## Puts a freshly started game back to how it was saved. False if there is nothing saved.
@@ -212,5 +221,9 @@ static func restore(game: Node3D) -> bool:
 	game.map.remember(data.get("explored", PackedByteArray()))
 	if data.has("bear_gone"):
 		game.hunting.bear.restore_gone(data["bear_gone"])
+	var beaten: Array = data.get("gators_gone", [])
+	for i in mini(beaten.size(), game.hunting.gators.size()):
+		if beaten[i] >= 0.0:
+			game.hunting.gators[i].restore_gone(beaten[i])
 	game.inventory.changed.emit()
 	return true

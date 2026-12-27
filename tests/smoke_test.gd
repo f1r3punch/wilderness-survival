@@ -469,6 +469,8 @@ func _run() -> void:
 		await _cotton(inv)
 	if part in ["all", "effects"]:
 		await _effects(inv)
+	if part in ["all", "land"]:
+		await _new_land()
 	if part in ["all", "packs"]:
 		await _packs(inv)
 	if part in ["all", "clothes"]:
@@ -1211,6 +1213,154 @@ func _camp_life(inv) -> void:
 
 func _ground(x: float, z: float) -> Vector3:
 	return _game.hunting.ground(x, z) + Vector3(0, 0.2, 0)
+
+
+## Everything that makes one land different from another.
+func _places() -> Array:
+	return [Terrain.POND, Terrain.FALLS, Trader.SPOT, Scenery.DEN, Scenery.MEADOW, Scenery.MINES.duplicate(), Terrain.ROAD.duplicate(), _game.hunting.terrain.height(31.0, -22.0),
+			_game.scenery.harvestables.size()]
+
+
+func _open_land(number: int) -> void:
+	_game._leaving = true
+	_game.free()
+	await _wait(0.2)
+	_game = load("res://main.tscn").instantiate()
+	_game.weather.held = true
+	_game.land = number
+	root.add_child(_game)
+	await _wait(1.0)
+
+
+## A new game's own land, its lake and the alligators in it.
+func _new_land() -> void:
+	_check(Land.number == 0 and _game.hunting.gators.is_empty(), "the first land has no alligators")
+	var old_area := Player.LIMIT * Player.LIMIT
+	var old_lake := Terrain.POND_RADIUS * Terrain.POND_RADIUS
+	SaveGame.erase()
+	await _open_land(4242)
+	var first := _places()
+	_check(Land.number == 4242 and absf(Player.LIMIT * Player.LIMIT / old_area - 2.0) < 0.05, "a new land has twice the ground")
+	_check(Terrain.POND_RADIUS * Terrain.POND_RADIUS / old_lake > 3.7, "and four times the water in its lake (%.1f)" % (Terrain.POND_RADIUS * Terrain.POND_RADIUS / old_lake))
+	SaveGame.erase()
+	await _open_land(777)
+	_check(_places()[0] != first[0] and _places()[2] != first[2], "another new game is laid out differently")
+	SaveGame.erase()
+	await _open_land(4242)
+	_check(_places() == first, "the same number gives the same land")
+	var h: Hunting = _game.hunting
+	_check(h.gators.size() == 3 and h.gators.all(func(g: Gator) -> bool: return g._out(g._flat()) < 0.0), "three alligators float in the lake")
+	_game.day.stopped = true
+	_game.day.set_time(0.4)
+	h.bear._calm = 900.0
+	_empty(_game.inventory)
+	# Somewhere on the bank with nothing in the way.
+	var way := Vector2.INF
+	for i in 48:
+		var a := Vector2.from_angle(i * TAU / 48.0)
+		var p := Terrain.POND + a * (Terrain.POND_RADIUS + 0.8)
+		if h.can_stand(p.x, p.y, 0.9) and h.can_stand(p.x + a.x * 6.0, p.y + a.y * 6.0) and h.can_stand(p.x + a.x * 3.0, p.y + a.y * 3.0) and p.distance_to(Terrain.FALLS) > 9.0:
+			way = a
+			break
+	_check(way != Vector2.INF, "there's room on the bank")
+	var bank := Terrain.POND + way * (Terrain.POND_RADIUS + 0.8)
+	var g: Gator = h.gators[0]
+	var ready := func(out: float) -> void:
+		for other in [h.gators[1], h.gators[2]]:
+			other.position = Vector3(Terrain.POND.x - way.x * 6.0, 0, Terrain.POND.y - way.y * 6.0)
+			other.calm = 900.0
+		var p := Terrain.POND + way * (Terrain.POND_RADIUS + out)
+		g.position = Vector3(p.x, 0, p.y)
+		g._set_state(Gator.State.SWIM)
+		g.angry = 0.0
+		g.calm = 0.0
+	# It warns, then bites.
+	await _go(_ground(bank.x, bank.y))
+	_game.health = 100.0
+	ready.call(-3.6)
+	await _wait(0.6)
+	_check(g.state == Gator.State.WARN and _game.health == 100.0, "it warns first")
+	_game._zoom = 0.6
+	await _wait(0.5)
+	await _shot("n1_warn.png")
+	var bitten := false
+	for i in 40:
+		await _wait(0.1)
+		if g.state == Gator.State.LUNGE and i % 3 == 0:
+			await _shot("n2_lunge.png")
+		if _game.health < 99.0:
+			bitten = true
+			break
+	await _shot("n3_bite.png")
+	_check(bitten and not _game.dead, "stay, and it bites (%d health left)" % _game.health)
+	await _wait(2.0)
+	_check(g.state in [Gator.State.BACK, Gator.State.SWIM], "then goes back to the lake")
+	# Step back in time and nothing happens.
+	_game.health = 100.0
+	_game.bleeding = 0.0
+	await _go(_ground(bank.x, bank.y))
+	ready.call(-3.6)
+	await _wait(0.6)
+	var warned := g.state == Gator.State.WARN
+	var far := bank + way * 6.0
+	await _go(_ground(far.x, far.y))
+	var furthest := -9.0
+	for i in 30:
+		await _wait(0.1)
+		furthest = maxf(furthest, g._out(g._flat()))
+	_check(warned and _game.health > 99.0 and furthest < Gator.ASHORE + 0.5, "step back from the water and it leaves you alone")
+	# Hunting it.
+	ready.call(-1.5)
+	g.calm = 900.0
+	var hits := 0
+	while g.alive and hits < 20:
+		h._catch(g, 1)
+		hits += 1
+	_check(hits == Gator.TOUGH, "it takes %d hits" % hits)
+	await _wait(0.9)
+	await _shot("n4_beaten.png")
+	var left: Array = _game.scenery.pickups.filter(func(p) -> bool: return p.item in ["steak", "hide"])
+	_check(left.size() >= 2 and left.all(func(p) -> bool: return Vector2(p.position.x, p.position.z).distance_to(Terrain.POND) > Terrain.POND_RADIUS - 1.2), "its meat and hide wash up at the edge (%d)" % left.size())
+	await _collect_drops()
+	_check(_game.inventory.count("steak") == 2 and _game.inventory.count("hide") == 2, "and can be picked up (%d, %d)" % [_game.inventory.count("steak"), _game.inventory.count("hide")])
+	# One on the bank, then the ice.
+	var sunny: Gator = h.gators[1]
+	var lies := bank + way * 0.6
+	sunny.position = _ground(lies.x, lies.y)
+	sunny.rotation.y = atan2(-way.x, -way.y) + 0.7
+	sunny._set_state(Gator.State.BASK)
+	sunny._goal = lies
+	sunny._rest = 60.0
+	await _go(_ground(bank.x + way.x * 5.5, bank.y + way.y * 5.5))
+	await _wait(1.5)
+	_check(sunny._lying, "one lies in the sun on the bank")
+	var cam := Camera3D.new()  # past the leaves
+	root.add_child(cam)
+	cam.global_position = sunny.position + Vector3(2.2, 1.5, 2.4).rotated(Vector3.UP, sunny.rotation.y)
+	cam.look_at(sunny.position)
+	cam.current = true
+	await _shot("n5_bask.png")
+	cam.free()
+	_game._camera.current = true
+	SaveGame.path = _folder.path_join("test_save.dat")
+	_game.save_game()
+	var spot: Vector3 = _game.player.position
+	await _open_land(99)
+	_check(Land.number == 4242 and _places().slice(0, 8) == first.slice(0, 8) and _game.player.position.distance_to(spot) < 1.0, "a saved game comes back in its own land")
+	_check(_game.hunting.gators.filter(func(a: Gator) -> bool: return a.alive).size() == 2, "with the beaten alligator still gone")
+	_game.hunting.frozen = func() -> bool: return true
+	await _wait(0.3)
+	_check(not _game.hunting.gators.any(func(a: Gator) -> bool: return a.visible), "under the ice they sleep")
+	# A world from before there were many lands.
+	var data := SaveGame._read(SaveGame.path)
+	data.erase("land")
+	data.erase("gators_gone")
+	SaveGame.erase()
+	var file := FileAccess.open(SaveGame.path, FileAccess.WRITE)
+	file.store_var(data)
+	file.close()
+	await _open_land(99)
+	_check(Land.number == 0 and absf(Player.LIMIT - 80.0) < 0.1 and _game.hunting.gators.is_empty(), "a world saved before there were many lands stays in the first one")
 
 
 ## The bigger map, deer, the bow and the bear.
@@ -2909,10 +3059,36 @@ func _effects(inv) -> void:
 	_check(gear.hanging["hip_l"].id == "iron_axe" and gear.hanging["hip_r"].id == "iron_pickaxe", "the best axe and pickaxe hang at her hips")
 	_check(gear.hanging.has("pack"), "and the backpack is on")
 	_game.hud.select(2)
-	await _wait(0.2)
-	_check(not gear.hanging.has("back_a") and player._tool != null, "the spear is off her back while it's in her hand")
+	await _wait(0.12)
+	_check(gear.hanging.has("back_a") and player._tool == null and player.body.handling(), "she reaches for the spear first")
+	await _wait(0.8)
+	_check(not gear.hanging.has("back_a") and player.body.tool_kind == "spear" and not player.body.handling(), "the spear is off her back while it's in her hand")
+	_game.hud.select(4)
+	await _wait(0.15)
+	_check(player.body.tool_kind == "spear" and gear.hanging.has("hip_l"), "for another tool, the first one is still in her hand")
+	await _wait(0.45)
+	_check(player._tool == null and gear.hanging.has("back_a") and gear.hanging.has("hip_l"), "then it's put away")
+	await _wait(1.0)
+	_check(player._in_hand == "iron_axe" and not gear.hanging.has("hip_l"), "and the axe comes off her belt")
+	_game.hud.select(1)
+	await _wait(0.1)
+	player.swing()
+	_check(player._in_hand == "iron_pickaxe" and gear.hanging.has("hip_l") and not gear.hanging.has("hip_r"), "a swing doesn't wait for it")
+	await _wait(1.0)
+	_game.hud.select(3)
+	await _wait(0.1)
+	_game.hud.select(5)
+	await _wait(0.1)
+	_game.hud.select(2)
+	await _wait(1.8)
+	_check(player.body.tool_kind == "spear" and gear.hanging.size() == 4 and player.body.hand.get_child_count() == 1, "changing her mind quickly leaves one tool in her hand and the rest in their places")
+	inv.take_slot(2)
+	await _wait(0.1)
+	_check(player._tool == null and not gear.hanging.has("back_a") and not player.body.handling(), "a thrown spear isn't put away")
+	inv.slots[2] = {"id": "spear", "count": 1}
+	inv.changed.emit()
 	_game.hud.select(7)
-	await _wait(0.6)
+	await _wait(1.0)
 	var still: Vector3 = gear.hanging["hip_l"].way
 	var from: Vector3 = player.position
 	var most := 0.0
@@ -2922,6 +3098,12 @@ func _effects(inv) -> void:
 	await _wait(1.6)
 	var walked: float = Vector2(player.velocity.x, player.velocity.z).length()
 	await _shot("e1_walk.png")
+	for i in 2:  # she reaches for a tool and puts it back without breaking her step
+		_game.hud.select([2, 7][i])
+		for j in 4:
+			await _wait(0.13)
+			await _shot("e0_%s%d.png" % [["take", "put"][i], j])
+		await _wait(0.4)
 	Input.action_press("run")
 	for i in 24:
 		await _wait(0.05)

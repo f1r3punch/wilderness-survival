@@ -114,7 +114,7 @@ func _settle(i: int, here: Vector3) -> void:
 	_ages[i] = 0.0
 	var spot := Vector2.from_angle(randf() * TAU) * sqrt(randf_range(4.0, FAR * FAR * 0.8))
 	var at := Vector2(here.x, here.z) + spot
-	if i % 3 == 0 and at.distance_to(Terrain.POND) < 14.0:
+	if i % 3 == 0 and at.distance_to(Terrain.POND) < Terrain.POND_RADIUS + 9.4:
 		at = Terrain.POND + Vector2.from_angle(randf() * TAU) * (Terrain.POND_RADIUS + randf_range(-1.5, 1.8))
 	_homes[i] = Vector3(at.x, maxf(terrain.height(at.x, at.y), -0.3) + randf_range(0.5, 1.7), at.y)
 	if builder.indoors(_homes[i]) or at.length() < 2.0:

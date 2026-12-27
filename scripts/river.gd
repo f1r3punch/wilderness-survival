@@ -80,15 +80,16 @@ func _ribbon(path: PackedVector2Array, leaving: bool) -> void:
 func _top_stream() -> void:
 	var rows: Array[Dictionary] = []
 	var stops: Array[float] = []
-	for i in 162:
-		stops.append(99.0 - i * 0.6)
+	var start := 99.0 if Land.number == 0 else 180.0
+	for i in 162 if Land.number == 0 else 297:
+		stops.append(start - i * 0.6)
 	stops.append_array([1.9, 1.6, 1.25])  # tucks under the top of the falls
 	for u in stops:
 		var y := terrain.top_level(u)
 		var at: Array[Vector3] = []
 		for k in [-1.0, -0.5, 0.0, 0.5, 1.0]:
 			at.append(terrain.cliff_point(u, terrain.top_bend(u) + k * (Terrain.TOP_HALF + 0.3), y))
-		rows.append({"at": at, "along": 99.0 - u, "foam": 1.0 - smoothstep(1.4, 3.0, u), "fade": 1.0})
+		rows.append({"at": at, "along": start - u, "foam": 1.0 - smoothstep(1.4, 3.0, u), "fade": 1.0})
 	_strip(rows, _material(1.6))
 
 

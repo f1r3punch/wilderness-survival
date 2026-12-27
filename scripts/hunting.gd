@@ -1,6 +1,6 @@
 class_name Hunting
 extends Node3D
-## The rabbits, turkeys, deer, wolves, the bear and the crow, and hitting them with a spear or an arrow.
+## The rabbits, turkeys, deer, wolves, the bear, the alligators and the crow, and hitting them with a spear or an arrow.
 
 const HOW_MANY := 18  # the first 10 live around camp, the rest in the far woods
 const HOW_MANY_DEER := 14
@@ -18,12 +18,17 @@ const HOME_RANGE := 26.0  # nor this close to anything that has been built
 
 const GUARDS := 2  # wolves living beside each iron mine out in the wilds
 
+const GATORS := 3  # in the lake of every land but the first, where the pond is too small for them
+
 const STEPS_HEARD := 13.0  # metres
 
 signal spear_broke(item: String)
 signal wolves_warned
 signal wolves_spooked
 signal wolf_bit(by: Wolf)
+signal gator_warned
+signal gator_bit(by: Gator)
+signal gator_beaten
 signal landed(at: Vector3)
 signal caught(at: Vector3)
 signal noise(name: String, at: Vector3, volume: float, reach: float)
@@ -41,6 +46,8 @@ var turkeys: Array[Turkey] = []
 var wolves: Array[Wolf] = []
 var packs: Array[WolfPack] = []
 var crow := Crow.new()
+var gators: Array[Gator] = []
+var frozen: Callable  # is the lake under ice; set by the game
 var farm: Farm
 var torches: Callable  # where every burning torch is; set by the game
 var truce := false  # the bear and the wolves leave people alone while they have collapsed or are in the menu
@@ -49,9 +56,9 @@ var _shots: Array[Dictionary] = []  # in the air: {"kind", "node", "from", "to",
 
 func _ready() -> void:
 	Pickup.prepare()
-	for i in HOW_MANY:
+	for i in HOW_MANY if Land.number == 0 else 26:
 		var far := i >= 10
-		var spot := random_spot(33.0, 74.0) if far else random_spot()
+		var spot := random_spot(33.0, Land.far(74.0)) if far else random_spot()
 		if spot == Vector3.INF:
 			continue
 		var b := Bunny.new()
@@ -60,14 +67,14 @@ func _ready() -> void:
 		b.position = spot
 		add_child(b)
 		bunnies.append(b)
-	for i in HOW_MANY_DEER:
+	for i in HOW_MANY_DEER if Land.number == 0 else 22:
 		# Half of them live in the meadows, the rest anywhere in the outer woods.
 		var spot := Vector3.INF
 		if i % 2 == 0:
 			var field: Vector2 = Scenery.MEADOW if i < 6 else Scenery.FAR_MEADOWS[(i / 2) % Scenery.FAR_MEADOWS.size()]
 			spot = ground(field.x + (i % 6 - 2) * 1.8, field.y + (i % 3) * 2.0 - 2.0)
 		else:
-			spot = random_spot(22.0, 72.0)
+			spot = random_spot(22.0, Land.far(72.0))
 		if spot == Vector3.INF:
 			continue
 		var one := Deer.new()
@@ -79,9 +86,9 @@ func _ready() -> void:
 		deer.append(one)
 	bear.hunting = self
 	add_child(bear)
-	for i in HOW_MANY_FLOCKS:
+	for i in HOW_MANY_FLOCKS if Land.number == 0 else 9:
 		# Two flocks within a short walk, the others further out.
-		var spot := random_spot(13.0, 26.0) if i < 2 else random_spot(28.0, 70.0)
+		var spot := random_spot(13.0, 26.0) if i < 2 else random_spot(28.0, Land.far(70.0))
 		if spot == Vector3.INF:
 			continue
 		for k in 3:
@@ -95,6 +102,12 @@ func _ready() -> void:
 			turkeys.append(t)
 	crow.hunting = self
 	add_child(crow)
+	if Land.number != 0:
+		for i in GATORS:
+			var g := Gator.new()
+			g.hunting = self
+			gators.append(g)
+			add_child(g)
 	var mines := Scenery.MINES
 	for i in PACKS.size() + mines.size():
 		var many := PACKS[i] if i < PACKS.size() else GUARDS
@@ -133,13 +146,16 @@ func torchlit(p: Vector2) -> bool:
 func chased() -> bool:
 	if bear.alive and bear.state in [Bear.State.WARN, Bear.State.CHASE, Bear.State.BITE]:
 		return true
+	if gators.any(func(g: Gator) -> bool: return g.alive and g.state in [Gator.State.WARN, Gator.State.LUNGE, Gator.State.BITE]):
+		return true
 	return packs.any(func(p: WolfPack) -> bool: return p.wolves.any(func(w: Wolf) -> bool:
 		return w.alive and w.state in [Wolf.State.WARN, Wolf.State.CHASE, Wolf.State.BITE]))
 
 
 ## Whether anything is after the player right now.
 func danger() -> bool:
-	return bear.state in [Bear.State.WARN, Bear.State.CHASE, Bear.State.BITE] or packs.any(func(p: WolfPack) -> bool: return p.hunting_you)
+	return bear.state in [Bear.State.WARN, Bear.State.CHASE, Bear.State.BITE] or packs.any(func(p: WolfPack) -> bool: return p.hunting_you) \
+			or gators.any(func(g: Gator) -> bool: return g.alive and g.state in [Gator.State.LUNGE, Gator.State.BITE])
 
 
 ## After the player collapses, everything that was chasing goes home.
@@ -147,6 +163,8 @@ func forget() -> void:
 	bear.forget()
 	for pack in packs:
 		pack.give_up(30.0)
+	for g in gators:
+		g.forget()
 
 
 func animals() -> Array[Animal]:
@@ -157,6 +175,7 @@ func animals() -> Array[Animal]:
 	all.append_array(turkeys)
 	all.append_array(wolves)
 	all.append(crow)
+	all.append_array(gators)
 	return all
 
 
@@ -369,12 +388,17 @@ func _land(shot: Dictionary, at: Vector3, hit: bool) -> void:
 
 
 func _leave_spear(at: Vector3, item: String, wear: int) -> void:
-	# Never out of reach in the middle of the pond.
+	at = _in_reach(at)
+	scenery.leave(item, 1, at.x, at.z).wear = wear
+
+
+## Never out of reach in the middle of the pond: it washes up at the edge.
+func _in_reach(at: Vector3) -> Vector3:
 	var flat := Vector2(at.x, at.z) - Terrain.POND
 	if flat.length() < Terrain.POND_RADIUS - 0.7:
 		flat = (flat if flat.length() > 0.1 else Vector2.RIGHT).normalized() * (Terrain.POND_RADIUS - 0.7)
 		at = Vector3(Terrain.POND.x + flat.x, at.y, Terrain.POND.y + flat.y)
-	scenery.leave(item, 1, at.x, at.z).wear = wear
+	return at
 
 
 func _catch(b: Animal, power := 1) -> void:
@@ -384,7 +408,8 @@ func _catch(b: Animal, power := 1) -> void:
 	if not b.alive:
 		var i := 0
 		for item: String in b.loot:
-			scenery.leave(item, b.loot[item], b.position.x + 0.25 - i * 0.6, b.position.z + i * 0.35)
+			var at := _in_reach(b.position + Vector3(0.25 - i * 0.6, 0, i * 0.35))
+			scenery.leave(item, b.loot[item], at.x + (i * 0.5 if b is Gator else 0.0), at.z)
 			i += 1
 	caught.emit(b.position)
 	for other in animals():

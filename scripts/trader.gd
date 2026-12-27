@@ -1,9 +1,9 @@
 class_name Trader
 extends Node3D
-## The trader's stall, deep in the woods to the north, at the end of a faint dirt road (see Terrain.ROAD).
+## The trader's stall, deep in the woods, at the end of a faint dirt road (see Terrain.ROAD).
 
-const SPOT := Vector2(4.0, -47.0)
-const FACING := 0.2  # the counter looks toward camp
+static var SPOT := Vector2(4.0, -47.0)
+static var FACING := 0.2  # the counter looks toward camp
 const ROOM := 6.0  # nothing can be built or dug this close
 const REACH := 3.4
 

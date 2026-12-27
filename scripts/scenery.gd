@@ -8,15 +8,21 @@ const NEEDLE_TREES: Array[String] = ["fir3", "fir1", "pine1", "fir2", "fir1", "p
 const LEAFY_TREES: Array[String] = ["birch1", "birch2", "oak1", "oak2", "snag1", "maple1", "oak1"]
 const CELL := 4.0
 const FLOWER_TALL := 0.22
-const DEN := Vector2(22.0, -25.0)  # the bear's cave
-const MEADOW := Vector2(21.0, 24.0)  # an open field the deer like
-const FAR_MEADOWS: Array[Vector2] = [Vector2(-52.0, 14.0), Vector2(8.0, 62.0), Vector2(57.0, -14.0)]
-const MINES: Array[Vector2] = [Vector2(-60.0, -26.0), Vector2(62.0, 22.0), Vector2(-24.0, 64.0)]  # iron, each guarded by wolves
-const DEN_IRON: Array[Vector2] = [Vector2(25.0, -21.0), Vector2(17.8, -27.6)]  # and beside the bear
-const STONE_CIRCLE := Vector2(-6.0, -60.0)  # an old ring of standing stones to find
-const OUTER_BUSHES: Array[Vector2] = [Vector2(17.5, 27.5), Vector2(26.0, 19.5), Vector2(31.0, -6.0), Vector2(2.0, -31.0), Vector2(-3.0, 32.0),
+# Where these are is up to Land; this is the first land.
+static var DEN := Vector2(22.0, -25.0)  # the bear's cave
+static var DEN_WAY := -0.15  # which way it faces
+static var MEADOW := Vector2(21.0, 24.0)  # an open field the deer like
+static var FAR_MEADOWS: Array[Vector2] = [Vector2(-52.0, 14.0), Vector2(8.0, 62.0), Vector2(57.0, -14.0)]
+static var MINES: Array[Vector2] = [Vector2(-60.0, -26.0), Vector2(62.0, 22.0), Vector2(-24.0, 64.0)]  # iron, each guarded by wolves
+static var DEN_IRON: Array[Vector2] = [Vector2(25.0, -21.0), Vector2(17.8, -27.6)]  # and beside the bear
+static var STONE_CIRCLE := Vector2(-6.0, -60.0)  # an old ring of standing stones to find
+static var OUTER_BUSHES: Array[Vector2] = [Vector2(17.5, 27.5), Vector2(26.0, 19.5), Vector2(31.0, -6.0), Vector2(2.0, -31.0), Vector2(-3.0, 32.0),
 		Vector2(-46.0, 18.0), Vector2(-57.0, 9.0), Vector2(13.0, 57.0), Vector2(3.0, 67.0), Vector2(52.0, -9.0), Vector2(62.0, -18.0),
 		Vector2(-1.0, -55.0), Vector2(48.0, 38.0), Vector2(-38.0, -42.0), Vector2(44.0, -48.0), Vector2(-33.0, 58.0)]
+
+static var BUSHES: Array[Vector2] = [
+	Vector2(3.8, -2.8), Vector2(5.2, 1.6), Vector2(-1.8, -5.6), Vector2(-4.6, 6.0),
+	Vector2(10.5, -6.0), Vector2(-9.0, -8.5), Vector2(8.0, 8.5), Vector2(-15.0, 6.0)]  # the ones near camp
 
 var terrain: Terrain
 var _rng := RandomNumberGenerator.new()
@@ -40,8 +46,8 @@ static var _needles: ShaderMaterial  # firs and pines stay green all year
 
 
 func _ready() -> void:
-	_rng.seed = 1234
-	_groves.seed = 8
+	_rng.seed = Land.seed_for(1234)
+	_groves.seed = Land.seed_for(8)
 	_groves.frequency = 0.035
 	_boulders()
 	_trees()
@@ -242,30 +248,30 @@ func _far_woods() -> void:
 		var at := Vector2(h.position.x, h.position.z)
 		var clearings: Array[Vector2] = FAR_MEADOWS + ([STONE_CIRCLE] as Array[Vector2])
 		if clearings.any(func(c: Vector2) -> bool: return at.distance_to(c) < 6.5) or \
-				OUTER_BUSHES.slice(5).any(func(c: Vector2) -> bool: return at.distance_to(c) < 1.8):
+				OUTER_BUSHES.slice(5 if Land.number == 0 else 0).any(func(c: Vector2) -> bool: return at.distance_to(c) < 1.8):
 			harvestables.erase(h)
 			h.free()
 	_stone_circle()
 
 	var grey := Make.mat(Color(0.48, 0.47, 0.50))
 	var warm := Make.mat(Color(0.55, 0.49, 0.44))
-	for i in 95:
-		var at := _outer_spot(41.0, 80.0)
+	for i in Land.more(95):
+		var at := _outer_spot(41.0, Land.far(80.0))
 		if _free_spot(at.x, at.y, 1.2) and not terrain.in_river(at.x, at.y, 1.5):
 			_boulder(at.x, at.y, _rng.randf_range(0.5, 1.4), grey if i % 2 == 0 else warm)
 	var placed := 0
 	var tries := 0
-	while placed < 760 and tries < 6000:
+	while placed < Land.more(760) and tries < Land.more(6000):
 		tries += 1
-		var at := _outer_spot(42.0, 95.0)
+		var at := _outer_spot(42.0, Land.far(95.0))
 		if _free_spot(at.x, at.y, 1.4) and not terrain.in_river(at.x, at.y, 1.2):
 			placed += 1
 			_tree(at.x, at.y)
-	for i in 110:
-		var at := _outer_spot(38.0, 78.0)
+	for i in Land.more(110):
+		var at := _outer_spot(38.0, Land.far(78.0))
 		if _free_spot(at.x, at.y, 0.5) and not terrain.in_river(at.x, at.y, 0.5):
 			_pickup("stick" if i % 5 < 3 else "stone", at.x, at.y)
-	_outer_grass(10500, 42.0, 84.0)
+	_outer_grass(Land.more(10500), 42.0, Land.far(84.0))
 	for spot in FAR_MEADOWS:
 		_meadow_flowers(spot)
 
@@ -384,7 +390,7 @@ func _outer_spot(near: float, far: float) -> Vector2:
 func _den() -> void:
 	var den := Node3D.new()
 	den.position = _ground(DEN.x, DEN.y)
-	den.rotation.y = -0.15
+	den.rotation.y = DEN_WAY
 	add_child(den)
 	var mats: Array[Material] = [Make.mat(Color(0.44, 0.43, 0.46)), Make.mat(Color(0.52, 0.47, 0.43))]
 	var rocks: Array = [
@@ -513,11 +519,19 @@ func _boulders() -> void:
 	var grey := Make.mat(Color(0.48, 0.47, 0.50))
 	var warm := Make.mat(Color(0.55, 0.49, 0.44))
 	# A few near camp and pond where you can see them from the start.
-	_boulder(5.5, -5.0, 1.3, grey)
-	_boulder(6.8, -4.0, 0.7, warm)
-	_boulder(-12.6, -3.6, 1.2, warm)
-	_boulder(-12.9, -1.9, 0.6, grey)
-	_boulder(-2.0, -9.5, 0.9, warm)
+	if Land.number == 0:
+		_boulder(5.5, -5.0, 1.3, grey)
+		_boulder(6.8, -4.0, 0.7, warm)
+		_boulder(-12.6, -3.6, 1.2, warm)
+		_boulder(-12.9, -1.9, 0.6, grey)
+		_boulder(-2.0, -9.5, 0.9, warm)
+	else:
+		var made := 0
+		for i in 80:
+			var at := _outer_spot(7.0, 13.0)
+			if made < 5 and _free_spot(at.x, at.y, 1.5) and not terrain.in_river(at.x, at.y, 1.5) and terrain.road_distance(at.x, at.y) > 2.5:
+				_boulder(at.x, at.y, [1.3, 0.7, 1.2, 0.6, 0.9][made], grey if made % 2 == 0 else warm)
+				made += 1
 	for i in 30:
 		var x := _rng.randf_range(-26.0, 26.0)
 		var z := _rng.randf_range(-26.0, 26.0)
@@ -528,9 +542,10 @@ func _boulders() -> void:
 func _pond_details() -> void:
 	var pad := Make.mat(Color(0.25, 0.55, 0.22), 0.7)
 	var petal := Make.mat(Color(1.0, 0.74, 0.82))
-	for i in 9:
+	var wide := Terrain.POND_RADIUS / 4.6
+	for i in Land.more(9):
 		var a := _rng.randf() * TAU
-		var d := _rng.randf_range(1.0, 3.0)
+		var d := _rng.randf_range(1.0, 3.0 * wide)
 		var p := Vector3(Terrain.POND.x + cos(a) * d, Terrain.WATER_LEVEL + 0.04, Terrain.POND.y + sin(a) * d)
 		var r := _rng.randf_range(0.22, 0.42)
 		Make.part(self, Make.cylinder(r, r, 0.02, 12), pad, p).add_to_group("lilies")
@@ -541,14 +556,15 @@ func _pond_details() -> void:
 	var stone := Make.mat(Color(0.52, 0.50, 0.47))
 	var shore := Node3D.new()
 	add_child(shore)
-	for i in 70:
+	var far_side := Terrain.POND.angle()
+	for i in 70 if Land.number == 0 else 120:
 		var a := _rng.randf() * TAU
 		var d := Terrain.POND_RADIUS + _rng.randf_range(-0.35, 0.6)
 		var x := Terrain.POND.x + cos(a) * d
 		var z := Terrain.POND.y + sin(a) * d
 		var wet := terrain.in_river(x, z, 0.2)
 		# Reeds grow along the far bank only, leaving the near shore clear.
-		if sin(a) < 0.1 or cos(a) < -0.5:
+		if (sin(a) < 0.1 or cos(a) < -0.5) if Land.number == 0 else cos(a - far_side) > -0.35:
 			var h := _rng.randf_range(0.5, 1.1)
 			if wet:
 				continue
@@ -566,7 +582,7 @@ func _pond_details() -> void:
 			Color(1.0, 0.9, 0.4, 0.0), Color(1.0, 0.9, 0.4, 1.0), Color(0.8, 1.0, 0.4, 0.0)]))
 	var proc: ParticleProcessMaterial = flies.process_material
 	proc.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	proc.emission_box_extents = Vector3(6.0, 0.6, 6.0)
+	proc.emission_box_extents = Vector3(6.0 * wide, 0.6, 6.0 * wide)
 	proc.gravity = Vector3.ZERO
 	proc.direction = Vector3(1, 0.3, 0)
 	proc.spread = 180.0
@@ -581,15 +597,15 @@ func _pond_details() -> void:
 ## They have dice of their own, so nothing that was here before them moves.
 func _herbs() -> void:
 	var dice := RandomNumberGenerator.new()
-	dice.seed = 77
+	dice.seed = Land.seed_for(77)
 	var patches: Array[Vector2] = []
 	var tries := 0
-	while patches.size() < 14 and tries < 900:
+	while patches.size() < (14 if Land.number == 0 else 22) and tries < 900:
 		tries += 1
 		var near := 13.0 if patches.size() < 2 else 20.0
-		var far := 18.0 if patches.size() < 2 else 70.0
+		var far := 18.0 if patches.size() < 2 else Land.far(70.0)
 		var at := Vector2.from_angle(dice.randf() * TAU) * sqrt(dice.randf_range(near * near, far * far))
-		if patches.any(func(p: Vector2) -> bool: return p.distance_to(at) < 17.0) or at.distance_to(Trader.SPOT) < 9.0:
+		if (patches.size() < 2 and Land.number != 0 and terrain.pond_distance(at.x, at.y) < Terrain.POND_RADIUS + 3.0) or patches.any(func(p: Vector2) -> bool: return p.distance_to(at) < 17.0) or at.distance_to(Trader.SPOT) < 9.0:
 			continue
 		var made := 0
 		for i in 14:
