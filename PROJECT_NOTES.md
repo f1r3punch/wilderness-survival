@@ -103,13 +103,13 @@ Birds, wind, waterfall, river, pond, campfire, faint crickets, footsteps for eac
 
 ## Next
 
-**Her new look and movement (2026-12-26), saved on this PC only.** She was resculpted in Blender: natural face with real eyelids, hair in combed-back locks, better hands and feet, and clothes with folds, a linen weave and leather grain. She now blends between walking, jogging and sprinting by speed, leans into turns, and swings tools with her whole body, both hands on the handle. The user chose: refined but fitting the forest, no crouching, and **her first; the trader gets the same treatment only after the user has approved her**. `models/trader.glb` was left alone; running `make_trader.py` now would already change his sleeves, hands and eyes.
+**Her new look and movement (2026-12-26).** She was resculpted in Blender: natural face with real eyelids, hair in combed-back locks, better hands and feet, and clothes with folds, a linen weave and leather grain. She now blends between walking, jogging and sprinting by speed, leans into turns, and swings tools with her whole body, both hands on the handle. The user chose: refined but fitting the forest, no crouching, and **her first; the trader gets the same treatment only after the user has approved her**. `models/trader.glb` was left alone; running `make_trader.py` now would already change his sleeves, hands and eyes.
 
 **The chopping and mining ring:** a small ring beside a tree or rock fills with every hit and turns green when it's done (`scripts/work_ring.gd`).
 
-**Speed and clean-up (2026-12-26), saved on this PC only.** Killing a rabbit froze the game for almost 2 seconds, and other animals and rocks hitched a little, because the things they leave were put together on the spot. They are now made once while the game loads. Animals, berry bushes, the camp, the cliff and the shore are drawn in far fewer pieces, and look the same. The rules for this are under "Keeping it quick" at the end of "For Claude".
+**Speed and clean-up (2026-12-26).** Killing a rabbit froze the game for almost 2 seconds, and other animals and rocks hitched a little, because the things they leave were put together on the spot. They are now made once while the game loads. Animals, berry bushes, the camp, the cliff and the shore are drawn in far fewer pieces, and look the same. The rules for this are under "Keeping it quick" at the end of "For Claude".
 
-**Last GitHub upload:** commit 9736329 on 2026-12-26. The iPad build succeeded; this version has not been tried on an iPad yet.
+**Last GitHub upload:** commit 249e11e on 2026-12-26 (her new look and movement, the ring, the speed-up). Not tried on an iPad yet: check that it still runs smoothly there.
 
 **Rain and snow** now come 1,000 seconds (over three game days) after the last ones stop: `dry_time` in `tuning.gd`. **The F1 menu** is in fold-out categories: a new slider goes in `SLIDERS` in `tuning.gd` next to others of its kind, and `GROUPS` names the first slider of each category.
 
