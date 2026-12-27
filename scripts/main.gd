@@ -30,6 +30,7 @@ var health := 100.0
 var dead := false
 var hunger := 100.0
 var thirst := 100.0
+var _unzipped := false  # the backpack
 var bleeding := 0.0  # seconds of it left
 var warmth := 100.0
 var _cold_hint := 0.0  # seconds until it may be mentioned again
@@ -217,8 +218,7 @@ func _ready() -> void:
 	player.stepped.connect(sounds.footstep)
 	player.jumped.connect(func() -> void: sounds.play("jump", player.position, -15.0))
 	player.landed.connect(sounds.landing)
-	player.body.rattled.connect(func(what: String, hard: float) -> void:
-		sounds.maybe("gear_" + what, player.position, lerpf(-27.0, -17.0, hard)))
+	player.body.rattled.connect(sounds.rattle)
 	player.drew.connect(func() -> void: sounds.maybe("gear_draw", Vector3.INF, -15.0))
 	player.may_jump = func() -> bool: return not (hud.menu_open() or settings.is_open())
 	fishing.bite.connect(func() -> void: sounds.play("bite", fishing.bobber_position(), -4.0))
@@ -420,6 +420,7 @@ func _process(delta: float) -> void:
 		return
 	player.speed_scale = (0.6 if hunger <= 0.0 or thirst <= 0.0 or warmth <= 0.0 else 1.0) * Tuning.num("walk_speed")
 	player.hold(held_item(), inventory.in_hotbar(player._held_id))
+	_zip()
 	player.show_gear(inventory.on_show(hud.selected))
 	hud.set_fuel(campfire.fuel)
 	var pointer := aim_point()
@@ -1980,7 +1981,21 @@ func _toggle_settings() -> void:
 	sounds.play("open" if settings.is_open() else "close", Vector3.INF, -10.0)
 
 
+## The backpack's zip, however it was opened or closed. True if it was heard just now.
+func _zip() -> bool:
+	var open := hud.bag_open() and not hud.chest_open()
+	if open == _unzipped:
+		return false
+	_unzipped = open
+	if dead or not inventory.outfit().has("back"):
+		return false
+	sounds.play("zip_open" if open else "zip_close", Vector3.INF, -13.0, 0.04)
+	return true
+
+
 func _menu_sound() -> void:
+	if _zip() and (hud.bag_open() or not hud.menu_open()):
+		return
 	sounds.play("open" if hud.menu_open() else "close", Vector3.INF, -10.0)
 
 

@@ -3094,8 +3094,10 @@ func _effects(inv) -> void:
 	var most := 0.0
 	var pack_most := 0.0
 	_game._zoom = 0.45
+	var quiet: int = _heard("gear_pack")
 	Input.action_press("move_right")
 	await _wait(1.6)
+	_check(_heard("gear_pack") > quiet, "her backpack rustles as she walks (%d)" % (_heard("gear_pack") - quiet))
 	var walked: float = Vector2(player.velocity.x, player.velocity.z).length()
 	await _shot("e1_walk.png")
 	for i in 2:  # she reaches for a tool and puts it back without breaking her step
@@ -3112,11 +3114,22 @@ func _effects(inv) -> void:
 	await _shot("e2_run.png")
 	Input.action_release("run")
 	Input.action_release("move_right")
+	_check(_heard("gear_hip") > 0 and _heard("gear_back") > 0, "her tools clink and jingle (%d, %d)" % [_heard("gear_hip"), _heard("gear_back")])
 	_check(absf(walked - Player.SPEED * Player.WALK) < 0.3, "she walks at a stroll (%.1f m/s)" % walked)
 	_check(most > 0.10 and pack_most > 0.002, "things swing as she goes (%.2f, pack %.3f)" % [most, pack_most])
 	await _wait(3.0)
 	_check(still.angle_to(gear.hanging["hip_l"].way) < 0.15, "and settle when she stops")
 	await _shot("e3_stand.png")
+	quiet = _heard("gear_pack") + _heard("gear_hip") + _heard("gear_back")
+	await _wait(1.0)
+	_check(_heard("gear_pack") + _heard("gear_hip") + _heard("gear_back") == quiet, "standing still is quiet")
+	var closes: int = _heard("close")
+	await _press(KEY_TAB)
+	await _wait(0.3)
+	_check(_heard("zip_open") == 1 and _heard("zip_close") == 0, "the backpack unzips when it opens")
+	await _press(KEY_TAB)
+	await _wait(0.3)
+	_check(_heard("zip_close") == 1 and _heard("close") == closes, "and zips shut")
 	# Footprints.
 	for place in [["sand", Vector2(-8.0, 5.4), 0.0], ["snow", Vector2(3.0, 12.0), 1.0]]:
 		w.snow = place[2]

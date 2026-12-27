@@ -224,6 +224,8 @@ func carry(ids: Array, away: Array = []) -> void:
 ## Coming down on her feet: `hard` is 1 for a whole jump.
 func land(hard: float) -> void:
 	_give_speed += 7.5 * hard
+	if hard > 0.5:
+		gear.jolt(hard)
 
 
 ## Starts taking a tool from a spot of Gear's, or putting it back there.

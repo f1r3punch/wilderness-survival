@@ -66,6 +66,7 @@ func _process(delta: float) -> void:
 	_set_volume("Music", Tuning.num("music_volume"))
 	_set_volume("Nature", Tuning.num("nature_volume"))
 	_set_volume("Effects", Tuning.num("effects_volume"))
+	_set_volume("Gear", Tuning.num("gear_volume"))
 	_set_volume("Crickets", Tuning.num("cricket_volume"))
 	_set_volume("Weather", Tuning.num("weather_volume"))
 	var here := player.position
@@ -136,6 +137,15 @@ func play(name_: String, at := Vector3.INF, volume := 0.0, wobble := 0.06, bus :
 	voice.pitch_scale = randf_range(1.0 - wobble, 1.0 + wobble)
 	voice.position = at if at != Vector3.INF else player.position + Vector3(0, 1.3, 0)
 	voice.play()
+
+
+## Something she carries knocking against her: her "pack", a tool at her "hip" or the ones on her "back".
+## `hard` is 0 for a gentle sway and 1 for landing from a jump.
+func rattle(what: String, hard: float) -> void:
+	if has("gear_" + what):
+		if what == "back":  # straps and rings swing on for a moment after the step that shook them
+			await get_tree().create_timer(randf_range(0.05, 0.14)).timeout
+		play("gear_" + what, player.position, lerpf(-20.0, -11.0, hard) + {"hip": -2.0, "back": -4.0}.get(what, 0.0), 0.08, "Gear")
 
 
 ## For sounds that may not have been picked yet: plays it if it's there.
@@ -246,7 +256,7 @@ func _place(name_: String, at: Vector3, volume: float, reach: float, furthest: f
 func _make_buses() -> void:
 	if AudioServer.get_bus_index("Nature") >= 0:
 		return
-	for bus: Array in [["Nature", "Master"], ["Effects", "Master"], ["Birds", "Nature"], ["Crickets", "Nature"], ["Weather", "Master"], ["Music", "Master"]]:
+	for bus: Array in [["Nature", "Master"], ["Effects", "Master"], ["Gear", "Effects"], ["Birds", "Nature"], ["Crickets", "Nature"], ["Weather", "Master"], ["Music", "Master"]]:
 		AudioServer.add_bus()
 		var i := AudioServer.bus_count - 1
 		AudioServer.set_bus_name(i, bus[0])

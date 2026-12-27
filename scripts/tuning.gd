@@ -60,6 +60,7 @@ const SLIDERS: Array[Array] = [
 	["nature_volume", "Nature volume", 0.0, 200.0, 5.0, "%", 30.0],
 	["cricket_volume", "Crickets volume", 0.0, 200.0, 5.0, "%", 25.0],
 	["effects_volume", "Action volume", 0.0, 200.0, 5.0, "%", 60.0],
+	["gear_volume", "Swinging gear volume", 0.0, 200.0, 5.0, "%", 100.0],
 ]
 
 ## The debug menu's categories: name -> the first slider in it. They follow the order of SLIDERS.

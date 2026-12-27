@@ -35,6 +35,7 @@ If the game is ever shared, this credit has to go with it.
 
 ## From the user's own sound folder
 
+- Swinging gear, taking a tool in hand and the backpack's zip: `Equipment_foley_1.wav`, `_2`, `_3` and `Backpack_zipper_1.wav`, cut by `tools/sounds/foley.py`.
 - Starting to bleed: `Hurt_woman_3.wav`. Reeling in: `fishing_pole_reel.mp3`. Where they first came from is not known here, so check before sharing or selling the game.
 
 Check ElevenLabs' current terms before sharing or selling the game: free plan sounds normally need a credit and are not for commercial use.

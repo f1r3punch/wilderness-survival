@@ -1,0 +1,109 @@
+"""Cuts the user's own recordings of moving equipment and a backpack zip into short sounds for the game.
+     blender -b --factory-startup -P tools/sounds/foley.py -- <folder with the four recordings>       (then import)
+Each cut is one real moment of a recording: the background hiss is taken down, the sharpest highs are softened and the
+loudness is evened out. Nothing is layered; the game does the mixing, from how she moves."""
+import os, sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.dont_write_bytecode = True
+import aud
+import numpy as np
+from hits import GAME, RATE, as_wav, band
+from breaks import in_game
+
+FROM = sys.argv[-1]
+
+
+def load(name):
+    s = aud.Sound(os.path.join(FROM, name + ".wav"))
+    if int(s.specs[0]) != RATE:
+        s = s.resample(RATE, 2)
+    return s.data().astype(float).mean(axis=1)
+
+
+def hush(x, amount=.12):
+    """Takes down what is there all the time, pitch by pitch, and leaves what stands out from it."""
+    n, hop = 1024, 256
+    w = np.hanning(n)
+    x = np.concatenate([np.zeros(n), x, np.zeros(n * 2)])
+    f = np.array([np.fft.rfft(x[i:i + n] * w) for i in range(0, len(x) - n, hop)])
+    loud = abs(f)
+    floor = np.percentile(loud[4:-8], 20, axis=0) * 1.6
+    keep = np.clip((loud - floor) / np.maximum(loud, 1e-9), amount, 1)
+    keep = (keep + np.roll(keep, 1, 0) + np.roll(keep, -1, 0)) / 3
+    out, over = np.zeros(len(x)), np.zeros(len(x))
+    for k, row in enumerate(f * keep):
+        out[k * hop:k * hop + n] += np.fft.irfft(row, n) * w
+        over[k * hop:k * hop + n] += w * w
+    return (out / np.maximum(over, 1e-3))[n:-2 * n]
+
+
+def heard(x):
+    """How loud the ear finds its loudest twentieth of a second: it is keenest from 2,000 to 5,000."""
+    n = len(x) + RATE // 10
+    f = np.maximum(np.fft.rfftfreq(n, 1 / RATE), 1)
+    a = 12194 ** 2 * f ** 4 / ((f ** 2 + 20.6 ** 2) * np.sqrt((f ** 2 + 107.7 ** 2) * (f ** 2 + 737.9 ** 2)) * (f ** 2 + 12194 ** 2)) * 1.26
+    y = np.fft.irfft(np.fft.rfft(x, n) * a, n) ** 2
+    m = RATE // 20
+    return np.sqrt(np.convolve(y, np.ones(m) / m, "valid").max())
+
+
+def cut(x, a, b, rise=.006, fall=.4):
+    y = x[int(a * RATE):int(b * RATE)].copy()
+    m, n = int(rise * RATE), int(len(y) * fall)
+    y[:m] *= np.linspace(0, 1, m)
+    y[-n:] *= np.cos(np.linspace(0, np.pi / 2, n)) ** 2
+    return y
+
+
+def bursts(x, least, gap, longest, shortest=.05):
+    """Where separate little sounds begin and end: [start, end] in seconds."""
+    w = int(.005 * RATE)
+    e = np.sqrt((x[:len(x) // w * w].reshape(-1, w) ** 2).mean(axis=1))
+    on = e > least * np.percentile(e, 99)
+    out, i = [], 0
+    while i < len(on):
+        if on[i]:
+            j = last = i
+            while j < len(on) and j - last < gap / .005 and (j - i) * .005 < longest:
+                last = j if on[j] else last
+                j += 1
+            if (last - i) * .005 >= shortest:
+                out.append([max(i * .005 - .008, 0), min(last * .005 + .09, len(x) / RATE), e[i:last + 1].max()])
+            i = j
+        i += 1
+    return out
+
+
+def put(name, cuts, loud, top, low=90):
+    step = np.mean([heard(in_game("step_dirt_%d" % i)) for i in (1, 2, 3)])
+    for i, y in enumerate(cuts):
+        y = band(np.concatenate([y, np.zeros(400)]), low, top)
+        y *= step * loud / heard(y)
+        y = np.tanh(y) if abs(y).max() > .9 else y
+        with open(os.path.join(GAME, "%s_%d.wav" % (name, i + 1)), "wb") as f:
+            f.write(as_wav(y))
+        print("MADE %s_%d  %.2f s  peak %.2f" % (name, i + 1, len(y) / RATE, abs(y).max()))
+
+
+def spread(found, count):
+    """The clearest ones, evenly taken from the whole recording."""
+    found = sorted(found, key=lambda b: -b[2])[:int(count * 1.5)]
+    found = sorted(found)
+    return [found[int(i)] for i in np.linspace(0, len(found) - 1, min(count, len(found)))]
+
+
+if __name__ == "__main__":
+    # Cloth, straps and a soft thump: the pack coming down after each step. The thumps are where these were seen.
+    x = hush(load("Equipment_foley_3"))
+    put("gear_pack", [cut(x, t - .10, t + .36, .03, .5) for t in (4.95, 5.50, 6.10, 6.72, 7.29, 7.86, 9.61, 10.20, 10.82, 11.54, 12.16)], 1.0, 5500)
+    put("gear_draw", [cut(x, a, b, .01) for a, b in ((20.36, 20.84), (19.15, 19.66), (16.12, 16.66))], 1.0, 6000)
+    # Single clinks of a buckle or a ring: a tool at her hip knocking against her.
+    x = hush(load("Equipment_foley_2"), .05)
+    put("gear_hip", [cut(x, a, b) for a, b, _ in spread(bursts(x, .12, .07, .24, .015), 9)], .8, 5200, 200)
+    # A short soft jingle: the straps that hold the spear and the bow.
+    x = hush(load("Equipment_foley_1"), .05)
+    put("gear_back", [cut(x, a, b, .008, .55) for a, b, _ in spread(bursts(x, .30, .06, .38, .12), 10)], .8, 4800, 200)
+    x = hush(load("Backpack_zipper_1"), .08)
+    put("zip_open", [cut(x, 11.09, 11.82, .01, .12), cut(x, 2.46, 2.84, .01, .15)], 1.5, 7000, 150)
+    put("zip_close", [cut(x, 9.44, 9.84, .01, .15), cut(x, 8.84, 9.13, .01, .2)], 1.5, 7000, 150)

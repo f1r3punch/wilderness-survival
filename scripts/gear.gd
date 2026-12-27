@@ -44,6 +44,7 @@ var _bob_speed := 0.0
 var _last_y := 0.0
 var _last_rise := 0.0
 var _steps := 0
+var _still := 9.0  # seconds since her last step
 static var _leather: StandardMaterial3D
 
 
@@ -183,11 +184,26 @@ func step(running: bool) -> void:
 	for spot: String in hanging:
 		var s: Swing = hanging[spot]
 		s.speed += woman.global_basis.orthonormalized() * Vector3(randf_range(-0.10, 0.10), 0, randf_range(-0.12, 0.04)) * (2.2 if running else 1.0)
-	var hard := 0.75 if running else 0.35
-	if hanging.has("pack") and (running or _steps % 2 == 0):
+	_still = 0.0
+	# No two steps sound quite the same, and the lighter ones leave some things quiet.
+	var hard := randf_range(0.6, 0.85) if running else randf_range(0.2, 0.45)
+	if hanging.has("pack"):
 		rattled.emit("pack", hard)
-	if (hanging.has("back_a") or hanging.has("back_b")) and (running or _steps % 4 == 1):
+	if _on_back() and randf() < (0.8 if running else 0.4):
 		rattled.emit("back", hard)
+	if on_hips() and running and randf() < 0.5:
+		rattled.emit("hip", hard * 0.8)
+
+
+func _on_back() -> bool:
+	return hanging.has("back_a") or hanging.has("back_b")
+
+
+## Coming down from a jump shakes all of it at once.
+func jolt(hard: float) -> void:
+	for what: Array in [["pack", hanging.has("pack")], ["back", _on_back()], ["hip", on_hips()]]:
+		if what[1]:
+			rattled.emit(what[0], hard)
 
 
 ## Moves everything on by a moment, once her bones are in place.
@@ -195,6 +211,11 @@ func swing(delta: float) -> void:
 	if not is_inside_tree() or delta <= 0.0:
 		return
 	delta = minf(delta, 0.05)
+	if _still < 0.6 and _still + delta >= 0.6 and _steps > 2:  # she has stopped, and it all settles
+		_steps = 0
+		if _on_back() or on_hips():
+			rattled.emit("back" if _on_back() else "hip", 0.1)
+	_still += delta
 	var pack: String = woman.outfit.get("back", "")
 	if (pack != "") != hanging.has("pack"):
 		if pack == "":

@@ -108,7 +108,9 @@ Birds, wind, waterfall, river, pond, campfire, faint crickets, footsteps for eac
 
 ## Next
 
-**Pick the new sounds.** Five sounds are recorded and connected, but silent until the user picks: axe and pickaxe at the hips, spear and bow on the back, the backpack, taking a tool in hand, lighting a candle. The page is `tools/sounds/samples/more.html` (made by `tools/sounds/gear.py -- samples`; not in Git). Put the picks in `PICKED` in `gear.py`, run it with `-- use`, then import.
+**Pick the candle sound.** Lighting a wall candle is silent until the user picks one of two on `tools/sounds/samples/more.html` (made by `tools/sounds/gear.py -- samples`; not in Git). Put the pick in `PICKED` in `gear.py`, run it with `-- use`, then import.
+
+**Gear and zip sounds (2026-12-27).** Cut from four recordings the user gave (`MyCustomSoundPack` in their Downloads) by `tools/sounds/foley.py`: the backpack rustles with each step, belt tools clink when they really knock against her, the spear and bow straps jingle, everything rattles on landing and settles when she stops, and the backpack zips open and shut. All quieter when walking than running. Volume: `gear_volume` under F1. `Sounds.rattle()` plays them. Ask the user: too loud, too quiet or too busy?
 
 **New lands, alligators and drawing tools (2026-12-27).** Built and tested, not yet played by the user, not on GitHub and not tried on an iPad:
 - Ask the user: is the bigger land too far to walk? Are three alligators, and their bite, about right? (Both sliders are under F1: `gator_bite`, `gator_return`.) Is changing tools quick enough?
