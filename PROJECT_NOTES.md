@@ -103,46 +103,31 @@ Birds, wind, waterfall, river, pond, campfire, faint crickets, footsteps for eac
 
 ## Next
 
-**All sounds are picked and in the game (2026-12-26).** The picks are in `PICKED` in `tools/sounds/wild.py`; `-- wild_use <name>` makes one again. The bleeding sound is Hurt_woman_3 from the user's own pack, MyCustomSoundPack in their Downloads folder, which has more sounds (sharpening, shovel, whoosh, men and women hurt) for later.
+**Speed and clean-up (2026-12-26), saved on this PC only.** Killing a rabbit froze the game for almost 2 seconds, and other animals and rocks hitched a little, because the things they leave were put together on the spot. They are now made once while the game loads. Animals, berry bushes, the camp, the cliff and the shore are drawn in far fewer pieces, and look the same. The rules for this are under "Keeping it quick" at the end of "For Claude".
 
-**Music:** one 90 second clarinet piece, `sounds/music_1.ogg`; the user chose a single piece to save credits. A second would only need to be saved as `music_2.ogg`. About 3,690 ElevenLabs credits are used in all; ask before spending more.
+**Last GitHub upload:** commit 9736329 on 2026-12-26. The iPad build succeeded; this version has not been tried on an iPad yet.
 
-Everything up to the main menu, the picked sounds and the music was uploaded to GitHub on 2026-12-26.
+**Sounds are finished.** Every sound on the list is picked and in the game, and every new one has an ElevenLabs take. The picks live in `tools/sounds/` (`PICKED` in `wild.py`, plus `more.py`, `garden.py`, `breaks.py`, `animals.py`, `hits.py` and the step scripts). A pick can be put back in the game with its `-- use` or `wild_use <name>` command. Old recordings are in `tools/sounds/originals`; copy a sound there before replacing it.
+- Leave alone: grass footsteps, the user's own reel, the older sounds the user prefers for tool swings, fish biting, landing from a jump and watering, and the ElevenLabs drinking, wolf howl and growl, crow and gobble.
+- The bleeding sound is Hurt_woman_3 from the user's own pack (MyCustomSoundPack in their Downloads), which has more sounds for later.
+- Music: one 90 second clarinet piece, `sounds/music_1.ogg`. A second would be saved as `music_2.ogg`.
+- ElevenLabs: about 3,690 credits used. Ask before spending more. Take one at a time; if it is busy, try again automatically. Never layer old recordings instead. Model `eleven_text_to_sound_v3`, node type `sfx`, flow `K10HkYEv9hlF7vSBlWZT`.
+- The birds test failed once in five runs (its arrow missed the turkey). If it happens again, look at how that test aims.
 
-Ask how these feel: how fast you get cold, how long a season is, how often it rains, how likely bleeding is. All are sliders under F1, and F1 can also skip to the next season or start rain and snow.
+**Waiting for the user** (from the 2026-12-26 playtest):
 
-How dark the night is stands in the two rows for 0.78 and 0.93 in `LOOKS` in `day_night.gd`.
+1. On the iPads: is the menu easy to tap, does snow run smoothly, is the volume comfortable?
+2. Is 2 hide (two deer) too much for the first backpack?
+3. How do the 5-minute day, 5-day seasons, cold and bleeding feel? They are sliders under F1, and F1 can also skip to the next season or start rain and snow.
+4. Do the music and the hurt sound fit?
+5. Does the hotbar click feel right? (Claude can't hear it.)
+6. How do the numbers feel: bunny speed, fire burn time, health loss? Do the bear's roar and the bow sound right, and is the angry bear too scary or too easy for the kids? Night darkness is the two rows for 0.78 and 0.93 in `LOOKS` in `day_night.gd`.
+7. How do farming, the trader's prices, the crows, turkeys and wolves feel? Are the wolves too scary for the kids? Are wolves at 8 hits and deer at 4 too hard?
+8. Does the new trader look right? Should there be a man or children to choose from as the player?
 
-Waiting for the user:
+Settled on 2026-12-26: 30 uses for stone and 100 for iron tools feel good, and iron is not too hard to reach.
 
-1. Does the hotbar click feel right? (Claude can't hear it. The new drinking sound was approved on 2026-12-26.)
-2. How do the numbers feel: bunny speed, fire burn time, health loss?
-3. Do the bear's roar and the bow sound right, and is the angry bear too scary or too easy for the kids?
-4. How do farming, the trader's prices, the crows, turkeys and wolves feel? Are the wolves too scary for the kids?
-5. New ElevenLabs sounds: only drinking is done. The user agreed on 2026-12-26 to spend about 2,500 of the 10,000 monthly free credits on this set, downloads included (the estimate it gives is far too high: 4 to 12 seconds cost 13 to 17). The free plan makes only one or so at a time, so start them one by one. The user wants samples to listen to and pick from before any new sound goes into the game: `tools/sounds/wood_steps.py` makes such a page. Wood floor footsteps are done (the user picked A, "Soft boots on boards", made by that script and not by ElevenLabs). Put the mp3s in a folder, add lines to `tools/sounds/cut.py`, run it, import. Names in `BORROWED` in `sounds.gd` use an old sound until a file with their own name exists.
-   Update, later on 2026-12-26: ElevenLabs is often busy: ask for one take at a time, not four, and stop for the turn when it says busy. 64 of the agreed 2,500 credits are used (13 for drinking, 17 each for wolf howl, wolf growl and crow). Chopping and mining samples were made without it by `tools/sounds/hits.py`, which layers recordings already in the game: the user picked chopping A (Solid trunk) and mining C (Crumbling rock), and both are in the game. The old recordings are in `tools/sounds/originals`, which `hits.py` needs. The shore of the pond and river now counts as sand and has its own footsteps: the user picked A, Soft beach sand, from `sand_steps.py`. (An earlier set made from scratch "hurt my ears": start from real recordings and keep the sharp highs out.) Falling tree C (Through the branches) and breaking rock C (Rubble slide), from `tools/sounds/breaks.py`, are in the game too; the trunk must land 0.7 seconds in. A tool that breaks keeps the old short rock sound, now called `tool_break`. Before replacing a sound the makers build from, copy the old one to `tools/sounds/originals`. Digging B (Soft deep earth), watering B (Gentle trickle) and doors C (Old creaky door), from `tools/sounds/garden.py`, are in the game. Wolf howl, wolf growl and crow recordings are in `tools/sounds/recordings`; `tools/sounds/animals.py` cuts them, and the user picked howl A (The whole howl) and growl B (Short grumble), both in the game. The user picked crow A (Two caws), in the game too. Grass footsteps are fine, leave them alone.
-   **Picked and in the game (2026-12-26):** waterfall B, wings C, dirt steps B, stone steps C, water steps A, eating C, bow A, hits C, swings and jumps B, fishing splashes C, furnace C (its own loop now, food still sizzles), landing C, berries C. The picks and how each is made are in `tools/sounds/more.py`; `-- use` puts them in the game again. The old ones are in `tools/sounds/originals`. Reeling in is the user's own `fishing_pole_reel.mp3`, played quietly because it is almost all very high pitches.
-   **NEXT, ahead of everything else in sound: redo with ElevenLabs.** On 2026-12-26 the user said the sounds layered from old recordings "all sound so bad", and wants every sound made that day redone with ElevenLabs. Don't layer substitutes when it is busy: stop for that turn and say so. (The `dirt2` samples in `more.py` were dropped.)
-   Credits: 1,108 of the 2,500 used in all. Done: dirt, stone, water and sand steps, in `tools/sounds/recordings/steps_*.mp3`. `tools/sounds/eleven.py` cuts six steps from each and makes the page `tools/sounds/samples/more.html`, with A as recorded and B softer. The user picked B (softer) for all four on 2026-12-26 and they are in the game.
-   Also in the game, picked the same day: wood steps (B), chopping, mining, falling tree and breaking rock (all A). Chopping and mining have three hits each. The tree's crash is cut to land 0.7 seconds in, when the tree lands.
-   Also in the game: digging (B), opening and closing a door (A), eating (A), picking berries (B). Doors are one file each now.
-   Also in the game: spear landing (B), bow, collapsing, float landing, fish pulled out, wings, waterfall and furnace fire (all A).
-   **Keep the old ones:** the user likes the sounds already in the game better for tool swings, fish biting, landing from a jump and watering. Don't replace them.
-   Also in the game: arrow hitting an animal (A, Deep and juicy) and being bitten (A, Heavy bite), fleshy as the user asked. That set is finished.
-   **The second set is in the game too, picked by the user on 2026-12-26:** crafting B (Light ratchet), placing a structure A (Steady hammering), owl B (Great horned owl), night crickets A, steps for bunny, deer, turkey and wolf B (softer) and for the bear A. Nothing is waiting for a pick. How loud the animal steps are is set where each animal calls `hunting.step()` (they asked for "nothing too loud or annoying").
-   The birds test failed once out of five runs on 2026-12-26, when its arrow missed the turkey. If it does it again, look at how that test aims.
-   Nothing is left to record. Every sound on the list has an ElevenLabs take.
-   Leave alone: grass steps, the user's own reel, and what is ElevenLabs already (drinking, wolf howl and growl, crow, gobble).
-   How: model `eleven_text_to_sound_v3`, node type `sfx`, one count, flow `K10HkYEv9hlF7vSBlWZT`. Its guide says short prompts, one clear sound each, name the texture and "close-mic", no scene words, keep clips short. `loop` true for the two loops. Several steps or blows in one take can be cut apart into versions. Then keep the recording in `tools/sounds/recordings`, trim it, and add little processing beyond taking off harsh highs.
-   **Turkey gobble:** the user picked A (Clear gobble), in the game.  ElevenLabs credits used: 81 of the agreed 2,500.
-
-The user tried the houses and big map version on the iPads: "working flawless".
-
-6. From the feedback round (map, new icons, plowed soil, tougher animals, dropped sack): how do they feel? Are wolves at 8 hits and deer at 4 too hard for the kids?
-
-7. Does the new trader look right? He was made on 2026-12-26, after the user asked for one to match the camper. Should there be a man or children to choose from as the player?
-
-Settled on 2026-12-26: 30 uses for stone and 100 for iron feel good, and iron is not too hard to reach.
+Sound notes: keep sharp highs out; sounds made from scratch "hurt my ears". `tools/sounds/eleven.py`, `wild.py` and `more.py` make the pages of samples to pick from, in `tools/sounds/samples` (not kept in Git; the old ones were deleted on 2026-12-26 and can be made again). Keep `tools/sounds/recordings`: those cost credits. Names in `BORROWED` in `sounds.gd` use an old sound until a file with their own name exists. Animal step loudness is set where each animal calls `hunting.step()`.
 
 Tool wear, iron, the workshop, the Blender tools and the new camper were built on 2026-12-26, saved on this PC only.
 
@@ -183,7 +168,7 @@ Carved wood and cream, set in `scripts/look.gd`. Health, food and water sit top 
 
 ## For Claude
 
-- `scripts/camper.gd` holds the character's movement: walking, running, idling and every action, as poses with timings. `scripts/woman.gd` bends the bones of the player's model to those poses (feet stay on the ground, left hand joins the tool). The trader has his own model with the same bones (`model` in `camper.gd`). The simple body in `camper.gd` is no longer used by anyone; it is what you get by giving `colors`.
+- `scripts/camper.gd` holds the character's movement: walking, running, idling and every action, as poses with timings. `scripts/woman.gd` bends the bones of the player's model to those poses (feet stay on the ground, left hand joins the tool). The trader has his own model with the same bones (`model` in `camper.gd`).
 - `player.gd` moves it and sends a `stepped` signal with the ground type (grass, dirt, stone, water) for footstep sounds.
 - `scripts/touch.gd` is the iPad controls, `scripts/settings.gd` the game menu. `-- --touch` turns touch mode on; the `touch` test part needs it.
 - `scripts/sounds.gd` plays everything. Files named `chop_1`, `chop_2` and so on in `sounds/` are picked at random by `play("chop")`.
@@ -207,6 +192,7 @@ Carved wood and cream, set in `scripts/look.gd`. Health, food and water sit top 
 - Tools: `Items.kind_of()` is the sort ("axe"), the id says stone or iron ("axe", "iron_axe"). Wear is `"wear"` in the inventory slot. Crafting table recipes are `Items.TABLE`, the furnace's `Items.SMELT`.
 - Iron veins are at `Scenery.MINES` and `DEN_IRON`; a pack with a `post` guards each mine.
 - All other shapes are built by the scripts in `scripts/`. Apart from the models, the only imported files are sounds and the item icons in `icons/`, which are photos of little 3D models: change a model in `tools/make_icons.gd`, run `godot --path . -s res://tools/make_icons.gd` (needs a window), then `godot --path . --headless --import`, and commit the PNGs. A new item needs a model there. Tool icons are photos of the same models the camper holds, so redo them after changing a tool.
+- **Keeping it quick:** the slow part is drawing, not the scripts. Every separate piece is drawn again for each shadow, so after building something with `Make.part()`, call `Make.bundle()` on it: it joins the pieces under each joint. Join shapes with `Make.merged()`, never `SurfaceTool.append_from()` or `get_mesh_arrays()` during play: those wait for the graphics card, a whole frame for each shape. Anything new that animals or rocks leave goes in `Pickup.prepare()` if it uses `_heap()`. Two shadow bands instead of four was tried and only made shadows blurry.
 - `scripts/world_map.gd` is both maps and the fog; the uncovered area is saved.
 - Automatic play test (saves screenshots):
   `godot --path . -s res://tests/smoke_test.gd -- <screenshot folder> [gather|camp|world|moves|sound|survive|discard|wild|bear|house|save|farm|trader|birds|wolves|iron|touch --touch|farmtouch --touch|irontouch --touch|night|torch|heal|cotton|clothes|weather|winter|packs|stuck]`  (add `--audio-driver Dummy` before `-s`, not after the `--`, so tests stay silent; run the parts side by side, about four at a time, to save time)

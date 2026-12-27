@@ -80,6 +80,8 @@ func _ready() -> void:
 			for claw in [-0.09, 0.0, 0.09]:
 				Make.part(hip, Make.cylinder(0.0, 0.025, 0.1, 5), white, Vector3(claw, -0.65, 0.34), Vector3(PI / 2 + 0.3, 0, 0))
 			_legs.append(hip)
+	Make.bundle(_body, "bear")
+
 
 func _set_state(new: State) -> void:
 	state = new

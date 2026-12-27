@@ -3,8 +3,7 @@ extends Node3D
 ## The camper's body and all its movement. Every frame it works out a target pose (walking,
 ## idling, or part-way through an action) and eases every joint toward it.
 ## The player is the woman modelled in tools/blender/make_camper.py (see Woman, which bends her
-## bones), and the trader is the man from make_trader.py, moved the same way. Anyone given other
-## `colors` has the simple body built here.
+## bones), and the trader is the man from make_trader.py, moved the same way.
 
 signal footstep(running: bool)
 
@@ -15,8 +14,6 @@ signal footstep(running: bool)
 const REST := {"ar": 0.0, "al": 0.0, "er": -0.15, "el": -0.15, "or": 0.0, "ol": 0.0, "yr": 0.0, "yl": 0.0,
 		"hr": 0.0, "hl": 0.0, "kr": 0.0, "kl": 0.0, "lean": 0.0, "twist": 0.0, "roll": 0.0,
 		"nod": 0.0, "look": 0.0, "y": 0.0, "tool": 0.3}
-
-const CROUCH := {"hr": -1.25, "hl": -0.95, "kr": 2.1, "kl": 1.9, "y": -0.24}
 
 ## Each action: how long it takes, and poses at points through it (0 to 1).
 ## Joints a pose doesn't mention keep doing whatever walking or idling wants.
@@ -98,7 +95,6 @@ const LEG_JOINTS: Array[String] = ["hr", "hl", "kr", "kl", "y"]
 
 var model: PackedScene  # another body with the same bones, instead of the woman
 var outfit := {}  # what she's wearing: part of the body -> item
-var colors := {}  # clothes for the simple body; "hat" adds a straw hat and a moustache
 var hand := Node3D.new()  # right hand, holds tools
 var off_hand := Node3D.new()  # left hand, holds food
 var forearm := Node3D.new()  # the right one, for a bandage to go round
@@ -112,12 +108,6 @@ var airborne := false
 var rising := 0.0  # speed up or down while in the air
 
 var _pose := REST.duplicate()
-var _body := Node3D.new()
-var _torso := Node3D.new()
-var _head := Node3D.new()
-var _eyes: Array[MeshInstance3D] = []
-var _arm := {}  # "r" / "l" -> [shoulder, elbow]
-var _leg := {}
 var _stride := 0.0
 var _run := 0.0  # 0 walking, 1 running, sliding between the two
 var _time := 0.0
@@ -128,7 +118,7 @@ var _glance := 0.0
 var _glance_wait := 3.0
 var _last_yaw := 0.0
 var _turn := 0.0
-var _woman: Woman
+var _woman := Woman.new()
 var _give := 0.0  # knees giving under her (up to about 1) and springing back, on every step and landing
 var _give_speed := 0.0
 var _was_going := 0.0
@@ -138,76 +128,18 @@ func wear(clothes: Dictionary) -> void:
 	if clothes == outfit:
 		return
 	outfit = clothes
-	if _woman and _woman.is_node_ready():
+	if _woman.is_node_ready():
 		_woman.wear(outfit)
 
 
 func _ready() -> void:
-	if colors.is_empty():
-		_woman = Woman.new()
-		if model:
-			_woman.model = model
-		add_child(_woman)
-		_woman.add_child(hand)
-		_woman.add_child(off_hand)
-		_woman.add_child(forearm)
-		_woman.wear(outfit)
-		return
-	var shirt := Make.mat(colors.get("shirt", Color(0.85, 0.36, 0.20)))
-	var pants := Make.mat(colors.get("pants", Color(0.20, 0.28, 0.45)))
-	var skin := Make.mat(Color(0.95, 0.72, 0.53))
-	var hair := Make.mat(colors.get("hair", Color(0.30, 0.17, 0.09)))
-	var boot := Make.mat(Color(0.28, 0.18, 0.12))
-	var pack := Make.mat(colors.get("pack", Color(0.33, 0.45, 0.25)))
-	var black := Make.mat(Color(0.08, 0.06, 0.06), 0.3)
-
-	add_child(_body)
-	_torso.position.y = 0.58
-	_body.add_child(_torso)
-	Make.part(_torso, Make.capsule(0.27, 0.68), shirt, Vector3(0, 0.26, 0))
-	Make.part(_torso, Make.capsule(0.19, 0.5), pack, Vector3(0, 0.32, -0.3))
-	Make.part(_torso, Make.cylinder(0.13, 0.13, 0.36, 10), Make.mat(Color(0.62, 0.42, 0.26)), Vector3(0, 0.58, -0.3), Vector3(0, 0, PI / 2))
-	_head.position.y = 0.6
-	_torso.add_child(_head)
-	Make.part(_head, Make.sphere(0.31, 18), skin, Vector3(0, 0.2, 0))
-	Make.part(_head, Make.sphere(0.33, 18), hair, Vector3(0, 0.29, -0.07), Vector3.ZERO, Vector3(1, 0.85, 1))
-	for side in [-0.11, 0.11]:
-		_eyes.append(Make.part(_head, Make.sphere(0.04, 8), black, Vector3(side, 0.21, 0.29)))
-
-	if colors.has("hat"):
-		var straw := Make.mat(colors["hat"])
-		Make.part(_head, Make.cylinder(0.52, 0.56, 0.05, 18), straw, Vector3(0, 0.4, -0.02), Vector3(-0.08, 0, 0))
-		Make.part(_head, Make.cylinder(0.22, 0.32, 0.24, 14), straw, Vector3(0, 0.52, -0.03), Vector3(-0.08, 0, 0))
-		Make.part(_head, Make.cylinder(0.325, 0.33, 0.06, 14), Make.mat(Color(0.70, 0.22, 0.18)), Vector3(0, 0.44, -0.02), Vector3(-0.08, 0, 0))
-		for side in [-1.0, 1.0]:
-			Make.part(_head, Make.sphere(0.06, 8), hair, Vector3(side * 0.07, 0.1, 0.3), Vector3(0, 0, side * -0.35), Vector3(1.6, 0.75, 0.7))
-
-	for key: String in ["r", "l"]:
-		var side := -1.0 if key == "r" else 1.0
-		var shoulder := Node3D.new()
-		shoulder.position = Vector3(side * 0.33, 0.49, 0)
-		_torso.add_child(shoulder)
-		Make.part(shoulder, Make.capsule(0.09, 0.32), shirt, Vector3(0, -0.11, 0))
-		var elbow := Node3D.new()
-		elbow.position.y = -0.23
-		shoulder.add_child(elbow)
-		Make.part(elbow, Make.capsule(0.078, 0.29), shirt, Vector3(0, -0.1, 0))
-		var palm := hand if key == "r" else off_hand
-		palm.position.y = -0.24
-		elbow.add_child(palm)
-		Make.part(palm, Make.sphere(0.088, 8), skin)
-		_arm[key] = [shoulder, elbow]
-
-		var hip := Node3D.new()
-		hip.position = Vector3(side * 0.13, 0.6, 0)
-		_body.add_child(hip)
-		Make.part(hip, Make.capsule(0.115, 0.36), pants, Vector3(0, -0.13, 0))
-		var knee := Node3D.new()
-		knee.position.y = -0.27
-		hip.add_child(knee)
-		Make.part(knee, Make.capsule(0.10, 0.32), pants, Vector3(0, -0.1, 0))
-		Make.part(knee, Make.box(Vector3(0.2, 0.14, 0.32)), boot, Vector3(0, -0.26, 0.05))
-		_leg[key] = [hip, knee]
+	if model:
+		_woman.model = model
+	add_child(_woman)
+	_woman.add_child(hand)
+	_woman.add_child(off_hand)
+	_woman.add_child(forearm)
+	_woman.wear(outfit)
 
 
 ## Coming down on her feet: `hard` is 1 for a whole jump.
@@ -255,14 +187,10 @@ func animate(delta: float, speed: float, running: bool, yaw: float) -> void:
 	var brisk := 1.0 - exp(-maxf(snap, lerpf(16.0, 26.0, clampf(speed, 0.0, 1.0))) * delta)
 	for joint: String in _pose:
 		_pose[joint] = lerpf(_pose[joint], target[joint], ease_ if airborne else quick if joint in LEG_JOINTS else brisk)
-	if _woman:
-		_blink -= delta
-		if _blink < -0.13:
-			_blink = randf_range(1.8, 4.5)
-		_woman.bend(self, _springy(delta, speed), delta, clampf(speed, 0.0, 1.0), _blink < 0.0)
-		return
-	_apply()
-	_blink_eyes(delta)
+	_blink -= delta
+	if _blink < -0.13:
+		_blink = randf_range(1.8, 4.5)
+	_woman.bend(self, _springy(delta, speed), delta, clampf(speed, 0.0, 1.0), _blink < 0.0)
 
 
 ## The pose with some give in it: knees, back, arms and head soak up each step and landing, and bounce back.
@@ -338,18 +266,18 @@ func _moving_pose(delta: float, speed: float, running: bool) -> Dictionary:
 		_glance = randf_range(-0.7, 0.7) if randf() < 0.65 else 0.0
 	p["y"] = (breath * 0.008 - 0.008) * still
 	p["look"] = _glance * still
-	p["roll"] = sin(_time * 0.7) * (0.06 if _woman else 0.035) * still
+	p["roll"] = sin(_time * 0.7) * 0.06 * still
 	p["ar"] = breath * 0.04 * still
 	p["al"] = -breath * 0.04 * still
-	if _woman:  # never quite still: soft knees, and weight going from foot to foot
-		var soft := (0.13 + sin(_time * 2.1 + 0.5) * 0.06) * still
-		for k: String in ["r", "l"]:
-			var lazy := soft + maxf(sin(_time * 0.7) * (1.0 if k == "l" else -1.0), 0.0) * 0.12 * still
-			p["h" + k] = -lazy * 0.5
-			p["k" + k] = lazy
-		p["er"] = -0.28 + sin(_time * 2.1 - 0.6) * 0.05
-		p["el"] = p["er"]
-		p["twist"] = sin(_time * 0.7 + 0.8) * 0.05 * still
+	# Never quite still: soft knees, and weight going from foot to foot.
+	var soft := (0.13 + sin(_time * 2.1 + 0.5) * 0.06) * still
+	for k: String in ["r", "l"]:
+		var lazy := soft + maxf(sin(_time * 0.7) * (1.0 if k == "l" else -1.0), 0.0) * 0.12 * still
+		p["h" + k] = -lazy * 0.5
+		p["k" + k] = lazy
+	p["er"] = -0.28 + sin(_time * 2.1 - 0.6) * 0.05
+	p["el"] = p["er"]
+	p["twist"] = sin(_time * 0.7 + 0.8) * 0.05 * still
 	p["or"] = 0.10 + breath * 0.02
 	p["ol"] = 0.10 + breath * 0.02
 
@@ -368,10 +296,8 @@ func _moving_pose(delta: float, speed: float, running: bool) -> Dictionary:
 		var leg := _in_stride(WALK_STRIDE, at).lerp(_in_stride(RUN_STRIDE, at), _run)
 		p["h" + k] = p["h" + k] * still + leg.x * go
 		p["k" + k] = p["k" + k] * still + leg.y * go
-	if _woman:  # her hips follow her legs by themselves; running, she leaves the ground just before each foot lands
-		p["y"] += sin(clampf((fposmod(through * 2.0, 1.0) - 0.68) / 0.32, 0.0, 1.0) * PI) * 0.13 * _run * go
-	else:
-		p["y"] += absf(c) * (0.07 if not running else 0.13) * go - 0.02 * go
+	# Her hips follow her legs by themselves; running, she leaves the ground just before each foot lands.
+	p["y"] += sin(clampf((fposmod(through * 2.0, 1.0) - 0.68) / 0.32, 0.0, 1.0) * PI) * 0.13 * _run * go
 	p["lean"] = (0.07 if not running else 0.26) * go
 	p["twist"] = p["twist"] + s * (0.12 if not running else 0.2) * go
 	p["nod"] = -p["lean"] * 0.6 + absf(s) * 0.04 * go
@@ -379,10 +305,10 @@ func _moving_pose(delta: float, speed: float, running: bool) -> Dictionary:
 	var swing := (0.6 if not running else 1.0) * go
 	p["ar"] += s * swing
 	p["al"] -= s * swing
-	if _woman:  # shoulders dip and elbows swing with every step
-		p["roll"] += s * 0.055 * go
-		p["er"] -= maxf(-s, 0.0) * 0.55 * go
-		p["el"] -= maxf(s, 0.0) * 0.55 * go
+	# Shoulders dip and elbows swing with every step.
+	p["roll"] += s * 0.055 * go
+	p["er"] -= maxf(-s, 0.0) * 0.55 * go
+	p["el"] -= maxf(s, 0.0) * 0.55 * go
 	if running:
 		p["er"] = -1.45 + s * 0.2
 		p["el"] = -1.45 - s * 0.2
@@ -403,7 +329,7 @@ func _moving_pose(delta: float, speed: float, running: bool) -> Dictionary:
 		var tug := sin(_time * 34.0) * 0.07 if biting else 0.0
 		p.merge({"ar": -0.85 + tug, "er": -0.65, "al": -0.95 + tug, "el": -0.85, "yl": -0.95, "yr": 0.25,
 				"lean": 0.08 if not biting else -0.12, "tool": 0.6 + sin(_time * 1.3) * 0.03 + tug * 2.0, "look": 0.0, "nod": 0.12}, true)
-	if airborne and _woman:
+	if airborne:
 		_air_pose(p)
 	return p
 
@@ -429,25 +355,3 @@ func _action_pose(base: Dictionary, speed: float) -> Dictionary:
 		# Legs keep walking if you act on the move.
 		out[joint] = lerpf(base[joint], v, planted) if joint in LEG_JOINTS else v
 	return out
-
-
-func _apply() -> void:
-	_body.position.y = _pose["y"]
-	_torso.rotation = Vector3(_pose["lean"], _pose["twist"], _pose["roll"])
-	_head.rotation = Vector3(_pose["nod"], _pose["look"] - _pose["twist"] * 0.7, 0)
-	for key: String in ["r", "l"]:
-		var side := -1.0 if key == "r" else 1.0
-		_arm[key][0].rotation = Vector3(_pose["a" + key], _pose["y" + key], side * _pose["o" + key])
-		_arm[key][1].rotation.x = _pose["e" + key]
-		_leg[key][0].rotation.x = _pose["h" + key]
-		_leg[key][1].rotation.x = _pose["k" + key]
-	# Keep the tool pointing where the pose says, whatever the arm is doing.
-	hand.rotation.x = _pose["tool"] - _pose["ar"] - _pose["er"] - _pose["lean"]
-
-
-func _blink_eyes(delta: float) -> void:
-	_blink -= delta
-	if _blink < -0.12:
-		_blink = randf_range(1.8, 4.5)
-	for eye in _eyes:
-		eye.scale.y = 0.12 if _blink < 0.0 else 1.0

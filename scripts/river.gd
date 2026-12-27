@@ -130,6 +130,7 @@ func _cliff_rocks() -> void:
 	# Wet stones in the splash pool.
 	for spot: Vector2 in [Vector2(-0.9, -1.9), Vector2(-1.5, 1.8), Vector2(-0.5, 2.1), Vector2(-2.3, -1.7)]:
 		_rock(terrain.cliff_point(spot.x, spot.y, -0.1), _rng.randf_range(0.3, 0.5), mats[2])
+	Make.bundle(self, "", true)
 
 
 func _rock(at: Vector3, size: float, mat: Material) -> void:

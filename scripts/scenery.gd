@@ -539,6 +539,8 @@ func _pond_details() -> void:
 	var reed := Make.leaves(Color(0.45, 0.55, 0.20), 0.08)
 	var cattail := Make.mat(Color(0.38, 0.22, 0.10))
 	var stone := Make.mat(Color(0.52, 0.50, 0.47))
+	var shore := Node3D.new()
+	add_child(shore)
 	for i in 70:
 		var a := _rng.randf() * TAU
 		var d := Terrain.POND_RADIUS + _rng.randf_range(-0.35, 0.6)
@@ -552,12 +554,13 @@ func _pond_details() -> void:
 				continue
 			Make.part(self, Make.cylinder(0.0, 0.045, h, 5), reed, _ground(x, z) + Vector3(0, h * 0.45, 0))
 			if i % 4 == 0:
-				Make.part(self, Make.capsule(0.06, 0.28), cattail, _ground(x, z) + Vector3(0, h, 0))
+				Make.part(shore, Make.capsule(0.06, 0.28), cattail, _ground(x, z) + Vector3(0, h, 0))
 		else:
 			var size := _rng.randf_range(0.1, 0.26)
 			if wet:
 				continue
-			Make.part(self, Make.rock(i, size), stone, _ground(x, z), Vector3.ZERO, Vector3(1, 0.6, 1))
+			Make.part(shore, Make.rock(i, size), stone, _ground(x, z), Vector3.ZERO, Vector3(1, 0.6, 1))
+	Make.bundle(shore)
 
 	flies = Make.particles(40, 5.0, 0.14, PackedColorArray([
 			Color(1.0, 0.9, 0.4, 0.0), Color(1.0, 0.9, 0.4, 1.0), Color(0.8, 1.0, 0.4, 0.0)]))

@@ -48,6 +48,7 @@ var _shots: Array[Dictionary] = []  # in the air: {"kind", "node", "from", "to",
 
 
 func _ready() -> void:
+	Pickup.prepare()
 	for i in HOW_MANY:
 		var far := i >= 10
 		var spot := random_spot(33.0, 74.0) if far else random_spot()

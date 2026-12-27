@@ -47,6 +47,8 @@ func _ready() -> void:
 		body.add_child(col)
 		log_node.add_child(body)
 
+	Make.bundle(self, "camp", true)
+
 	var fire_shape := CylinderShape3D.new()
 	fire_shape.radius = 0.8
 	fire_shape.height = 1.5

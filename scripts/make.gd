@@ -81,21 +81,179 @@ static func fade(what: MeshInstance3D, on: bool, how_solid := FADE) -> void:
 
 ## Joins many shapes into one, so the whole thing is drawn in one go.
 ## Each piece is [mesh, material, position, rotation or Basis (optional), scale (optional)].
-static func merged(pieces: Array) -> ArrayMesh:
+## Done by hand rather than with SurfaceTool.append_from(), which fetches every shape back from the
+## graphics card and makes the game wait a whole frame for each.
+## `squashed` shades stretched pieces the way they look on their own, as bundle() needs.
+static func merged(pieces: Array, squashed := false) -> ArrayMesh:
 	var by_material := {}
 	for piece: Array in pieces:
 		by_material.get_or_add(piece[1], []).append(piece)
 	var out := ArrayMesh.new()
 	for material: Material in by_material:
-		var st := SurfaceTool.new()
+		var verts := PackedVector3Array()
+		var normals := PackedVector3Array()
+		var uvs := PackedVector2Array()
+		var indices := PackedInt32Array()
 		for piece: Array in by_material[material]:
 			var how: Variant = piece[3] if piece.size() > 3 else Vector3.ZERO
 			var turn: Basis = how if how is Basis else Basis.from_euler(how)
 			var size: Vector3 = piece[4] if piece.size() > 4 else Vector3.ONE
-			st.append_from(piece[0], 0, Transform3D(turn * Basis.from_scale(size), piece[2]))
-		st.commit(out)
+			var basis := turn * Basis.from_scale(size)
+			var shape := _arrays(piece[0])
+			var first := verts.size()
+			var more: PackedVector3Array = shape[Mesh.ARRAY_VERTEX]
+			verts.append_array(Transform3D(basis, piece[2]) * more)
+			var tilt := basis.inverse().transposed() if squashed else basis
+			normals.append_array(Transform3D(tilt, Vector3.ZERO) * (shape[Mesh.ARRAY_NORMAL] as PackedVector3Array))
+			if shape[Mesh.ARRAY_TEX_UV] != null:
+				uvs.append_array(shape[Mesh.ARRAY_TEX_UV])
+			uvs.resize(verts.size())
+			if shape[Mesh.ARRAY_INDEX] != null:
+				for i: int in shape[Mesh.ARRAY_INDEX]:
+					indices.append(first + i)
+			else:
+				for i in more.size():
+					indices.append(first + i)
+		for i in normals.size():
+			normals[i] = normals[i].normalized()
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		arrays[Mesh.ARRAY_TEX_UV] = uvs
+		arrays[Mesh.ARRAY_INDEX] = indices
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		out.surface_set_material(out.get_surface_count() - 1, material)
 	return out
+
+
+static var _bundles := {}
+
+
+## Joins the plain parts under each joint of `root` into one shape, once they have all been put on with
+## part(). Each part costs a draw of its own, and another for every shadow, so this keeps a busy forest
+## quick. Things built alike pass the same `key` and share the shape. `still` is for things with no
+## moving joints, which become a single shape.
+static func bundle(root: Node3D, key := "", still := false) -> void:
+	var parts: Array[MeshInstance3D] = []
+	_find_parts(root, still, parts)
+	if parts.size() > 1:
+		var shape: ArrayMesh = _bundles.get(key)
+		if shape == null:
+			var pieces: Array = []
+			for p in parts:
+				var at := p.transform
+				var up := p.get_parent() as Node3D
+				while up != root:
+					at = up.transform * at
+					up = up.get_parent()
+				pieces.append([p.mesh, p.material_override, at.origin, at.basis])
+			shape = merged(pieces, true)
+			if key != "":
+				_bundles[key] = shape
+		for p in parts:
+			p.free()
+		part(root, shape, null)
+	if not still:
+		for i in root.get_child_count():
+			if root.get_child(i).get_class() == "Node3D":
+				bundle(root.get_child(i), "%s/%d" % [key, i] if key != "" else "")
+
+
+static func _find_parts(under: Node3D, deep: bool, parts: Array[MeshInstance3D]) -> void:
+	for child in under.get_children():
+		if child is MeshInstance3D and child.material_override is StandardMaterial3D and child.get_child_count() == 0:
+			parts.append(child)
+		elif deep and child.get_class() == "Node3D":
+			_find_parts(child, true, parts)
+
+
+## The corners of a shape, without asking the graphics card for them if it can be helped: that includes
+## Godot's own balls, boxes and so on. A plain ball or box is a stretched copy of the first one asked about.
+static func _arrays(mesh: Mesh) -> Array:
+	if mesh.has_meta("arrays"):
+		return mesh.get_meta("arrays")
+	var arrays: Array
+	if mesh is CylinderMesh:
+		arrays = _cylinder_arrays(mesh)
+	elif mesh is BoxMesh:
+		arrays = _stretched("box", BoxMesh.new(), mesh.size)
+	elif mesh is SphereMesh and is_equal_approx(mesh.height, mesh.radius * 2.0) and not mesh.is_hemisphere:
+		var ball := SphereMesh.new()
+		ball.radius = 1.0
+		ball.height = 2.0
+		ball.radial_segments = mesh.radial_segments
+		ball.rings = mesh.rings
+		arrays = _stretched("ball %d %d" % [ball.radial_segments, ball.rings], ball, Vector3.ONE * mesh.radius)
+	else:
+		arrays = mesh.surface_get_arrays(0)
+	mesh.set_meta("arrays", arrays)
+	return arrays
+
+
+static var _plain := {}  # the first of each sort of ball and box, one unit big
+
+
+static func _stretched(sort: String, unit: PrimitiveMesh, size: Vector3) -> Array:
+	if not _plain.has(sort):
+		_plain[sort] = unit.surface_get_arrays(0)
+	var arrays: Array = _plain[sort].duplicate()
+	arrays[Mesh.ARRAY_VERTEX] = Transform3D(Basis.from_scale(size), Vector3.ZERO) * (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array)
+	return arrays
+
+
+## The same corners, in the same order, as Godot gives a CylinderMesh.
+static func _cylinder_arrays(c: CylinderMesh) -> Array:
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	var round_ := c.radial_segments
+	var slope := (c.bottom_radius - c.top_radius) / c.height
+	for j in c.rings + 2:
+		var v := j / float(c.rings + 1)
+		var r := lerpf(c.top_radius, c.bottom_radius, v)
+		for i in round_ + 1:
+			var a := (i % round_) * TAU / round_
+			verts.append(Vector3(sin(a) * r, c.height * (0.5 - v), cos(a) * r))
+			normals.append(Vector3(sin(a), slope, cos(a)).normalized())
+			uvs.append(Vector2(i / float(round_), v * 0.5))
+			if i > 0 and j > 0:
+				var here := j * (round_ + 1) + i
+				var above := here - round_ - 1
+				indices.append_array([above - 1, above, here - 1, above, here, here - 1])
+	for top: bool in [true, false]:
+		var r := c.top_radius if top else c.bottom_radius
+		if r <= 0.0 or not (c.cap_top if top else c.cap_bottom):
+			continue
+		var side := 1.0 if top else -1.0
+		var middle := verts.size()
+		verts.append(Vector3(0, c.height * 0.5 * side, 0))
+		normals.append(Vector3(0, side, 0))
+		uvs.append(Vector2(0.25 if top else 0.75, 0.75))
+		for i in round_ + 1:
+			var a := (i % round_) * TAU / round_
+			verts.append(Vector3(sin(a) * r, c.height * 0.5 * side, cos(a) * r))
+			normals.append(Vector3(0, side, 0))
+			uvs.append(Vector2((sin(a) + 1.0) * 0.25 + (0.0 if top else 0.5), (1.0 + cos(a) * side) * 0.25 + 0.5))
+			if i > 0:
+				indices.append_array([middle, middle + i + 1, middle + i] if top else [middle, middle + i, middle + i + 1])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+	return arrays
+
+
+## Finishes a hand-built shape, keeping its corners at hand for merged().
+static func _finish(st: SurfaceTool) -> ArrayMesh:
+	var arrays := st.commit_to_arrays()
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.set_meta("arrays", arrays)
+	return mesh
 
 
 ## A smooth closed outline through a few points.
@@ -141,7 +299,7 @@ static func slab(outline: PackedVector2Array, height: float, bevel := 0.02) -> A
 	st.set_normal(Vector3.UP)
 	for i in Geometry2D.triangulate_polygon(inner):
 		st.add_vertex(Vector3(inner[i].x, height, inner[i].y))
-	return st.commit()
+	return _finish(st)
 
 
 ## The outline of an animal skin laid out flat, one unit from the middle to each end.
@@ -238,7 +396,7 @@ static func rock(noise_seed: int, radius: float) -> ArrayMesh:
 	var noise := FastNoiseLite.new()
 	noise.seed = noise_seed
 	noise.frequency = 0.9
-	var arrays := sphere(1.0, 11).get_mesh_arrays()
+	var arrays := _arrays(sphere(1.0, 11))
 	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	var st := SurfaceTool.new()
@@ -249,7 +407,7 @@ static func rock(noise_seed: int, radius: float) -> ArrayMesh:
 		var push := 1.0 + noise.get_noise_3dv(v * 1.3) * 0.55
 		st.add_vertex(v * push * radius)
 	st.generate_normals()
-	return st.commit()
+	return _finish(st)
 
 
 static func solid(parent: Node3D, shape: Shape3D, pos: Vector3) -> void:

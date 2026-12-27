@@ -65,6 +65,7 @@ func _ready() -> void:
 			Make.part(hip, Make.cylinder(0.075, 0.04, 0.72, 7), fur, Vector3(0, -0.34, 0))
 			Make.part(hip, Make.cylinder(0.045, 0.055, 0.12, 7), dark, Vector3(0, -0.75, 0))
 			_legs.append(hip)
+	Make.bundle(_body, "stag" if stag else "deer")
 	if stag:
 		scale = Vector3.ONE * 1.12
 	rotation.y = _heading

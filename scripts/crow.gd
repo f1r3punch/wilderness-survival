@@ -38,6 +38,7 @@ func _ready() -> void:
 		var wing := pivot(_body, Vector3(side * 0.12, 0.33, 0.02))
 		Make.part(wing, Make.box(Vector3(0.5, 0.025, 0.24)), shine, Vector3(side * 0.25, 0, -0.03))
 		_wings.append(wing)
+	Make.bundle(_body, "crow")
 	scale = Vector3.ONE * 1.35
 
 

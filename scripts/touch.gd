@@ -385,7 +385,6 @@ func _process(delta: float) -> void:
 func _draw_controls() -> void:
 	if _game.dead:
 		return
-	var s := _size()
 	var font := _canvas.get_theme_default_font()
 	var all := buttons()
 	for name_: String in all:

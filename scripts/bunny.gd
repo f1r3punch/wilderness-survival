@@ -29,7 +29,8 @@ func _ready() -> void:
 	bar_high = 1.0
 	bar_wide = 0.8
 	var tones: Array[Color] = [Color(0.72, 0.56, 0.40), Color(0.88, 0.84, 0.78), Color(0.55, 0.45, 0.38)]
-	var fur := Make.mat(tones.pick_random())
+	var tone := randi() % tones.size()
+	var fur := Make.mat(tones[tone])
 	var white := Make.mat(Color(0.97, 0.95, 0.92))
 	var pink := Make.mat(Color(0.95, 0.66, 0.66))
 	var black := Make.mat(Color(0.08, 0.06, 0.06), 0.3)
@@ -55,6 +56,7 @@ func _ready() -> void:
 		Make.part(leg, Make.sphere(0.085, 8), fur, Vector3(0, -0.02, 0.03), Vector3.ZERO, Vector3(0.8, 0.8, 1.5))
 		_legs.append(leg)
 		Make.part(_body, Make.sphere(0.05, 8), white, Vector3(side * 0.08, 0.045, 0.16), Vector3.ZERO, Vector3(0.9, 0.8, 1.4))
+	Make.bundle(_body, "bunny %d" % tone)
 	scale = Vector3.ONE * 1.25
 	rotation.y = randf() * TAU
 	_to = position

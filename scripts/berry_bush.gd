@@ -33,6 +33,7 @@ func _ready() -> void:
 		for i in 5:
 			var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(0.0, 1.0), rng.randf_range(-1, 1)).normalized()
 			Make.part(_berries, Make.sphere(0.085, 8), berry, centre + dir * r)
+	Make.bundle(_berries)
 	var shape := SphereShape3D.new()
 	shape.radius = 0.55
 	Make.solid(self, shape, Vector3(0, 0.4, 0))
