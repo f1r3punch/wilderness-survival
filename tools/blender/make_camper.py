@@ -1,9 +1,8 @@
-"""The camper: a woman with a ponytail and a backpack, as models/camper.glb, with every set of clothes she can
-wear as a mesh of its own on the same bones; scripts/woman.gd shows the ones she has on.
+"""The FIRST camper, a woman with a ponytail; the game now uses make_woman.py. Kept because make_trader.py borrows her
+hands, boots and bones. It only writes to a file you name, so it can't replace the new one. Every set of clothes she can wear is a mesh of its own on the same bones.
 She stands with her arms straight down; scripts/camper.gd moves her bones.
 Her first jacket, trousers and boots (PIECES) are the level 2 clothes, dyed like leather.
-Run:  blender -b --factory-startup -P tools/blender/make_camper.py
-then: godot --path . --headless --import"""
+Run:  blender -b --factory-startup -P tools/blender/make_camper.py -- <file.glb>"""
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from sculpt import *
@@ -802,7 +801,9 @@ if __name__ == "__main__":
     rig = armature()
     skin = [OUTFITS["her"][0]]
     # "-- <file> <mesh> ..." makes only those meshes, somewhere else, to look at while working on them.
-    only = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [OUT]
+    only = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    if not only:
+        sys.exit("Name a .glb file to write after --; the camper in the game comes from make_woman.py")
     for name, pieces in OUTFITS.items():
         if len(only) > 1 and name not in only[1:]:
             continue

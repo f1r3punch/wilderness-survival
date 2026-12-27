@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dwf808gpt6upp"
-path="res://.godot/imported/camper_weave.png-e92cc560c9cd9a02b353f8f9c8d5a1d1.ctex"
+uid="uid://cx02c1872etjf"
+path="res://.godot/imported/camper_shorts.jpg-921654b4f32ea076be4c7f5d8aa05842.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "3b3fd9b4608280c11dac0ef91f6fb857"
+"md5": "83c793a6e9555559046bedfc7a25d7bf"
 }
 
 [deps]
 
-source_file="res://models/camper_weave.png"
-dest_files=["res://.godot/imported/camper_weave.png-e92cc560c9cd9a02b353f8f9c8d5a1d1.ctex"]
+source_file="res://models/camper_shorts.jpg"
+dest_files=["res://.godot/imported/camper_shorts.jpg-921654b4f32ea076be4c7f5d8aa05842.ctex"]
 
 [params]
 

@@ -2,7 +2,7 @@ class_name Camper
 extends Node3D
 ## The camper's body and all its movement. Every frame it works out a target pose (walking,
 ## idling, or part-way through an action) and eases every joint toward it.
-## The player is the woman modelled in tools/blender/make_camper.py (see Woman, which bends her
+## The player is the woman modelled in tools/blender/make_woman.py (see Woman, which bends her
 ## bones), and the trader is the man from make_trader.py, moved the same way.
 
 signal footstep(running: bool)

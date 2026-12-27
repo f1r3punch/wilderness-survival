@@ -15,7 +15,7 @@ const EYES_SHUT := 0.95
 const BOTH_HANDS: Array[String] = ["chop", "mine", "hoe", "thrust", "reel", "cast"]
 
 ## Her model holds every piece of clothing. These are what shows on each part of her when there's nothing on it.
-const BARE := {"body": ["undershirt", "arms"], "legs": ["shorts"], "feet": ["feet"]}
+const BARE := {"body": ["undershirt", "arms"], "legs": ["shorts", "legs"], "feet": ["feet"]}
 
 var model: PackedScene = MODEL
 var _bones: Skeleton3D
@@ -53,10 +53,12 @@ func _ready() -> void:
 func wear(outfit: Dictionary) -> void:
 	if model != MODEL:
 		return
-	var shown := ["her", "legs"]
+	var shown := ["her"]
 	for part: String in BARE:
 		if outfit.has(part):
 			shown.append(outfit[part])
+			if outfit[part] == "linen_shirt":  # short sleeves
+				shown.append("arms")
 		else:
 			shown.append_array(BARE[part])
 	if outfit.has("back"):  # its straps lie closer over thin clothes than over a jacket
