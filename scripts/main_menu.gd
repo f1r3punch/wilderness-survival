@@ -78,7 +78,7 @@ func _set_the_scene() -> void:
 	stage.campfire.fuel = 100.0
 	var build: Builder = stage.builder
 	build.restore("tent", Vector3(3.1, 0, -3.3), -0.35, {})
-	build.restore("cauldron", Vector3(-2.7, stage._terrain.height(-2.7, -1.5), -1.5), 0.3, {"pot": {"waiting": ["potion"]}})
+	build.restore("cauldron", Vector3(-2.7, stage._terrain.height(-2.7, -1.5), -1.5), 0.3, {"pot": {"waiting": ["potion"]}, "fuel": 100.0})
 	build.restore("chest", Vector3(4.3, stage._terrain.height(4.3, -1.0), -1.0), -0.6, {})
 	build.structures[1].pot.progress = -100000.0  # it never boils dry
 	stage.add_torch(Vector3(-0.9, 0, -3.5), 0.0)

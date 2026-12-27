@@ -309,25 +309,37 @@ func _aim_rug(aim: Vector3) -> String:
 	if home == null:
 		_put_ghost(aim, 0.0)
 		return "A carpet goes on a wooden floor."
-	_ghost.position = Vector3(aim.x, home.position.y, aim.z)
-	_ghost.rotation.y = home.rotation.y + _twist
 	var solids := _solids(home).filter(func(solid: Dictionary) -> bool: return solid.has("wall") or solid.has("edge"))
+	# If it doesn't fit the way it's turned, it may fit the other way round.
+	if not _lay_rug(aim, home, _twist, solids) and not _lay_rug(aim, home, _twist + PI / 2.0, solids):
+		return "There isn't enough room here."
+	var mine := _box(_ghost)
+	for s in _of("rug"):
+		if _overlap(mine, _box(s)) != Vector2.ZERO:
+			return "There's a carpet here already."
+	return ""
+
+
+## Slides the carpet out from under the walls. True if it lies on the boards. Its fringe may touch a wall.
+func _lay_rug(aim: Vector3, home: Structure, turned: float, solids: Array[Dictionary]) -> bool:
+	_ghost.position = Vector3(aim.x, home.position.y, aim.z)
+	_ghost.rotation.y = home.rotation.y + turned
 	for i in 12:
 		var clear := true
-		for solid: Dictionary in solids:
-			var push := _overlap(_box(_ghost), solid, true)
+		for solid in solids:
+			var push := _overlap(_rug_box(), solid, true)
 			if push != Vector2.ZERO:
 				_ghost.position += Vector3(push.x, 0, push.y)
 				clear = false
 		if clear:
 			break
-	var mine := _box(_ghost)
-	if floor_under(_ghost.position) == null or solids.any(func(solid: Dictionary) -> bool: return _overlap(mine, solid).length() > 0.01):
-		return "There isn't enough room here."
-	for s in _of("rug"):
-		if _overlap(mine, _box(s)) != Vector2.ZERO:
-			return "There's a carpet here already."
-	return ""
+	return floor_under(_ghost.position) != null and not solids.any(func(solid: Dictionary) -> bool: return _overlap(_rug_box(), solid).length() > 0.01)
+
+
+func _rug_box() -> Dictionary:
+	var box := _box(_ghost)
+	box["half"] -= Vector2(0.05, 0.03)
+	return box
 
 
 ## Everything furniture can't go through around a square of floor: walls, the edge of the house and
@@ -520,6 +532,7 @@ func restore(kind: String, at: Vector3, turned: float, extra: Dictionary) -> voi
 		s.swing_door(true)
 	if s.pot:
 		s.pot.restore(extra.get("pot", {}))
+		s.fuel = extra.get("fuel", 0.0)
 	var kept: Array = extra.get("items", [])
 	for i in mini(kept.size(), s.items.size()):
 		if Items.INFO.has(kept[i].get("id", "")):

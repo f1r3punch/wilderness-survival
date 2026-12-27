@@ -13,6 +13,7 @@ signal buy_pressed(offer: Dictionary)
 signal help_pressed
 signal menu_pressed
 signal fuel_pressed
+signal brew_fuel_pressed
 signal discard_pressed(index: int)
 signal slot_clicked
 signal seed_pressed(id: String)
@@ -84,7 +85,8 @@ var _trade: PanelContainer
 var _trade_coins: Label
 var _trade_hint: Label
 var _offers: Array[Dictionary] = []  # {"button", "all" (or null), "offer", "selling"}
-var _fuel_bar: ProgressBar
+var _fire := {}  # the campfire's wood: its "label", "bar" and "button"
+var _brew_fire := {}  # and the cauldron's
 var _map := Control.new()  # the big map's panel; WorldMap fills it in
 var minimap: Control  # set by WorldMap
 var _seeds: PanelContainer
@@ -92,8 +94,6 @@ var _seed_row: HBoxContainer
 var seed_buttons: Array[Button] = []
 var _seeds_shown := ""
 var _purse: Label  # coins, shown in the backpack
-var _fuel_label: Label
-var _fuel_button: Button
 var _night: ColorRect  # covers the screen when you pass out
 var _night_label: Label
 var _recipe_buttons: Array[Dictionary] = []  # {"button": Button, "recipe": Dictionary}
@@ -402,7 +402,7 @@ func _build_bag() -> void:
 	left.add_child(grid)
 	for i in range(Inventory.HOTBAR, Inventory.SIZE):
 		_slot(grid, i)
-	_no_pack = _label(left, "You can only carry what fits in the eight places below.\n\nMake a small backpack in the Make menu, from hide and sticks. A linen one from a loom holds more, and a leather one from a tanning rack holds the most.", 19)
+	_no_pack = _label(left, "You can only carry what fits in the eight places below.\n\nMake a small backpack at a crafting table, from hide and sticks. A linen one holds more, and a leather one holds the most.", 19)
 	_no_pack.custom_minimum_size = Vector2(470, 200)
 	_no_pack.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_bag_hint = _label(left, "", 17)
@@ -481,7 +481,7 @@ func _say_clothes() -> void:
 	on = on.duplicate()
 	on.erase("back")
 	if on.is_empty():
-		_clothes_note.text = "Just your underwear! Weave linen on a loom, then sew clothes there too."
+		_clothes_note.text = "Just your underwear! Weave linen on a loom, then sew clothes at a crafting table."
 		return
 	_clothes_note.text = "Warmth +%d. Bites hurt %d%% less, with %d%% less bleeding." % [roundi(inventory.clothes_give("warm")), roundi(inventory.clothes_give("guard")), roundi(inventory.clothes_give("bleed"))]
 
@@ -696,15 +696,7 @@ func _build_cooking() -> void:
 	_cook = _bubble(Control.PRESET_CENTER, Vector2(0, -60))
 	var column := _column(_cook, 12)
 	_label(column, "Campfire", 30)
-	_fuel_label = _label(column, "", 18)
-	_fuel_bar = _bar(column, 360, Color(0.93, 0.62, 0.22))
-	_fuel_button = Button.new()
-	_fuel_button.focus_mode = Control.FOCUS_NONE
-	_fuel_button.custom_minimum_size = Vector2(360, 48)
-	_fuel_button.add_theme_font_size_override("font_size", 20)
-	Look.button(_fuel_button, Look.FRAME.darkened(0.25), Look.FRAME.darkened(0.1))
-	_fuel_button.pressed.connect(func() -> void: fuel_pressed.emit())
-	column.add_child(_fuel_button)
+	_fire = _fuel_rows(column, fuel_pressed)
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 12)
@@ -717,16 +709,29 @@ func _build_cooking() -> void:
 	_cook.visible = false
 
 
+## How much wood is burning under something, and a button to put more on.
+func _fuel_rows(column: Node, pressed: Signal) -> Dictionary:
+	var label := _label(column, "", 18)
+	var bar := _bar(column, 360, Color(0.93, 0.62, 0.22))
+	var button := Button.new()
+	button.focus_mode = Control.FOCUS_NONE
+	button.custom_minimum_size = Vector2(360, 48)
+	button.add_theme_font_size_override("font_size", 20)
+	Look.button(button, Look.FRAME.darkened(0.25), Look.FRAME.darkened(0.1))
+	button.pressed.connect(func() -> void: pressed.emit())
+	column.add_child(button)
+	return {"label": label, "bar": bar, "button": button}
+
+
 ## The crafting table, the furnace and the repair bench.
 func _build_stations() -> void:
-	var words := {"worktable": ["Crafting table", "Iron is twice as strong as stone and lasts three times as long."],
+	var words := {"worktable": ["Crafting table", "Things in your nearby chests count too. Iron tools are twice as strong as stone ones."],
 			"furnace": ["Furnace", "Melts iron ore into bars. Look for ore where the wolves and the bear live."],
 			"bench": ["Repair bench", "Mend tools and clothes before they fall apart. It costs half of what making them did."],
-			"loom": ["Loom", "Weave cotton into linen, then sew it into clothes and a bigger backpack. The trader sells cotton seeds."],
-			"tanning_rack": ["Tanning rack", "Turn hides into leather, then sew it into tougher, warmer clothes and the biggest backpack."],
-			"cauldron": ["Cauldron", "Brew healing potions from herbs and berries. A bottle gives back half your health."]}
-	var uses := {"worktable": Items.TABLE, "furnace": Items.SMELT, "loom": Items.WEAVE, "tanning_rack": Items.TAN, "cauldron": Items.BREW}
-	var sews := {"loom": Items.SEW, "tanning_rack": Items.STITCH}
+			"loom": ["Loom", "Weave cotton into linen. Sew it into clothes and a backpack at a crafting table."],
+			"tanning_rack": ["Tanning rack", "Turn hides into leather. Sew it into warm clothes and the biggest backpack at a crafting table."],
+			"cauldron": ["Cauldron", "Brew healing potions from herbs and berries. It needs a wood fire under it."]}
+	var uses := {"furnace": Items.SMELT, "loom": Items.WEAVE, "tanning_rack": Items.TAN, "cauldron": Items.BREW}
 	for kind: String in words:
 		var panel := _bubble(Control.PRESET_CENTER, Vector2(0, -10))
 		var column := _column(panel, 12)
@@ -734,23 +739,26 @@ func _build_stations() -> void:
 		_label(column, words[kind][1], 18)
 		stations[kind] = panel
 		match kind:
-			"worktable", "furnace", "loom", "tanning_rack", "cauldron":
-				var grid := GridContainer.new()
-				grid.columns = 2 if kind == "worktable" else 1
-				grid.add_theme_constant_override("h_separation", 12)
-				grid.add_theme_constant_override("v_separation", 10)
-				column.add_child(grid)
+			"worktable":
+				var scroll := ScrollContainer.new()
+				scroll.custom_minimum_size = Vector2(750, 420)
+				scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+				column.add_child(scroll)
+				var list := _column(scroll, 14)
+				for category in Items.TABLE_CATEGORIES:
+					var section := _column(list, 8)
+					_label(section, category, 22)
+					var grid := _card_grid(section, 2)
+					for recipe in Items.TABLE:
+						if recipe["category"] == category:
+							_recipe(grid, recipe, craft_pressed)
+			"furnace", "loom", "tanning_rack", "cauldron":
+				if kind == "cauldron":
+					_brew_fire = _fuel_rows(column, brew_fuel_pressed)
+				var grid := _card_grid(column, 1)
 				for recipe: Dictionary in uses[kind]:
-					if kind == "worktable":
-						_recipe(grid, recipe, craft_pressed)
-					else:
-						_recipe_with_all(grid, recipe, smelt_pressed)
-				if sews.has(kind):
-					grid.columns = 2
-					for recipe: Dictionary in sews[kind]:
-						_recipe(grid, recipe, craft_pressed)
-				if kind != "worktable":
-					_pot_row(column, {"furnace": "In the furnace", "loom": "On the loom", "tanning_rack": "On the rack", "cauldron": "In the cauldron"}[kind])
+					_recipe_with_all(grid, recipe, smelt_pressed)
+				_pot_row(column, {"furnace": "In the furnace", "loom": "On the loom", "tanning_rack": "On the rack", "cauldron": "In the cauldron"}[kind])
 			"bench":
 				var scroll := ScrollContainer.new()
 				scroll.custom_minimum_size = Vector2(620, 310)
@@ -759,6 +767,15 @@ func _build_stations() -> void:
 				_repairs = _column(scroll, 10)
 		_station_hints.append(_label(column, "", 17))
 		panel.visible = false
+
+
+func _card_grid(parent: Node, columns: int) -> GridContainer:
+	var grid := GridContainer.new()
+	grid.columns = columns
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 10)
+	parent.add_child(grid)
+	return grid
 
 
 ## Which of them is open, or "".
@@ -1130,13 +1147,22 @@ func show_pot(pot: Cooker) -> void:
 
 ## The campfire's wood, 0 to 100.
 func set_fuel(value: float) -> void:
-	if not _cook.visible:
-		return
-	_fuel_bar.value = value
-	_fuel_label.text = "Out! Add wood to light it again." if value <= 0.0 else "Burning low" if value < 25.0 else "Burning well"
+	if _cook.visible:
+		_show_fuel(_fire, value)
+
+
+func set_brew_fuel(value: float) -> void:
+	if station_open() == "cauldron":
+		_show_fuel(_brew_fire, value)
+
+
+func _show_fuel(rows: Dictionary, value: float) -> void:
+	rows["bar"].value = value
+	rows["label"].text = "Out! Add wood to light it." if value <= 0.0 else "Burning low" if value < 25.0 else "Burning well"
 	var wood := inventory.count("wood")
-	_fuel_button.text = "Add wood  (you have %d)" % wood
-	_fuel_button.disabled = wood == 0
+	var stored := inventory.in_reach("wood") - wood
+	rows["button"].text = "Add wood  (you have %d%s)" % [wood, ", %d in chests" % stored if stored > 0 else ""]
+	rows["button"].disabled = wood + stored == 0
 
 
 ## Fades the screen to dark with a line of text, or back again.

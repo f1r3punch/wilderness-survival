@@ -23,7 +23,7 @@ const KINDS := {
 	"bench": {"slot": "furniture", "footprint": 1.0, "half": Vector2(0.75, 0.42)},
 	"loom": {"slot": "furniture", "footprint": 1.05, "half": Vector2(0.8, 0.45)},
 	"tanning_rack": {"slot": "furniture", "footprint": 1.05, "half": Vector2(0.85, 0.62)},
-	"cauldron": {"slot": "furniture", "footprint": 0.85, "half": Vector2(0.64, 0.64)},
+	"cauldron": {"slot": "furniture", "footprint": 0.85, "half": Vector2(0.70, 0.58)},
 	"carpet": {"slot": "rug", "footprint": 1.0, "half": Vector2(1.13, 0.71)},
 	"scarecrow": {"slot": "free", "footprint": 0.5},
 	"candle": {"slot": "wall", "footprint": 0.05},
@@ -52,6 +52,7 @@ var footprint := 1.45
 var ghost := false  # see-through preview while choosing a spot
 var open := false  # doors
 var items: Array[Dictionary] = []  # chests: like Inventory.slots
+var fuel := 0.0  # cauldrons: the wood under it, 0 to 100, just like the campfire's
 var pot: Cooker  # furnaces and looms: what's being made
 var faded := false
 var hidden := false  # taken out of view so you can see inside
@@ -97,6 +98,19 @@ func is_spawn() -> bool:
 
 func is_empty() -> bool:
 	return items.all(func(i: Dictionary) -> bool: return i.is_empty()) and (pot == null or pot.is_empty())
+
+
+## Is it hot enough to work? Only a cauldron needs a fire of its own.
+func lit() -> bool:
+	return kind != "cauldron" or fuel > 0.0
+
+
+## False if there's no room for another log.
+func add_log() -> bool:
+	if fuel > 100.0 - Campfire.PER_LOG * 0.5:
+		return false
+	fuel = minf(fuel + Campfire.PER_LOG, 100.0)
+	return true
 
 
 ## Where someone stands when they step out of it.
@@ -222,7 +236,7 @@ func swing_door(now := false) -> void:
 func _process(delta: float) -> void:
 	if pot == null:
 		return
-	_work = lerpf(_work, 0.0 if pot.waiting.is_empty() else 1.0, 1.0 - exp(-6.0 * delta))
+	_work = lerpf(_work, (minf(0.45 + fuel / 60.0, 1.0) if fuel > 0.0 else 0.0) if kind == "cauldron" else 0.0 if pot.waiting.is_empty() else 1.0, 1.0 - exp(-6.0 * delta))
 	_work_time += delta
 	if kind == "tanning_rack":
 		_door.visible = not pot.is_empty()
@@ -277,11 +291,14 @@ func _rise(p: GPUParticles3D, wide: float, speed: float, at: Vector3) -> void:
 
 
 ## The brew is green and bubbling while it works, and still green while bottles wait in it.
-func _simmer(_delta: float) -> void:
-	var busy := not pot.waiting.is_empty()
-	for p in _puffs:
-		if p.emitting != busy:
-			p.emitting = busy
+func _simmer(delta: float) -> void:
+	fuel = maxf(fuel - Campfire.BURN_PER_SECOND * Tuning.num("fire_burn") * delta, 0.0)
+	var busy := lit() and not pot.waiting.is_empty()
+	for i in _puffs.size():
+		var on := lit() if i == 0 else busy  # the flames, then the bubbles and the steam
+		if _puffs[i].emitting != on:
+			_puffs[i].emitting = on
+	_puffs[0].amount_ratio = 1.0 if fuel > 25.0 else 0.5
 	_glow.visible = _work > 0.02
 	_glow.light_energy = _work * (1.6 + 0.35 * sin(_work_time * 11.0) + 0.25 * sin(_work_time * 17.3))
 	_embers.emission_energy_multiplier = _work * 2.6
@@ -345,7 +362,7 @@ func _build() -> void:
 			_block(Vector3(1.6, 1.6, 0.6), Vector3(0, 0.8, -0.18))
 			_block(Vector3(0.36, 0.3, 0.36), Vector3(0.50, 0.15, 0.34))
 		"cauldron":
-			_block(Vector3(0.95, 1.2, 0.95), Vector3(0, 0.6, 0))
+			_block(Vector3(1.32, 1.3, 0.95), Vector3(0, 0.65, 0))
 		"furnace":
 			_block(Vector3(1.15, 1.5, 1.0), Vector3(0, 0.75, 0))
 		"scarecrow":

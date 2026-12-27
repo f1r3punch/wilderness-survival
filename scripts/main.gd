@@ -260,6 +260,7 @@ func _ready() -> void:
 	map.game = self
 	add_child(map)
 	hud.fuel_pressed.connect(feed_fire)
+	hud.brew_fuel_pressed.connect(func() -> void: feed_cauldron(builder.usable(player.position)))
 	hud.slot_clicked.connect(func() -> void: sounds.play("click", Vector3.INF, -14.0))
 	if stage:
 		music.first = 1.5
@@ -423,6 +424,9 @@ func _process(delta: float) -> void:
 	_zip()
 	player.show_gear(inventory.on_show(hud.selected))
 	hud.set_fuel(campfire.fuel)
+	if hud.station_open() == "cauldron":
+		var brewer := builder.usable(player.position)
+		hud.set_brew_fuel(brewer.fuel if brewer else 0.0)
 	var pointer := aim_point()
 	var above := _camera.position - pointer
 	builder.sight = Vector3.ZERO if touch or _aim_override != Vector3.INF or above.y < 1.0 else Vector3(above.x, 0, above.z) / above.y
@@ -1277,16 +1281,26 @@ func _traded() -> void:
 	trader.thank()
 
 
+## Wood comes from her own things first, then from chests close by.
 func feed_fire() -> void:
-	if inventory.count("wood") == 0:
+	_feed(campfire, "The fire has plenty of wood.")
+
+
+func feed_cauldron(pot: Structure) -> void:
+	if pot and pot.kind == "cauldron":
+		_feed(pot, "The fire under it has plenty of wood.")
+
+
+func _feed(fire: Node3D, plenty: String) -> void:
+	if inventory.in_reach("wood") == 0:
 		hud.message("You need wood. Chop a tree with your axe.")
-	elif not campfire.add_log():
-		hud.message("The fire has plenty of wood.")
+	elif not fire.add_log():
+		hud.message(plenty)
 	else:
-		inventory.remove("wood", 1)
-		player.face(campfire.position)
+		inventory.spend({"needs": {"wood": 1}})
+		player.face(fire.position)
 		player.play("gather")
-		sounds.play("logs_drop", campfire.position, -8.0)
+		sounds.play("logs_drop", fire.position, -8.0)
 
 
 func _stab() -> void:
@@ -1484,6 +1498,8 @@ func _find_action() -> void:
 			hud.show_prompt("F  Open the chest")
 		"worktable":
 			hud.show_prompt("F  Use the crafting table")
+		"cauldron" when held_item() == "wood" and (_target as Structure).pot.ready.is_empty():
+			hud.show_prompt("F  Add wood to the fire")
 		"furnace", "loom", "tanning_rack", "cauldron":
 			hud.show_prompt(_pot_prompt((_target as Structure).pot, "Use the " + Items.title(_action).to_lower()))
 		"bench":
@@ -1572,6 +1588,9 @@ func interact() -> void:
 			sounds.play("open", _target.position, -5.0)
 		"worktable", "furnace", "bench", "loom", "tanning_rack", "cauldron":
 			if _action in Structure.POTS and _collect((_target as Structure).pot, _target.position):
+				return
+			if _action == "cauldron" and held_item() == "wood":
+				feed_cauldron(_target as Structure)
 				return
 			hud.open_station(_action)
 			sounds.play("open", _target.position, -7.0)
@@ -1826,7 +1845,11 @@ func _open_pot() -> Cooker:
 
 
 func start_smelting(recipe: Dictionary, all := false) -> void:
-	_put_on(recipe, all)
+	var s := builder.usable(player.position)
+	if hud.station_open() == "cauldron" and s and not s.lit():
+		hud.message("There's no fire under it. Add some wood first.")
+	else:
+		_put_on(recipe, all)
 
 
 func start_cooking(recipe: Dictionary, all := false) -> void:
@@ -1857,7 +1880,7 @@ func _update_cooking(delta: float) -> void:
 	var busy_at := {"sizzle": Vector3.INF, "furnace": Vector3.INF, "loom": Vector3.INF, "tanning_rack": Vector3.INF, "cauldron": Vector3.INF}  # the nearest of each at work, for its sound
 	var pots: Array = [[campfire.pot, campfire.position, "sizzle"]] if campfire.lit() else []
 	for s: Structure in builder.structures:
-		if s.pot:
+		if s.pot and s.lit():
 			pots.append([s.pot, s.position, s.kind])
 	for each: Array in pots:
 		var pot: Cooker = each[0]

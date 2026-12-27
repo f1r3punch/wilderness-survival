@@ -151,6 +151,8 @@ func _plan() -> Array:
 		"tanning_rack":
 			return ["Tan" if (_game._target as Structure).pot.ready.is_empty() else "Take", "tanning_rack", "", "interact"]
 		"cauldron":
+			if item == "wood" and (_game._target as Structure).pot.ready.is_empty():
+				return ["Add wood", "wood", "", "interact"]
 			return ["Brew" if (_game._target as Structure).pot.ready.is_empty() else "Take", "cauldron", "", "interact"]
 		"bush":
 			return ["Pick", "berries", "", "interact"]

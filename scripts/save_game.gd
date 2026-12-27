@@ -69,7 +69,7 @@ static func write(game: Node3D) -> void:
 	var built: Array = []
 	for s: Structure in game.builder.structures:
 		built.append([s.kind, s.position, s.rotation.y, {"open": s.open, "items": s.items.duplicate(true),
-				"pot": s.pot.save() if s.pot else {}}])
+				"pot": s.pot.save() if s.pot else {}, "fuel": s.fuel}])
 	data["built"] = built
 	var gone := {}
 	for h: Harvestable in game.scenery.harvestables:

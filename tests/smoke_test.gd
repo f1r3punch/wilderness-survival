@@ -372,9 +372,20 @@ func _touching(inv) -> void:
 func _click_recipe(makes: String) -> void:
 	for entry in _game.hud._recipe_buttons:
 		if entry["recipe"]["makes"] == makes and entry["button"].is_visible_in_tree():
+			var up: Node = entry["button"]
+			while up and not up is ScrollContainer:
+				up = up.get_parent()
+			if up:
+				up.ensure_control_visible(entry["button"])
+				await _wait(0.1)
 			await _click(entry["button"])
 			return
 	_check(false, makes + " has a visible button")
+
+
+## Makes something that needs a crafting table, without walking to one.
+func _craft_at_table(makes: String) -> void:
+	_game.craft(Items.TABLE.filter(func(r): return r["makes"] == makes)[0])
 
 
 func _pick_slot(id: String) -> void:
@@ -573,8 +584,9 @@ func _survive(inv) -> void:
 	await _press(KEY_C)
 	await _click(_game.hud._tabs["Structures"])
 	await _shot("s0_crafting.png")
-	await _click_recipe("tent")
+	_check(not Items.CRAFT.any(func(r): return r["makes"] in ["tent", "bed", "carpet", "can", "rod", "small_backpack"]), "bigger things need a crafting table")
 	await _press(KEY_C)
+	_craft_at_table("tent")
 	_check(inv.count("tent") == 1 and inv.count("wood") == 6, "a tent can be made")
 	await _hold("tent")
 	await _go(Vector3(3.0, 0.2, 5.5))
@@ -670,8 +682,21 @@ func _survive(inv) -> void:
 	await _wait(0.3)
 	_check(_game.campfire.pot.is_empty(), "no cooking on a dead fire")
 	var wood: int = inv.count("wood")
-	await _click(_game.hud._fuel_button)
+	await _click(_game.hud._fire["button"])
 	_check(fire.lit() and inv.count("wood") == wood - 1, "adding wood lights it again")
+	# With none on her, wood comes out of a chest close by.
+	inv.remove("wood", inv.count("wood"))
+	var stored := [{"id": "wood", "count": 3}]
+	var nearby: Callable = inv.nearby
+	inv.nearby = func() -> Array: return [stored]
+	await _wait(0.2)
+	_check("3 in chests" in _game.hud._fire["button"].text and not _game.hud._fire["button"].disabled, "the button counts the wood in chests")
+	await _shot("s8_fire_chest.png")
+	var had: float = fire.fuel
+	await _click(_game.hud._fire["button"])
+	_check(fire.fuel > had + 15.0 and stored[0]["count"] == 2, "wood from a chest feeds the fire")
+	inv.nearby = nearby
+	inv.add("wood", wood - 1)
 	_game.start_cooking(Items.COOK[2])
 	await _wait(1.0)
 	await _shot("s8_campfire_menu.png")
@@ -1122,7 +1147,7 @@ func _camp_life(inv) -> void:
 	inv.add("stick", 8)
 	inv.add("stone", 2)
 	for id in ["spear", "rod"]:
-		_game.craft(Items.CRAFT.filter(func(r): return r["makes"] == id)[0])
+		_game.craft((Items.CRAFT + Items.TABLE).filter(func(r): return r["makes"] == id)[0])
 	_check(inv.count("spear") == 1 and inv.count("rod") == 1, "spear and fishing pole can be made")
 
 	_game.thirst = 40.0
@@ -1611,7 +1636,7 @@ func _house(inv) -> void:
 	await _click(_game.hud._tabs["Structures"])
 	await _wait(0.2)
 	await _shot("h_menu2.png")
-	await _click_recipe("bed")
+	_craft_at_table("bed")
 	await _click_recipe("chest")
 	await _press(KEY_C)
 	_check(inv.count("floor") == 1 and inv.count("door") == 1 and inv.count("bed") == 1 and inv.count("chest") == 1, "house pieces, a bed and a chest can be made")
@@ -2199,7 +2224,7 @@ func _farming(inv) -> void:
 	await _go(Vector3(2.5, 0.2, 5.0))
 	await _press(KEY_C)
 	await _click_recipe("hoe")
-	await _click_recipe("can")
+	_craft_at_table("can")
 	await _wait(0.2)
 	await _shot("f1_tools.png")
 	await _press(KEY_C)
@@ -3372,15 +3397,22 @@ func _packs(inv) -> void:
 	inv.add("hide", 2)
 	inv.add("stick", 2)
 	var once := {}
-	for r in Items.CRAFT:
+	for r in Items.CRAFT + Items.TABLE:
 		once[r["makes"]] = once.get(r["makes"], 0) + 1
-	_check(once.values().max() == 1, "nothing is in the Make menu twice")
-	await _press(KEY_C)
-	await _click(hud._tabs["Tools"])
+	_check(once.values().max() == 1, "nothing can be made in two places")
+	_check(await _build("worktable", _ground(-4.0, 9.0)), "crafting table put down")
+	var table = _game.builder.structures[-1]
+	var to_table := func() -> void:
+		await _go(table.position + table.basis.z * 1.3 + Vector3(0, 0.2, 0))
+		player.face(table.position)
+		await _wait(0.4)
+		await _open_station("worktable")
+	hud.select(7)
+	await to_table.call()
 	await _wait(0.2)
 	await _shot("p2_make_backpack.png")
 	await _click_recipe("small_backpack")
-	await _press(KEY_C)
+	await _press(KEY_ESCAPE)
 	_check(inv.id_at(inv.BACK) == "small_backpack" and inv.count("hide") == 0 and inv.room() == 20, "a small backpack of hide goes straight on, with 12 more places")
 	_check("small_backpack" in seen.call() and "worn_straps" in seen.call(), "and can be seen on her back")
 	await _go(_ground(3.0, 6.0))
@@ -3410,19 +3442,14 @@ func _packs(inv) -> void:
 	await _press(KEY_TAB)
 	_empty(inv)
 
-	# The linen one, from a loom.
-	_check(await _build("loom", _ground(-4.0, 9.0)), "loom put down")
-	var loom = _game.builder.structures[-1]
+	# The linen one.
 	hud.select(7)
-	await _go(loom.position + loom.basis.z * 1.3 + Vector3(0, 0.2, 0))
-	player.face(loom.position)
 	inv.add("linen", 4)
-	await _wait(0.4)
-	await _open_station("loom")
-	await _shot("p4_loom.png")
+	await to_table.call()
+	await _shot("p4_table.png")
 	await _click_recipe("linen_backpack")
 	await _press(KEY_ESCAPE)
-	_check(inv.count("linen_backpack") == 1 and inv.count("linen") == 0, "a linen backpack is sewn at the loom")
+	_check(inv.count("linen_backpack") == 1 and inv.count("linen") == 0, "a linen backpack is sewn at the crafting table")
 	_game.change_clothes(inv.slots.find_custom(func(s): return s.get("id", "") == "linen_backpack"))
 	_check(inv.id_at(inv.BACK) == "linen_backpack" and inv.room() == 26 and "linen_backpack" in seen.call() and not "small_backpack" in seen.call(), "it swaps with the small one, and holds 18")
 	await _go(_ground(3.0, 6.0))
@@ -3451,6 +3478,8 @@ func _packs(inv) -> void:
 	_check(inv.count("leather") == 1 and not rack._door.visible, "and becomes leather")
 	inv.add("leather", 11)
 	inv.add("linen", 5)
+	await _press(KEY_ESCAPE)
+	await to_table.call()
 	for id in ["leather_jacket", "leather_trousers", "leather_boots"]:
 		await _click_recipe(id)
 	_check(inv.outfit().size() == 4 and inv.outfit().get("body", "") == "leather_jacket" and inv.count("leather") == 4, "a jacket, trousers and boots are sewn from it")
@@ -3490,12 +3519,30 @@ func _packs(inv) -> void:
 	inv.add("berries", 2)
 	await _wait(0.4)
 	await _open_station("cauldron")
+	_check(not pot.lit() and not pot._puffs[0].emitting, "a new cauldron has no fire under it")
+	await _shot("p7_cold.png")
+	await _click_recipe("potion")
+	_check(pot.pot.is_empty() and inv.count("herb") >= 3, "and can't brew without one (%s, %d herbs)" % [pot.pot.waiting, inv.count("herb")])
+	var stored := [{"id": "wood", "count": 2}]
+	var nearby: Callable = inv.nearby
+	inv.nearby = func() -> Array: return [stored]
+	await _wait(0.2)
+	await _click(hud._brew_fire["button"])
+	_check(pot.lit() and pot.fuel > 20.0 and stored[0]["count"] == 1, "wood from a chest nearby lights it")
+	inv.nearby = nearby
 	await _click_recipe("potion")
 	await _wait(0.9)
 	await _shot("p7_brewing.png")
 	_check(pot._glow.visible and pot._puffs[1].emitting, "it bubbles over its own fire")
 	await _wait(1.2)
 	_check(inv.count("potion") == 1 and inv.count("berries") == 0, "and makes a potion")
+	_game.save_game()
+	_check(SaveGame._read(SaveGame.path)["built"].any(func(s): return s[0] == "cauldron" and s[3]["fuel"] > 10.0), "its fire is saved")
+	pot.pot.put("potion")
+	pot.fuel = 0.0
+	await _wait(1.8)
+	_check(pot.pot.waiting.size() == 1 and not pot._puffs[1].emitting, "brewing stops when the fire goes out")
+	pot.pot.waiting.clear()
 	await _press(KEY_ESCAPE)
 	await _wait(0.5)
 	Tuning.values["cook_time"] = 6.0
@@ -3506,6 +3553,12 @@ func _packs(inv) -> void:
 	var home := _ground(6.0, 11.0)
 	_check(await _build("floor", home), "a floor for it")
 	var boards = _game.builder.structures[-1]
+	for side in Builder.SIDES:
+		_game.builder._add("wall", boards.position + boards.basis * side * Structure.CELL / 2.0, boards.rotation.y + atan2(side.x, side.z))
+	_check(await _build("carpet", boards.position + Vector3(0.4, 0, 0.3)), "a carpet fits in a house of one square")
+	for i in 5:
+		_game.builder.pack_up(_game.builder.structures[-1])
+	await _wait(0.1)
 	_check(await _build("carpet", boards.position + Vector3(0.9, 0, 0)), "a carpet goes on the boards")
 	var rug = _game.builder.structures[-1]
 	_check(await _build("worktable", rug.position), "furniture stands on it")
@@ -3550,8 +3603,8 @@ func _clothes(inv) -> void:
 	_game._zoom = 0.24
 	await _wait(1.2)
 	await _shot("w1_underwear.png")
-	inv.add("loom", 1)
-	_check(await _build("loom", _ground(3.0, 8.0)), "loom put down")
+	inv.add("worktable", 1)
+	_check(await _build("worktable", _ground(3.0, 8.0)), "table put down")
 	var loom = _game.builder.structures[-1]
 	hud.select(7)
 	await _go(loom.position + loom.basis.z * 1.1 + Vector3(0, 0.2, 0))
@@ -3656,14 +3709,13 @@ func _healing(inv) -> void:
 	_empty(inv)
 	inv.add("herb", 3)
 	inv.add("berries", 2)
-	inv.add("linen", 1)
 	await _press(KEY_C)
 	await _click(hud._tabs["Medicine"])
 	await _wait(0.2)
 	await _shot("h2_medicine.png")
 	await _click_recipe("bandage")
 	await _press(KEY_C)
-	_check(inv.count("bandage") == 2 and inv.count("linen") == 0, "linen makes 2 bandages")
+	_check(inv.count("bandage") == 2 and inv.count("herb") == 1, "2 herbs make 2 bandages")
 	_check(not hud._recipe_buttons.any(func(e): return e["recipe"]["makes"] == "potion" and not e.has("kind") and e["button"].is_visible_in_tree()) and not Items.CRAFT.any(func(r): return r["makes"] == "potion"), "potions aren't made by hand any more")
 	inv.add("potion", 1)
 

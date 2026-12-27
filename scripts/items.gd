@@ -121,15 +121,10 @@ const CRAFT: Array[Dictionary] = [
 	{"makes": "axe", "category": "Tools", "needs": {"stick": 3, "stone": 2}},
 	{"makes": "pickaxe", "category": "Tools", "needs": {"stick": 3, "stone": 3}},
 	{"makes": "spear", "category": "Weapons", "needs": {"stick": 4, "stone": 1}},
-	{"makes": "rod", "category": "Tools", "needs": {"stick": 4, "wood": 1}},
 	{"makes": "torch", "category": "Tools", "needs": {"stick": 2, "fur": 1}, "or": {"fur": "cotton"}},  # either will do
-	{"makes": "small_backpack", "category": "Tools", "needs": {"hide": 2, "stick": 2}},
-	{"makes": "tent", "category": "Structures", "needs": {"stick": 6, "wood": 8}},
 	{"makes": "bow", "category": "Weapons", "needs": {"stick": 5, "wood": 1}},
 	{"makes": "arrow", "category": "Weapons", "needs": {"stick": 2, "stone": 1, "feather": 1}, "count": 4},
-	{"makes": "bed", "category": "Structures", "needs": {"wood": 4, "hide": 2, "fur": 2}},
 	{"makes": "chest", "category": "Structures", "needs": {"wood": 5, "stone": 1}},
-	{"makes": "carpet", "category": "Structures", "needs": {"linen": 4}},
 	{"makes": "floor", "category": "House", "needs": {"wood": 2}},
 	{"makes": "wall", "category": "House", "needs": {"wood": 3}},
 	{"makes": "window", "category": "House", "needs": {"wood": 2, "stick": 2}},
@@ -142,21 +137,37 @@ const CRAFT: Array[Dictionary] = [
 	{"makes": "roof_flat", "category": "House", "needs": {"wood": 2}},
 	{"makes": "candle", "category": "House", "needs": {"wood": 1, "stick": 1, "fur": 1}, "or": {"fur": "cotton"}, "count": 2},
 	{"makes": "hoe", "category": "Tools", "needs": {"stick": 4, "stone": 2}},
-	{"makes": "can", "category": "Tools", "needs": {"wood": 3, "stone": 1}},
 	{"makes": "scarecrow", "category": "Structures", "needs": {"stick": 5, "wood": 2, "fur": 2}},
-	{"makes": "bandage", "category": "Medicine", "needs": {"linen": 1}, "count": 2},
+	{"makes": "bandage", "category": "Medicine", "needs": {"herb": 2}, "count": 2},
 ]
 
-## Made at a crafting table: twice as strong, and they last about three times as long.
+const TABLE_CATEGORIES: Array[String] = ["Camp and garden", "Backpacks", "Linen clothes", "Leather clothes", "Iron tools"]
+
+## Made at a crafting table. Iron is twice as strong as stone, and lasts about three times as long; leather is warmer and
+## tougher than linen.
 const TABLE: Array[Dictionary] = [
-	{"makes": "iron_axe", "needs": {"iron": 2, "wood": 1, "hide": 1}},
-	{"makes": "iron_pickaxe", "needs": {"iron": 3, "wood": 1, "hide": 1}},
-	{"makes": "iron_spear", "needs": {"iron": 2, "wood": 1, "hide": 1}},
-	{"makes": "iron_bow", "needs": {"iron": 2, "wood": 2, "pelt": 1}},
-	{"makes": "iron_arrow", "needs": {"iron": 1, "stick": 3, "feather": 2}, "count": 8},
-	{"makes": "iron_hoe", "needs": {"iron": 2, "wood": 2}},
-	{"makes": "iron_rod", "needs": {"iron": 2, "wood": 2}},
-	{"makes": "iron_can", "needs": {"iron": 3}},
+	{"makes": "rod", "category": "Camp and garden", "needs": {"stick": 4, "wood": 1}},
+	{"makes": "can", "category": "Camp and garden", "needs": {"wood": 3, "stone": 1}},
+	{"makes": "tent", "category": "Camp and garden", "needs": {"stick": 6, "wood": 8}},
+	{"makes": "bed", "category": "Camp and garden", "needs": {"wood": 4, "hide": 2, "fur": 2}},
+	{"makes": "carpet", "category": "Camp and garden", "needs": {"linen": 4}},
+	{"makes": "small_backpack", "category": "Backpacks", "needs": {"hide": 2, "stick": 2}},
+	{"makes": "linen_backpack", "category": "Backpacks", "needs": {"linen": 4}},
+	{"makes": "leather_backpack", "category": "Backpacks", "needs": {"leather": 4, "linen": 2}},
+	{"makes": "linen_shirt", "category": "Linen clothes", "needs": {"linen": 3}},
+	{"makes": "linen_trousers", "category": "Linen clothes", "needs": {"linen": 3}},
+	{"makes": "linen_shoes", "category": "Linen clothes", "needs": {"linen": 2}},
+	{"makes": "leather_jacket", "category": "Leather clothes", "needs": {"leather": 3, "linen": 1}},
+	{"makes": "leather_trousers", "category": "Leather clothes", "needs": {"leather": 3, "linen": 1}},
+	{"makes": "leather_boots", "category": "Leather clothes", "needs": {"leather": 2, "linen": 1}},
+	{"makes": "iron_axe", "category": "Iron tools", "needs": {"iron": 2, "wood": 1, "hide": 1}},
+	{"makes": "iron_pickaxe", "category": "Iron tools", "needs": {"iron": 3, "wood": 1, "hide": 1}},
+	{"makes": "iron_spear", "category": "Iron tools", "needs": {"iron": 2, "wood": 1, "hide": 1}},
+	{"makes": "iron_bow", "category": "Iron tools", "needs": {"iron": 2, "wood": 2, "pelt": 1}},
+	{"makes": "iron_arrow", "category": "Iron tools", "needs": {"iron": 1, "stick": 3, "feather": 2}, "count": 8},
+	{"makes": "iron_hoe", "category": "Iron tools", "needs": {"iron": 2, "wood": 2}},
+	{"makes": "iron_rod", "category": "Iron tools", "needs": {"iron": 2, "wood": 2}},
+	{"makes": "iron_can", "category": "Iron tools", "needs": {"iron": 3}},
 ]
 
 ## Melted in a furnace.
@@ -169,25 +180,9 @@ const WEAVE: Array[Dictionary] = [
 	{"makes": "linen", "needs": {"cotton": 2}},
 ]
 
-## Sewn at a loom, right away.
-const SEW: Array[Dictionary] = [
-	{"makes": "linen_shirt", "needs": {"linen": 3}},
-	{"makes": "linen_trousers", "needs": {"linen": 3}},
-	{"makes": "linen_shoes", "needs": {"linen": 2}},
-	{"makes": "linen_backpack", "needs": {"linen": 4}},
-]
-
 ## Tanned on a rack: bark from the wood is what turns a hide into leather.
 const TAN: Array[Dictionary] = [
 	{"makes": "leather", "needs": {"hide": 1, "wood": 1}},
-]
-
-## Sewn at a tanning rack, right away: warmer and tougher than linen.
-const STITCH: Array[Dictionary] = [
-	{"makes": "leather_jacket", "needs": {"leather": 3, "linen": 1}},
-	{"makes": "leather_trousers", "needs": {"leather": 3, "linen": 1}},
-	{"makes": "leather_boots", "needs": {"leather": 2, "linen": 1}},
-	{"makes": "leather_backpack", "needs": {"leather": 4, "linen": 2}},
 ]
 
 ## Brewed in a cauldron, a bottle at a time.
@@ -282,7 +277,7 @@ static func repair_cost(id: String) -> Dictionary:
 	var cost := {}
 	if kind_of(id) == "torch":
 		return cost
-	for recipe: Dictionary in CRAFT + TABLE + SEW + STITCH:
+	for recipe: Dictionary in CRAFT + TABLE:
 		if recipe["makes"] == id:
 			for what: String in recipe["needs"]:
 				if int(recipe["needs"][what]) >= 2:
