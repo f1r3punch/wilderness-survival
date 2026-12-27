@@ -15,6 +15,7 @@ var scenery: Scenery
 var player: Player
 var obstacles: Array[Node3D] = []  # bushes and the campfire
 var structures: Array[Structure] = []
+var sight := Vector3.ZERO  # how far the pointer moves toward the camera for each metre up, set by the game
 var problem := ""  # why it can't go here, or ""
 var _ghost: Structure
 var _opened := {}  # the walls and roofs hidden just now
@@ -39,6 +40,7 @@ func preview(kind: String, aim: Vector3) -> void:
 		_quarters = 0
 		_twist = 0.0
 		add_child(_ghost)
+	var pointed := aim + sight * Candle.HIGH  # what the pointer is on at that height, instead of on the ground
 	# Within reach.
 	var away := Vector2(aim.x - player.position.x, aim.z - player.position.z).limit_length(REACH)
 	aim = Vector3(player.position.x + away.x, 0, player.position.z + away.y)
@@ -53,6 +55,8 @@ func preview(kind: String, aim: Vector3) -> void:
 			problem = _aim_furniture(aim)
 		"rug":
 			problem = _aim_rug(aim)
+		"wall":
+			problem = _aim_wall(pointed)
 		_:
 			problem = _aim_free(aim)
 	_ghost.tint(problem == "")
@@ -262,6 +266,41 @@ func _aim_furniture(aim: Vector3) -> String:
 	if here.x < half.x + 0.28 and here.y < half.y + 0.28:
 		return "You're standing in the way."
 	return ""
+
+
+## On the near side of the wall pointed at, at the height of her eyes. Beside the opening of a window or door.
+func _aim_wall(aim: Vector3) -> String:
+	var best := CLICKS
+	var host: Structure = null
+	for w in _of("edge"):
+		if _flat(w.position, player.position) > REACH:
+			continue
+		var at := w.inside(aim)
+		var x := clampf(at.x, -0.98, 0.98) if w.kind == "wall" else 0.95 * (1.0 if at.x >= 0.0 else -1.0)
+		var d := Vector2(at.x - x, at.y).length()
+		if d < best:
+			best = d
+			host = w
+			var side := 1.0 if w.inside(player.position).y >= 0.0 else -1.0
+			_ghost.position = w.position + w.basis.orthonormalized() * Vector3(x, Candle.HIGH, side * (THICK - 0.008))
+			_ghost.rotation.y = w.rotation.y + (0.0 if side > 0.0 else PI)
+	if host == null:
+		_put_ghost(aim, 1.0)
+		_ghost.position.y += Candle.HIGH
+		return "A candle goes on the wall of a house."
+	for s in _of("wall"):
+		if s.position.distance_to(_ghost.position) < 0.4:
+			return "There's a candle here already."
+	return ""
+
+
+## The wall something hangs on, or null.
+func hung_on(s: Structure) -> Structure:
+	for w in _of("edge"):
+		var at := w.inside(s.position).abs()
+		if at.x < Structure.CELL / 2.0 and at.y < THICK + 0.1:
+			return w
+	return null
 
 
 ## Flat on the boards of a house, out from under the walls. Furniture can stand on it.
@@ -491,9 +530,11 @@ func restore(kind: String, at: Vector3, turned: float, extra: Dictionary) -> voi
 func stuck(s: Structure) -> String:
 	if not s.is_empty():
 		return "Empty the chest first." if s.kind == "chest" else "Take out what's in it first."
+	if s.slot() == "edge" and _of("wall").any(func(c: Structure) -> bool: return hung_on(c) == s):
+		return "Take down the candle first."
 	if s.kind == "floor":
 		for other in structures:
-			if other == s or other.slot() in ["floor", "free"]:
+			if other == s or other.slot() in ["floor", "free", "wall"]:
 				continue
 			if other.slot() == "edge":
 				# A wall shared with the next floor can stay standing on that one.
@@ -543,6 +584,10 @@ func nearest(here: Vector3) -> Structure:
 				var at := s.inside(ahead)
 				d = Vector2(maxf(absf(at.x) - Structure.CELL / 2.0, 0.0), at.y).length()
 				if d > 0.9:
+					continue
+			"wall":
+				d = _flat(s.position, ahead) - 0.75
+				if d > 0.15:
 					continue
 			"rug":
 				var on := s.inside(ahead).abs()
@@ -623,6 +668,9 @@ func _open_up(home: Structure, toward: Vector2) -> void:
 			var facing := across.dot(toward)
 			if absf(facing) > 0.3 and inside_house.call(s.position - Vector3(across.x, 0, across.y) * signf(facing) * 0.6):
 				_opened[s] = true
+	for s in _of("wall"):
+		if _opened.has(hung_on(s)):
+			_opened[s] = true
 
 
 ## Opens up the house the camper is in, and fades any other piece that hides them from the camera.
@@ -637,6 +685,8 @@ func clear_view(camper: Vector3, yaw: float) -> void:
 		_open_up(home, toward)
 	for s in structures:
 		var slot := s.slot()
+		if slot == "wall":
+			s.hide_away(_opened.has(s))
 		if slot != "edge" and slot != "roof":
 			continue
 		s.hide_away(_opened.has(s))

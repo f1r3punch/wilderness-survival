@@ -66,6 +66,18 @@ func outfit() -> Dictionary:
 	return on
 
 
+## The tools in the hotbar that aren't in hand, one of each kind and the iron one if there are two: these show on her.
+func on_show(held: int) -> Array[String]:
+	var best := {}
+	for i in HOTBAR:
+		var kind := Items.kind_of(id_at(i))
+		if kind != "" and i != held and kind != Items.kind_of(id_at(held)) and (not best.has(kind) or Items.is_iron(id_at(i))):
+			best[kind] = id_at(i)
+	var out: Array[String] = []
+	out.assign(best.values())
+	return out
+
+
 ## How much of a whole outfit is being worn, 0 to 1.
 func covered() -> float:
 	var much := 0.0

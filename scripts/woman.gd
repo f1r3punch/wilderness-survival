@@ -10,6 +10,7 @@ const GRIP := Vector3(0.024, -0.070, 0.0)  # middle of the closed fist from the 
 const UPPER := 0.26  # shoulder to elbow
 const LOWER := 0.297  # elbow to the middle of the fist
 const EYES_SHUT := 0.95
+const PACK_TOP := Vector3(0, 1.31, -0.10)  # where a backpack hangs from
 const STRAPS := {"undershirt": "worn_straps", "linen_shirt": "linen_straps", "leather_jacket": "leather_straps"}
 
 ## Things done with both hands on the tool. The poses say where along it the left one holds.
@@ -29,6 +30,8 @@ var _palm_up := 0.0
 var _tail := Vector2.ZERO
 var _tail_speed := Vector2.ZERO
 var _hips_y := 0.93
+var _thighs := {"r": 0.0, "l": 0.0}
+var outfit := {}
 
 
 func _ready() -> void:
@@ -36,6 +39,7 @@ func _ready() -> void:
 	var shape := model.instantiate()
 	add_child(shape)
 	_bones = shape.find_children("*", "Skeleton3D", true, false)[0]
+	_free_packs()
 	for i in _bones.get_bone_count():
 		var id := _bones.get_bone_name(i)
 		var rest := _bones.get_bone_global_rest(i)
@@ -47,9 +51,52 @@ func _ready() -> void:
 	wear({})
 
 
+## Gives the backpacks a bone of their own, so they can sway on her back while the straps stay put.
+func _free_packs() -> void:
+	var chest := _bones.get_bone_global_rest(_bones.find_bone("chest"))
+	_bones.add_bone("pack")
+	var bone := _bones.find_bone("pack")
+	var here := Transform3D(chest.basis, PACK_TOP)
+	_bones.set_bone_parent(bone, _bones.find_bone("chest"))
+	_bones.set_bone_rest(bone, chest.affine_inverse() * here)
+	_bones.reset_bone_pose(bone)
+	for mesh: MeshInstance3D in _bones.find_children("*backpack", "MeshInstance3D", true, false):
+		var skin: Skin = mesh.skin.duplicate()
+		for i in skin.get_bind_count():
+			if skin.get_bind_name(i) == &"chest":
+				skin.set_bind_pose(i, here.affine_inverse() * chest * skin.get_bind_pose(i))
+				skin.set_bind_name(i, &"pack")
+		mesh.skin = skin
+
+
+## The backpack turned a little on her back, and riding `up` or down.
+func sway_pack(way: Basis, up: float) -> void:
+	_face("pack", way)
+	_bones.set_bone_pose_position(_index["pack"], _bones.get_bone_rest(_index["pack"]).origin + (_turned["chest"] as Basis).inverse() * Vector3(0, up, 0))
+
+
+## Where a spot on her body is now. It's given as it is when she stands straight.
+func spot(bone: String, at: Vector3) -> Vector3:
+	return (_at[bone] as Vector3) + (_now[bone] as Basis) * (at - (_rest[bone] as Vector3))
+
+
+func rest(bone: String) -> Vector3:
+	return _rest[bone]
+
+
+func turned(bone: String) -> Basis:
+	return _now[bone]
+
+
+## How far a thigh is swung: forward is negative.
+func thigh(side: String) -> float:
+	return _thighs[side]
+
+
 ## Shows her in these clothes: part of the body -> item. Where she wears nothing she has her old T-shirt and
 ## shorts, and bare feet. Skin that would be under something thick isn't drawn at all.
-func wear(outfit: Dictionary) -> void:
+func wear(clothes: Dictionary) -> void:
+	outfit = clothes
 	if model != MODEL:
 		return
 	var body: String = outfit.get("body", "undershirt")
@@ -111,11 +158,12 @@ func bend(who: Camper, pose: Dictionary, delta: float, speed: float, blink: bool
 	var tall := {}
 	for k: String in ["r", "l"]:
 		var side := -1.0 if k == "r" else 1.0
-		var open := _turn(0, side * 0.10, side * 0.025 - float(pose["x"]) / 0.845)
+		var open := _turn(0, side * 0.10, side * (0.025 - float(pose["in"])) - float(pose["x"]) / 0.845)
 		var thigh := open * _turn(pose["h" + k])
 		var shin := open * _turn(pose["h" + k] + pose["k" + k])
 		legs[k] = [thigh, shin, open]
 		tall[k] = -(thigh * (_rest["knee_r"] - _rest["leg_r"]) + shin * (_rest["foot_r"] - _rest["knee_r"])).y
+	var toes: float = pose["toes"]
 	var most := maxf(tall["r"], tall["l"])
 	var under := 0.0
 	for k: String in ["r", "l"]:
@@ -123,6 +171,8 @@ func bend(who: Camper, pose: Dictionary, delta: float, speed: float, blink: bool
 		var lifted := smoothstep(0.02, 0.16, most - tall[k])
 		var pitch := maxf(slope - 0.5, 0.0) + minf(slope + 0.35, 0.0) * 0.6
 		pitch = lerpf(pitch, clampf(slope * 0.75, -0.25, 1.0), lifted)
+		pitch -= toes * 0.55 * smoothstep(0.24, 0.50, -slope)  # toes up as the heel comes down
+		_thighs[k] = pose["h" + k]
 		var foot: Basis = (legs[k][2] as Basis) * _turn(pitch)
 		legs[k].append(foot)
 		for sole: Vector3 in [Vector3(0, -0.085, -0.06), Vector3(0, -0.085, 0.115)]:

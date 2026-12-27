@@ -86,6 +86,7 @@ const INFO := {
 	"tanning_rack": {"name": "Tanning rack", "structure": true},
 	"cauldron": {"name": "Cauldron", "structure": true},
 	"carpet": {"name": "Cozy carpet", "structure": true},
+	"candle": {"name": "Wall candle", "structure": true},
 	"coin": {"name": "Coin", "keep": true},
 	"bag": {"name": "Your things"},
 }
@@ -103,7 +104,6 @@ const SELL: Array[Dictionary] = [
 const BUY: Array[Dictionary] = [
 	{"id": "carrot_seed", "count": 1, "coins": 5}, {"id": "potato_seed", "count": 1, "coins": 5}, {"id": "pumpkin_seed", "count": 1, "coins": 5},
 	{"id": "cotton_seed", "count": 1, "coins": 5},
-	{"id": "stick", "count": 1, "coins": 5}, {"id": "wood", "count": 1, "coins": 7}, {"id": "stone", "count": 1, "coins": 7},
 	{"id": "iron_ore", "count": 1, "coins": 15},
 	{"id": "bandage", "count": 1, "coins": 15}, {"id": "potion", "count": 1, "coins": 20},
 ]
@@ -140,6 +140,7 @@ const CRAFT: Array[Dictionary] = [
 	{"makes": "roof_peak", "category": "House", "needs": {"wood": 2, "stick": 1}},
 	{"makes": "roof_point", "category": "House", "needs": {"wood": 2, "stick": 1}},
 	{"makes": "roof_flat", "category": "House", "needs": {"wood": 2}},
+	{"makes": "candle", "category": "House", "needs": {"wood": 1, "stick": 1, "fur": 1}, "or": {"fur": "cotton"}, "count": 2},
 	{"makes": "hoe", "category": "Tools", "needs": {"stick": 4, "stone": 2}},
 	{"makes": "can", "category": "Tools", "needs": {"wood": 3, "stone": 1}},
 	{"makes": "scarecrow", "category": "Structures", "needs": {"stick": 5, "wood": 2, "fur": 2}},

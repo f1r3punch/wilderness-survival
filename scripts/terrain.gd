@@ -370,6 +370,11 @@ func _chunk(corner: Vector2, material: Material) -> void:
 	_chunks[corner] = ground
 
 
+## How bright the snow sparkles.
+func glitter(much: float) -> void:
+	_material.set_shader_parameter("snow_light", much)
+
+
 func _ready() -> void:
 	_material.shader = preload("res://shaders/ground.gdshader")
 	var across := int(HALF * 2.0 / CHUNK)

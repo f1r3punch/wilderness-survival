@@ -12,7 +12,7 @@ const RISE := 1.3  # how much a sloped roof climbs over one square
 const CHEST_SLOTS := 16
 
 ## slot = how it's placed: "free" anywhere, "floor" next to other floors, "edge" on the side of a floor,
-## "roof" above a floor, "furniture" on a floor or the ground, "rug" flat on a floor, under everything else.
+## "wall" hung on a wall, "roof" above a floor, "furniture" on a floor or the ground, "rug" flat on a floor, under everything else.
 ## footprint = how much room it needs (metres from its middle). half = half its width and length.
 const KINDS := {
 	"tent": {"slot": "free", "footprint": 1.45, "spawn": true},
@@ -26,6 +26,7 @@ const KINDS := {
 	"cauldron": {"slot": "furniture", "footprint": 0.85, "half": Vector2(0.64, 0.64)},
 	"carpet": {"slot": "rug", "footprint": 1.0, "half": Vector2(1.13, 0.71)},
 	"scarecrow": {"slot": "free", "footprint": 0.5},
+	"candle": {"slot": "wall", "footprint": 0.05},
 	"floor": {"slot": "floor", "footprint": 1.75},
 	"wall": {"slot": "edge", "footprint": 1.3},
 	"window": {"slot": "edge", "footprint": 1.3},
@@ -66,6 +67,7 @@ var _brew: StandardMaterial3D  # what's in a cauldron
 var _embers: StandardMaterial3D
 var _puffs: Array[GPUParticles3D] = []
 var _glow: OmniLight3D
+var _candle: Candle
 
 
 static func slot_of(what: String) -> String:
@@ -182,6 +184,8 @@ func hide_away(on: bool) -> void:
 		return
 	hidden = on
 	_body.visible = not on
+	if _candle:  # its light stays in the room
+		_candle.show_flame(not on)
 	if _door:
 		_door.visible = not on
 	if slot() == "edge":
@@ -312,6 +316,9 @@ func _build() -> void:
 		add_child(_door)
 	if kind == "cauldron":
 		_fill_pot()
+	if kind == "candle" and not ghost:
+		_candle = Candle.new()
+		add_child(_candle)
 	if ghost:
 		var paint := _mat(Color.WHITE)
 		_body.material_override = paint
@@ -378,6 +385,8 @@ func _pieces() -> Array:
 			return _furnace_pieces()
 		"scarecrow":
 			return _scarecrow_pieces()
+		"candle":
+			return Candle.pieces()
 	return _roof_pieces()
 
 

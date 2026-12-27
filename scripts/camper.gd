@@ -6,6 +6,7 @@ extends Node3D
 ## bones), and the trader is the man from make_trader.py, moved the same way.
 
 signal footstep(running: bool)
+signal rattled(what: String, hard: float)  # something she carries knocked against her
 
 ## Joint angles in radians. Forward is negative for arms and hips; knees and lean bend positive.
 ## ar/al = arm lift, er/el = elbow, or/ol = arm out to the side, yr/yl = arm across the body,
@@ -14,7 +15,7 @@ signal footstep(running: bool)
 ## ahead), edge = the blade turned to her left, slide = the right hand up the handle, along = where the left hand holds it.
 const REST := {"ar": 0.0, "al": 0.0, "er": -0.15, "el": -0.15, "or": 0.0, "ol": 0.0, "yr": 0.0, "yl": 0.0,
 		"hr": 0.0, "hl": 0.0, "kr": 0.0, "kl": 0.0, "fr": 0.0, "fl": 0.0, "sink": 0.0, "lean": 0.0, "twist": 0.0, "roll": 0.0,
-		"nod": 0.0, "look": 0.0, "y": 0.0, "z": 0.0, "x": 0.0, "tool": 0.3, "edge": 0.0, "slide": 0.0, "along": -0.15}
+		"nod": 0.0, "look": 0.0, "in": 0.0, "toes": 0.0, "y": 0.0, "z": 0.0, "x": 0.0, "tool": 0.3, "edge": 0.0, "slide": 0.0, "along": -0.15}
 
 ## Each action: how long it takes, and poses at points through it (0 to 1). The pose marked "hit" is the
 ## moment it lands: she speeds up into it and stops dead, and passes smoothly through all the others.
@@ -103,12 +104,16 @@ const ACTIONS := {
 ## they land: a walk, an easy jog (her usual pace) and a sprint. Measured on her model.
 ## speed in metres a second, seconds for a whole stride, how far a planted foot goes back under her, how much of that is
 ## in front of her, how high her heel comes up behind, how high the hips ride above the ankles, how much they dip on
-## each foot and rise between, forward lean, arm swing, elbows, twist, sway from foot to foot.
+## each foot and rise between when running, how much they rise over a planted leg when walking, forward lean, arm swing,
+## how far that swing is shifted forward, elbows, how much they fold on the way up, twist, sway from foot to foot, how far
+## the feet come in under her, how much the toes are up as a heel lands.
+## The walk is taken from the user's sample video: a long straight step onto the heel, tallest as the legs pass, arms low and loose.
 const GAITS: Array[Dictionary] = [
-	{"speed": 0.2, "time": 1.25, "travel": 0.16, "front": 0.5, "lift": 0.05, "hips": 0.838, "dip": 0.0, "lean": 0.02, "arms": 0.10, "elbow": -0.25, "twist": 0.04, "sway": 0.020},
-	{"speed": 1.5, "time": 0.98, "travel": 0.68, "front": 0.50, "lift": 0.12, "hips": 0.830, "dip": 0.0, "lean": 0.05, "arms": 0.40, "elbow": -0.38, "twist": 0.13, "sway": 0.026},
-	{"speed": 4.0, "time": 0.66, "travel": 0.74, "front": 0.41, "lift": 0.29, "hips": 0.785, "dip": 0.050, "lean": 0.15, "arms": 0.62, "elbow": -1.35, "twist": 0.20, "sway": 0.014},
-	{"speed": 6.8, "time": 0.50, "travel": 0.80, "front": 0.38, "lift": 0.46, "hips": 0.770, "dip": 0.060, "lean": 0.30, "arms": 0.92, "elbow": -1.55, "twist": 0.27, "sway": 0.008}]
+	{"speed": 0.2, "time": 1.25, "travel": 0.16, "front": 0.5, "lift": 0.05, "hips": 0.836, "dip": 0.0, "rise": 0.002, "lean": 0.01, "arms": 0.08, "ahead": 0.0, "elbow": -0.25, "fold": 0.05, "twist": 0.04, "sway": 0.020, "in": 0.0, "toes": 0.2},
+	{"speed": 1.2, "time": 1.04, "travel": 0.62, "front": 0.50, "lift": 0.13, "hips": 0.812, "dip": 0.0, "rise": 0.014, "lean": 0.02, "arms": 0.28, "ahead": -0.04, "elbow": -0.27, "fold": 0.14, "twist": 0.11, "sway": 0.024, "in": 0.030, "toes": 0.8},
+	{"speed": 2.18, "time": 0.82, "travel": 0.86, "front": 0.50, "lift": 0.17, "hips": 0.783, "dip": 0.0, "rise": 0.030, "lean": 0.04, "arms": 0.40, "ahead": -0.05, "elbow": -0.33, "fold": 0.22, "twist": 0.17, "sway": 0.022, "in": 0.045, "toes": 1.0},
+	{"speed": 4.0, "time": 0.66, "travel": 0.76, "front": 0.43, "lift": 0.29, "hips": 0.785, "dip": 0.050, "rise": 0.0, "lean": 0.14, "arms": 0.60, "ahead": 0.07, "elbow": -1.40, "fold": 0.28, "twist": 0.20, "sway": 0.014, "in": 0.045, "toes": 0.7},
+	{"speed": 6.8, "time": 0.50, "travel": 0.86, "front": 0.42, "lift": 0.46, "hips": 0.772, "dip": 0.058, "rise": 0.0, "lean": 0.27, "arms": 0.95, "ahead": 0.10, "elbow": -1.55, "fold": 0.38, "twist": 0.28, "sway": 0.008, "in": 0.055, "toes": 0.6}]
 const PACE := 4.2 / 1.06  # metres a second, on her own scale, at `speed` 1
 const THIGH := 0.43
 const SHIN := 0.415
@@ -149,6 +154,8 @@ var _going := 0.0  # `speed` a moment ago
 var _surge := 0.0  # speeding up (+) or slowing down (-)
 var _from := REST.duplicate()  # the pose an action started in
 var _woman := Woman.new()
+var landed_on := "l"  # which foot came down last
+var gear := Gear.new()  # tools on her back and hips
 var _give := 0.0  # knees giving under her (up to about 1) and springing back, on every step and landing
 var _give_speed := 0.0
 var _was_going := 0.0
@@ -169,7 +176,20 @@ func _ready() -> void:
 	_woman.add_child(hand)
 	_woman.add_child(off_hand)
 	_woman.add_child(forearm)
+	_woman.add_child(gear)
+	gear.woman = _woman
+	gear.rattled.connect(rattled.emit)
 	_woman.wear(outfit)
+
+
+## Where a foot is now, in the world.
+func foot(side: String) -> Vector3:
+	return _woman.global_transform * _woman.spot("foot_" + side, _woman.rest("foot_" + side) + Vector3(0, 0, 0.05))
+
+
+## Shows these tools on her back and hips.
+func carry(ids: Array) -> void:
+	gear.carry(ids)
 
 
 ## Coming down on her feet: `hard` is 1 for a whole jump.
@@ -234,6 +254,7 @@ func animate(delta: float, speed: float, running: bool, yaw: float) -> void:
 	var tilt := Vector3(clampf(_surge * 0.030, -0.13, 0.15), 0.0, clampf(_turn * 0.038 * minf(speed, 1.4), -0.30, 0.30))
 	_woman.rotation = _woman.rotation.lerp(tilt * (0.4 if airborne else 1.0), 1.0 - exp(-10.0 * delta))
 	_woman.bend(self, _springy(delta, speed), delta, clampf(speed, 0.0, 1.0), _blink < 0.0)
+	gear.swing(delta)
 
 
 ## The pose with some give in it: knees, back, arms and head soak up each step and landing, and bounce back.
@@ -321,9 +342,11 @@ static func _leg(g: Dictionary, pace: float, at: float, height: float) -> Vector
 		y = heel * smoothstep(0.55, 1.0, t)
 	else:
 		var t := (at - down) / (1.0 - down)
+		var walks := 1.0 - smoothstep(2.5, 4.0, pace)
+		t += walks * 0.45 * t * (1.0 - t)  # walking, the leg swings out early and nearly straight, ready for the heel
 		var back := -travel / down * (1.0 - down) * 0.5
 		z = hermite(front - travel, front, back, back, t)
-		y = heel * (1.0 - smoothstep(0.0, 0.8, t)) + float(g["lift"]) * sin(PI * pow(t, 0.72))
+		y = heel * (1.0 - smoothstep(0.0, 0.8, t)) + float(g["lift"]) * sin(PI * pow(t, lerpf(0.72, 0.55, walks)))
 	return bent(z, height - y)
 
 
@@ -380,7 +403,9 @@ func _moving_pose(delta: float, speed: float, running: bool) -> Dictionary:
 	if speed > 0.03:
 		_stride += TAU * delta / float(g["time"])
 	if go > 0.5 and not airborne and floorf(before / PI + 0.5) != floorf(_stride / PI + 0.5):
+		landed_on = "r" if posmod(floori(_stride / PI + 0.5), 2) == 1 else "l"
 		footstep.emit(running)
+		gear.step(running)
 	var s := sin(_stride)
 	var through := fposmod((_stride - PI / 2) / TAU, 1.0)  # since the right foot landed
 	var half := fposmod(through * 2.0, 1.0) * 0.5  # since either foot landed
@@ -388,11 +413,14 @@ func _moving_pose(delta: float, speed: float, running: bool) -> Dictionary:
 	var bob := -float(g["dip"]) * sin(PI * minf(half / minf(down, 0.5), 1.0))
 	if down < 0.5 and half > down:  # neither foot is on the ground
 		bob = float(g["dip"]) * 0.8 * sin(PI * (half - down) / (0.5 - down))
+	bob -= float(g["rise"]) * cos(TAU * 2.0 * (half - 0.03))  # walking: lowest just as a foot lands, tallest as the legs pass
 	hips = (float(g["hips"]) + bob + 0.085) * go
 	for k: String in ["r", "l"]:
 		var leg := _leg(g, pace, through if k == "r" else fposmod(through + 0.5, 1.0), float(g["hips"]) + bob)
 		p["h" + k] = leg.x * go
 		p["k" + k] = leg.y * go
+	p["in"] = float(g["in"]) * go
+	p["toes"] = float(g["toes"]) * go
 	p["x"] -= float(g["sway"]) * sin(TAU * through) * go
 	p["lean"] = float(g["lean"]) * go
 	p["twist"] = p["twist"] - s * float(g["twist"]) * go
@@ -402,18 +430,20 @@ func _moving_pose(delta: float, speed: float, running: bool) -> Dictionary:
 	# Arms swing from the shoulder a touch behind the legs, further back than forward; elbows fold on the way up.
 	var late := sin(_stride - 0.25)
 	var swing := float(g["arms"]) * go
-	var fold := smoothstep(1.5, 4.0, pace)
+	var fold := smoothstep(2.5, 4.0, pace)
 	for k: String in ["r", "l"]:
 		var way := late if k == "r" else -late
-		p["a" + k] += (way + 0.12 * fold) * swing
-		p["e" + k] = lerpf(p["e" + k], float(g["elbow"]) + way * lerpf(0.16, 0.30, fold), go)
+		p["a" + k] += way * swing + float(g["ahead"]) * go
+		# The forearm trails the upper arm a little, so the hands never move like a machine's.
+		var lag := sin(_stride - 0.25 - lerpf(0.55, 0.2, fold)) * (1.0 if k == "r" else -1.0)
+		p["e" + k] = lerpf(p["e" + k], float(g["elbow"]) + lag * float(g["fold"]), go)
 		p["y" + k] = (0.28 * fold * (0.5 - way * 0.5) + 0.06) * go * (1.0 if k == "r" else -1.0)  # hands come in toward the middle in front
-		p["o" + k] = lerpf(p["o" + k], 0.10 + 0.05 * fold, go)
+		p["o" + k] = lerpf(p["o" + k], 0.10 + 0.05 * fold, go) + (0.09 if gear.on_hips() else 0.0)  # clear of what hangs there
 
 	# Carrying things.
 	if tool_kind != "":
-		p["ar"] = -0.30 + s * swing * 0.35
-		p["er"] = -0.95
+		p["ar"] = lerpf(-0.30, -0.20, go * (1.0 - fold)) + s * swing * 0.35
+		p["er"] = lerpf(-0.95, -0.80, go * (1.0 - fold))
 		p["tool"] = 0.12 if tool_kind == "spear" else 0.35
 		p["tool"] += sin(_stride * 2.0) * 0.05 * go
 		if tool_kind == "torch":  # held up and out, away from her face

@@ -3,10 +3,12 @@ extends CharacterBody3D
 ## Moves the camper around. Camper does the animating.
 
 signal stepped(ground: String, running: bool)
+signal trod(ground: String, running: bool, side: String)  # the same, and which foot, for Footsteps
 signal jumped
 signal landed(ground: String)
 
-const SPEED := 4.2
+const SPEED := 4.2  # metres a second that count as 1 for Camper; running is this times the run_speed slider
+const WALK := 0.55  # and walking this much of it
 const LIMIT := 80.0
 const JUMP := 4.9  # clears logs, stumps and small rocks (about 80 cm)
 const SWINGS := {"axe": "chop", "pickaxe": "mine", "spear": "thrust", "rod": "cast", "bow": "shoot", "hoe": "hoe", "can": "pour", "torch": "chop"}
@@ -35,7 +37,6 @@ var _held_id := ""
 var _on_boards := false
 var _on_ice := false  # out on the frozen pond
 var ice := false  # the pond is hard enough to walk on; set by Weather
-var _dust: GPUParticles3D
 var _splash: GPUParticles3D
 
 
@@ -52,7 +53,6 @@ func _ready() -> void:
 	add_to_group("camper")
 	add_child(body)
 	body.footstep.connect(_on_footstep)
-	_dust = _puff(Color(0.72, 0.60, 0.42), 0.32, Vector3(0, 0.3, 0))
 	_splash = _puff(Color(0.90, 0.97, 1.0), 0.16, Vector3(0, -6.0, 0))
 	_drops = _puff(Color(0.75, 0.06, 0.05), 0.075, Vector3(0, -7.0, 0))
 	_drops.position.y = 0.95
@@ -83,7 +83,7 @@ func _physics_process(delta: float) -> void:
 		input = Vector2.ZERO
 	var dir := Vector3(input.x, 0, input.y).rotated(Vector3.UP, camera_yaw)
 	running = Input.is_action_pressed("run") and dir.length() > 0.1
-	var pace := SPEED * speed_scale * (Tuning.num("run_speed") if running else 1.0)
+	var pace := SPEED * speed_scale * (Tuning.num("run_speed") if running else WALK)
 	var grip := (22.0 if dir.length() > 0.1 else 27.0) * delta  # a moment to get going and to stop
 	velocity.x = move_toward(velocity.x, dir.x * pace, grip)
 	velocity.z = move_toward(velocity.z, dir.z * pace, grip)
@@ -91,7 +91,6 @@ func _physics_process(delta: float) -> void:
 	if grounded and (_leapt or _air > 0.25) and velocity.y <= 0.0:
 		landed.emit(ground_kind())
 		body.land(1.0 if _leapt else 0.6)
-		_dust.restart()
 		_leapt = false
 	_air = 0.0 if grounded else _air + delta
 	velocity.y = -1.0 if grounded else velocity.y - (15.0 if velocity.y > 0.0 else 21.0) * delta
@@ -141,6 +140,10 @@ func jump() -> void:
 		_wants_jump = 0.12
 
 
+func on_ice() -> bool:
+	return _on_ice
+
+
 func indoors() -> bool:
 	return _on_boards and not _on_ice
 
@@ -155,10 +158,9 @@ func ground_kind() -> String:
 func _on_footstep(is_running: bool) -> void:
 	var ground := ground_kind()
 	stepped.emit(ground, is_running)
+	trod.emit(ground, is_running, body.landed_on)
 	if ground == "water":
 		_splash.restart()
-	elif is_running:
-		_dust.restart()
 
 
 func hold(id: String) -> void:

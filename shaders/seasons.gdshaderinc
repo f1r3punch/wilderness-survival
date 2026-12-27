@@ -6,7 +6,10 @@ global uniform vec4 season_grass;   // colour the grass turns, and how much of i
 global uniform vec4 season_leaf;    // the same for the leaves of trees that lose them
 
 float season_hash(vec2 c) {
-	return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453);
+	// No sin() here: some graphics cards round it differently from one square to the next, which showed as hard edges.
+	vec3 p = fract(c.xyx * 0.1031);
+	p += dot(p, p.yzx + 33.33);
+	return fract((p.x + p.y) * p.z);
 }
 
 float season_noise(vec2 p) {

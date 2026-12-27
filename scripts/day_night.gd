@@ -88,6 +88,19 @@ func set_time(to: float) -> void:
 	_paint()
 
 
+## Which way the sun (or the moon) is, and its colour and the haze's: for the sunbeams and the mist.
+func sun_way() -> Vector3:
+	return _light.global_basis.z
+
+
+func sun_color() -> Color:
+	return _light.light_color
+
+
+func haze() -> Color:
+	return _env.fog_light_color
+
+
 func is_night() -> bool:
 	return time > NIGHT and time < 0.97
 
@@ -124,6 +137,7 @@ func _paint() -> void:
 	_env.fog_light_color = _env.fog_light_color.lerp(grey, clouds * 0.85)
 	_env.fog_depth_begin = lerpf(30.0, 20.0, clouds)
 	_env.fog_depth_end = lerpf(80.0, 62.0, clouds)
+	Candle.dark = maxf(darkness(), clouds * 0.35)
 	if absf(time - _sky_at) > 0.003 or absf(clouds - _grey_at) > 0.04:
 		_sky_at = time
 		_grey_at = clouds

@@ -467,6 +467,8 @@ func _run() -> void:
 		await _healing(inv)
 	if part in ["all", "cotton"]:
 		await _cotton(inv)
+	if part in ["all", "effects"]:
+		await _effects(inv)
 	if part in ["all", "packs"]:
 		await _packs(inv)
 	if part in ["all", "clothes"]:
@@ -1527,6 +1529,27 @@ func _house(inv) -> void:
 	_check(roofs.all(func(s): return not s._body.visible) and not door._body.visible, "indoors, the roof and front walls are out of the way")
 	var far_wall = b._at("edge", f.position + back)
 	_check(far_wall._body.visible, "the far wall stays")
+	# A candle on the wall lights the room after dark.
+	_check(Items.CRAFT.any(func(r): return r["makes"] == "candle"), "candles can be made")
+	_check(await _build("candle", f.position + back * 0.9 + side * 0.2), "a candle goes on the wall")
+	var candle = b.structures.back()
+	_check(candle.position.y > f.position.y + 1.2 and b.hung_on(candle) == far_wall, "up on the far wall")
+	_check(candle.basis.z.dot(-back.normalized()) > 0.99, "facing into the room")
+	_check(not await _build("candle", candle.position), "two don't go in the same place")
+	inv.remove("candle", 1)
+	_check(b.stuck(far_wall) != "", "the wall can't go while a candle hangs on it")
+	var by_day: float = _game.day.time
+	await _wait(1.2)
+	await _shot("h_candle_day.png")
+	_game.day.set_time(0.85)
+	await _wait(0.6)
+	_check(candle._candle._light.light_energy > 1.2, "and it shines at night")
+	await _shot("h_candle.png")
+	_game._zoom = 0.45
+	await _wait(1.0)
+	await _shot("h_candle_near.png")
+	_game._zoom = 1.0
+	_game.day.set_time(by_day)
 	_game.turn_view(-_game._yaw)
 	await _wait(0.3)
 	Input.action_press("camera_left")
@@ -2113,6 +2136,8 @@ func _farming(inv) -> void:
 		await _press(KEY_F)
 		await _wait(0.6)
 	_check(inv.count("carrot") == 3 and inv.count("potato") == 3 and inv.count("pumpkin") == 2, "vegetables picked")
+	var back := [inv.count("carrot_seed") - 1, inv.count("potato_seed"), inv.count("pumpkin_seed")]
+	_check(back.all(func(n): return n >= 1 and n <= 3), "each plant gives 1 to 3 seeds back %s" % [back])
 	_check(plot.plant == "" and farm.plots.size() == 3, "the soil stays after picking")
 	await _press(KEY_TAB)
 	await _wait(0.2)
@@ -2175,6 +2200,7 @@ func _trading(inv) -> void:
 	inv.add("wood", 3)
 	inv.add("steak", 1)
 	inv.add("hide", 1)
+	_check(not Items.BUY.any(func(b): return b["id"] in ["stick", "stone", "wood"]), "he doesn't sell sticks, stones or wood")
 	_check(not _game.map.seen(Trader.SPOT.x, Trader.SPOT.y), "the trader isn't on the map yet")
 	for i in [1, 3, 6]:
 		var on_road: Vector2 = Terrain.ROAD[i]
@@ -2854,6 +2880,134 @@ func _torches(inv) -> void:
 
 ## The workshop with the big iPad button.
 ## The seasons, rain and snow, and keeping warm.
+## What she carries shows on her and swings, her feet mark the ground, and the forest is alive.
+func _effects(inv) -> void:
+	inv = _game.inventory
+	var w = _game.weather
+	var day = _game.day
+	var player = _game.player
+	var amb = _game.ambience
+	var steps = _game.footsteps
+	var gear = player.body.gear
+	_empty(inv)
+	_game.hunting.bear._calm = 900.0
+	day.stopped = true
+	w.held = true
+	var each := Tuning.num("season_days")
+	day.days = int(each + 1)
+	day.set_time(0.35)
+	await _go(_ground(3.0, 12.0))
+	# Tools on her back and hips.
+	var carried := ["axe", "iron_pickaxe", "spear", "bow", "iron_axe", "torch"]
+	for i in carried.size():
+		inv.slots[i] = {"id": carried[i], "count": 1}
+	inv.slots[inv.WORN["back"]] = {"id": "leather_backpack", "count": 1}
+	inv.changed.emit()
+	_game.hud.select(7)
+	await _wait(0.5)
+	_check(gear.hanging.has("back_a") and gear.hanging["back_a"].id == "spear" and gear.hanging["back_b"].id == "bow", "the spear and the bow are crossed on her back")
+	_check(gear.hanging["hip_l"].id == "iron_axe" and gear.hanging["hip_r"].id == "iron_pickaxe", "the best axe and pickaxe hang at her hips")
+	_check(gear.hanging.has("pack"), "and the backpack is on")
+	_game.hud.select(2)
+	await _wait(0.2)
+	_check(not gear.hanging.has("back_a") and player._tool != null, "the spear is off her back while it's in her hand")
+	_game.hud.select(7)
+	await _wait(0.6)
+	var still: Vector3 = gear.hanging["hip_l"].way
+	var from: Vector3 = player.position
+	var most := 0.0
+	var pack_most := 0.0
+	_game._zoom = 0.45
+	Input.action_press("move_right")
+	await _wait(1.6)
+	var walked: float = Vector2(player.velocity.x, player.velocity.z).length()
+	await _shot("e1_walk.png")
+	Input.action_press("run")
+	for i in 24:
+		await _wait(0.05)
+		most = maxf(most, still.angle_to(gear.hanging["hip_l"].way))
+		pack_most = maxf(pack_most, absf(gear._bob))
+	await _shot("e2_run.png")
+	Input.action_release("run")
+	Input.action_release("move_right")
+	_check(absf(walked - Player.SPEED * Player.WALK) < 0.3, "she walks at a stroll (%.1f m/s)" % walked)
+	_check(most > 0.10 and pack_most > 0.002, "things swing as she goes (%.2f, pack %.3f)" % [most, pack_most])
+	await _wait(3.0)
+	_check(still.angle_to(gear.hanging["hip_l"].way) < 0.15, "and settle when she stops")
+	await _shot("e3_stand.png")
+	# Footprints.
+	for place in [["sand", Vector2(-8.0, 5.4), 0.0], ["snow", Vector2(3.0, 12.0), 1.0]]:
+		w.snow = place[2]
+		await _go(_ground(place[1].x, place[1].y))
+		await _wait(0.4)
+		var before: int = steps.shown
+		Input.action_press("move_right")
+		for i in 12:
+			await _wait(0.1)
+			if i == 9:
+				await _shot("e4_%s.png" % place[0])
+		Input.action_release("move_right")
+		await _wait(0.4)
+		_check(steps.shown > before and steps._sorts.has(place[0]), "she leaves prints in the %s (%d)" % [place[0], steps.shown])
+	day.days = int(3 * each + 1)
+	w.ice = 1.0
+	day.set_time(0.3)
+	_game._zoom = 0.7
+	Input.action_press("move_left")
+	Input.action_press("run")
+	await _wait(1.4)
+	await _shot("e5_snow_run.png")
+	Input.action_release("move_left")
+	Input.action_release("run")
+	await _wait(1.5)
+	_check(amb.powder > 0.2 and amb._powder.emitting and amb.wings < 0.01, "powder blows over the snow, and the butterflies are gone")
+	await _shot("e6_winter.png")
+	w.snow = 0.0
+	w.ice = 0.0
+	# The rest of the year.
+	_game._zoom = 1.0
+	day.days = int(1)
+	day.set_time(0.03)
+	await _go(_ground(-3.0, 3.6))
+	await _wait(4.0)
+	_check(amb.mist > 0.8 and amb._mist.visible and amb.beams > 0.4 and amb._beams.visible, "mist and sunbeams at dawn")
+	await _shot("e7_dawn.png")
+	day.set_time(0.3)
+	await _wait(4.0)
+	_check(amb.petals > 0.8 and amb._petals.emitting and not amb._leaves.emitting, "petals drift about in spring")
+	_check(amb._fliers.visible and amb._flies.filter(func(f): return f["at"] != Vector3.INF).size() > 5 and amb.mist < 0.01, "butterflies are out, and the mist has gone")
+	await _shot("e8_spring.png")
+	var near_one = amb._flies.filter(func(f): return f["at"] != Vector3.INF)[0]["at"]
+	await _go(_ground(near_one.x, near_one.z + 2.0))
+	_game._zoom = 0.4
+	await _wait(1.2)
+	await _shot("e9_butterfly.png")
+	_game._zoom = 0.9
+	day.days = int(each + 1)
+	day.set_time(0.55)
+	await _go(_ground(6.0, 9.0))
+	await _wait(4.0)
+	_check(amb.pollen > 0.3 and amb._pollen.emitting, "pollen floats in the summer sun")
+	await _shot("e10_summer_evening.png")
+	day.days = int(2 * each + 1)
+	day.set_time(0.35)
+	await _wait(3.0)
+	_check(amb.leaves > 0.8 and amb._leaves.emitting and not amb._petals.emitting, "leaves come down in autumn")
+	await _shot("e11_autumn.png")
+	w.change("rain")
+	w.strength = 1.0
+	w.wet = 1.0
+	await _wait(1.5)
+	_check(amb.splashes > 0.8 and amb._rain.visible and amb.wings < 0.01, "rain splashes on the ground")
+	_game._zoom = 0.55
+	await _wait(1.2)
+	await _shot("e12_rain.png")
+	w.change("")
+	w.strength = 0.0
+	w._last = ""
+	w.wet = 0.0
+
+
 func _weather(inv) -> void:
 	inv = _game.inventory
 	var w = _game.weather

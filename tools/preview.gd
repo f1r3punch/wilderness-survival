@@ -91,7 +91,7 @@ func _run() -> void:
 					her._glance_wait = 9.0
 					if what == "land" and n == 57 - k * 4:
 						her.land(1.0)
-					her.animate(0.016, 0.0 if what not in ["walk", "run"] else 1.0 if what == "walk" else 1.7, what == "run", 0.0)
+					her.animate(0.016, 0.0 if what not in ["walk", "run"] else Player.WALK if what == "walk" else 1.7, what == "run", 0.0)
 		ids = []
 	if not ids.is_empty() and ids[0] == "outfits":  # each piece with others, front and back
 		var kits := [[], ["linen_shirt", "linen_trousers", "linen_shoes"], ["leather_jacket", "leather_trousers", "leather_boots"],
@@ -145,11 +145,31 @@ func _run() -> void:
 				her.rotation.y = deg_to_rad(float(args[1]))
 				view.add_child(her)
 				her.wear(worn)
-				var speed: float = [0.38, 1.0, 1.7][row]
+				var speed: float = [Player.WALK, 1.0, 1.7][row]
 				her._stride = PI / 2 + k * TAU / 8.0 - 90 * 0.016 * TAU / Camper.gait(speed * Camper.PACE)["time"]
 				for n in 90:
 					her._glance_wait = 9.0
 					her.animate(0.016, speed, row == 2, 0.0)
+		ids = []
+	if not ids.is_empty() and ids[0] == "gear":  # what she carries on her back and hips, standing, walking and running: gear axe bow ...
+		view.size = Vector2i(1900, 1000)
+		camera.size = 4.3
+		camera.position = Vector3(0, 1.0, 10)
+		var tools: Array = Array(ids.slice(1)).filter(func(id: String) -> bool: return Items.kind_of(id) != "")
+		var on := {}
+		for id in ids.slice(1):
+			if Items.clothes_part(id) != "":
+				on[Items.clothes_part(id)] = id
+		for i in 12:
+			var her := Camper.new()
+			her.position = Vector3(-3.4 + (i % 6) * 1.36, 1.15 if i < 6 else -1.05, 0)
+			her.rotation.y = [PI, PI * 0.75, PI / 2, -PI / 2, 0.0, PI * 1.2][i % 6] + deg_to_rad(float(args[1]))
+			view.add_child(her)
+			her.wear(on)
+			her.carry(tools)
+			for n in 90 + (i % 6) * 5:
+				her._glance_wait = 9.0
+				her.animate(0.016, 0.0 if i < 6 else Player.WALK if i % 2 == 0 else 1.7, i % 2 == 1, 0.0)
 		ids = []
 	if not ids.is_empty() and ids[0] == "trees":
 		var all := ["fir1", "fir2", "fir3", "pine1", "oak1", "oak2", "maple1", "birch1", "birch2", "willow1", "snag1"]

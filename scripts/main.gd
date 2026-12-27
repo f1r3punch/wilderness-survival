@@ -47,6 +47,8 @@ var sounds := Sounds.new()
 var _terrain := Terrain.new()
 var day := DayNight.new()
 var fireflies := Fireflies.new()
+var footsteps := Footsteps.new()
+var ambience := Ambience.new()
 var weather := Weather.new()
 var torches: Array[Torch] = []  # standing in the ground
 var _camera := Camera3D.new()
@@ -182,6 +184,19 @@ func _ready() -> void:
 	weather.scenery = scenery
 	weather.day = day
 	add_child(weather)
+	footsteps.player = player
+	footsteps.terrain = _terrain
+	footsteps.weather = weather
+	add_child(footsteps)
+	player.trod.connect(footsteps.step)
+	player.landed.connect(footsteps.land)
+	ambience.player = player
+	ambience.terrain = _terrain
+	ambience.weather = weather
+	ambience.day = day
+	ambience.builder = builder
+	ambience.scenery = scenery
+	add_child(ambience)
 	sounds.weather = weather
 	weather.season_changed.connect(_season_came)
 	weather.started.connect(func(kind: String) -> void:
@@ -396,8 +411,12 @@ func _process(delta: float) -> void:
 		return
 	player.speed_scale = (0.6 if hunger <= 0.0 or thirst <= 0.0 or warmth <= 0.0 else 1.0) * Tuning.num("walk_speed")
 	player.hold(held_item())
+	player.body.carry(inventory.on_show(hud.selected))
 	hud.set_fuel(campfire.fuel)
-	builder.preview(held_item() if Items.is_structure(held_item()) and not hud.menu_open() else "", aim_point())
+	var pointer := aim_point()
+	var above := _camera.position - pointer
+	builder.sight = Vector3.ZERO if touch or _aim_override != Vector3.INF or above.y < 1.0 else Vector3(above.x, 0, above.z) / above.y
+	builder.preview(held_item() if Items.is_structure(held_item()) and not hud.menu_open() else "", pointer)
 	farm.preview(held_kind() == "hoe" and not hud.menu_open(), aim_point())
 	if held_kind() == "spear" and _spear_hint:
 		_spear_hint = false
@@ -949,6 +968,8 @@ func _place_structure() -> void:
 	inventory.remove(id, 1)
 	player.play("gather")
 	sounds.play("hammer", Vector3.INF, -9.0)
+	if id == "candle" and sounds.has("candle"):
+		sounds.play_later(0.9, "candle", Vector3.INF, -9.0)
 	hud.message("You'll wake up here if you collapse." if Structure.KINDS[id].get("spawn", false) else "%s placed." % Items.title(id))
 
 
@@ -1154,7 +1175,7 @@ func _tend(plot: Soil) -> void:
 	match _job(plot):
 		"pick":
 			var kind := plot.plant
-			if _gain({kind: Soil.PLANTS[kind]["gives"]}, plot.position):
+			if _gain({kind: Soil.PLANTS[kind]["gives"], Soil.PLANTS[kind]["seed"]: randi_range(1, 3)}, plot.position):
 				_busy = 0.5
 				player.face(plot.position)
 				player.play("gather")
@@ -1645,9 +1666,13 @@ func _say_full() -> void:
 ## Puts items in the backpack and floats a "+3 Wood" note over the spot.
 func _gain(loot: Dictionary, at: Vector3, bonus := true, wear := 0) -> bool:
 	var lines: PackedStringArray = []
+	var before := inventory.slots.duplicate(true)
 	for id: String in loot:
-		var amount := int(loot[id] * (1.0 if Items.wears(id) or not bonus else Tuning.num("loot")))
+		var amount := int(loot[id] * (1.0 if Items.wears(id) or not bonus or id.ends_with("_seed") else Tuning.num("loot")))
 		if not inventory.add(id, amount, wear):
+			if not lines.is_empty():  # all of it or none, or it could be picked twice
+				inventory.slots = before
+				inventory.changed.emit()
 			_say_full()
 			return false
 		lines.append("+%d %s" % [amount, Items.title(id)])

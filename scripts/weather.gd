@@ -263,7 +263,7 @@ func _lay_snow() -> void:
 	if on or not get_tree().get_nodes_in_group("frosted").is_empty():
 		for s: Structure in builder.structures:
 			# Floors are kept swept, and between the logs of a wall it only looks stripy.
-			if on and (s.slot() == "floor" or s.slot() == "edge" or (s.slot() != "roof" and builder.indoors(s.position))):
+			if on and (s.slot() in ["floor", "edge", "wall"] or (s.slot() != "roof" and builder.indoors(s.position))):
 				continue
 			for mi: MeshInstance3D in s.find_children("*", "MeshInstance3D", true, false):
 				if mi.has_meta("faded") or mi.material_overlay == Make.frost:
