@@ -813,7 +813,12 @@ func _sound() -> void:
 		for i in 3:
 			_game._swing_at(target)
 			await _wait(0.6)
+			if i == 0:
+				_check(_game.ring.visible and _game.ring.share > 0.0 and _game.ring.share < 1.0, "a ring shows how far the %s is" % kind)
+				await _shot("s_ring_%s.png" % kind)
 		await _wait(0.8)
+	await _wait(1.0)
+	_check(not _game.ring.visible, "and goes away when it's done")
 	_check(_heard("chop") == 3 and _heard("tree_fall") == 1 and _heard("logs_drop") == 1, "chopping, a falling tree and its logs")
 	_check(_heard("mine") == 3 and _heard("rock_break") == 1 and _heard("stones_drop") == 1, "mining and a breaking boulder")
 	inv.add("berries", 6)

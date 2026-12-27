@@ -9,7 +9,7 @@ signal landed(ground: String)
 const SPEED := 4.2
 const LIMIT := 80.0
 const JUMP := 4.9  # clears logs, stumps and small rocks (about 80 cm)
-const SWINGS := {"axe": "chop", "pickaxe": "mine", "spear": "thrust", "rod": "cast", "bow": "shoot", "hoe": "mine", "can": "pour", "torch": "chop"}
+const SWINGS := {"axe": "chop", "pickaxe": "mine", "spear": "thrust", "rod": "cast", "bow": "shoot", "hoe": "hoe", "can": "pour", "torch": "chop"}
 
 var camera_yaw := 0.0
 var speed_scale := 1.0
@@ -84,8 +84,9 @@ func _physics_process(delta: float) -> void:
 	var dir := Vector3(input.x, 0, input.y).rotated(Vector3.UP, camera_yaw)
 	running = Input.is_action_pressed("run") and dir.length() > 0.1
 	var pace := SPEED * speed_scale * (Tuning.num("run_speed") if running else 1.0)
-	velocity.x = move_toward(velocity.x, dir.x * pace, 30.0 * delta)
-	velocity.z = move_toward(velocity.z, dir.z * pace, 30.0 * delta)
+	var grip := (22.0 if dir.length() > 0.1 else 27.0) * delta  # a moment to get going and to stop
+	velocity.x = move_toward(velocity.x, dir.x * pace, grip)
+	velocity.z = move_toward(velocity.z, dir.z * pace, grip)
 	var grounded := is_on_floor() or _on_boards
 	if grounded and (_leapt or _air > 0.25) and velocity.y <= 0.0:
 		landed.emit(ground_kind())
@@ -130,7 +131,7 @@ func _physics_process(delta: float) -> void:
 			velocity.y = 0.0
 
 	if dir.length() > 0.1:
-		body.rotation.y = lerp_angle(body.rotation.y, atan2(dir.x, dir.z), 14.0 * delta)
+		body.rotation.y = lerp_angle(body.rotation.y, atan2(dir.x, dir.z), 12.0 * delta)
 	body.animate(delta, Vector2(velocity.x, velocity.z).length() / SPEED, running, body.rotation.y)
 	_carry_props(delta)
 

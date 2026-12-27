@@ -11,8 +11,8 @@ const UPPER := 0.26  # shoulder to elbow
 const LOWER := 0.297  # elbow to the middle of the fist
 const EYES_SHUT := 0.95
 
-## Where the left hand holds on, along the tool, for things done with both hands.
-const LEFT_GRIP := {"chop": -0.13, "mine": -0.13, "reel": -0.15, "cast": -0.15}
+## Things done with both hands on the tool. The poses say where along it the left one holds.
+const BOTH_HANDS: Array[String] = ["chop", "mine", "hoe", "thrust", "reel", "cast"]
 
 ## Her model holds every piece of clothing. These are what shows on each part of her when there's nothing on it.
 const BARE := {"body": ["undershirt", "arms"], "legs": ["shorts"], "feet": ["feet"]}
@@ -26,7 +26,6 @@ var _parent := {}
 var _now := {}  # bone -> how it's turned this frame
 var _at := {}  # bone -> where it is this frame
 var _both := 0.0  # how much the left hand is holding the tool too
-var _along := -0.13
 var _fist := {"r": 0.2, "l": 0.2}
 var _palm_up := 0.0
 var _tail := Vector2.ZERO
@@ -109,7 +108,7 @@ func bend(who: Camper, pose: Dictionary, delta: float, speed: float, blink: bool
 	var tall := {}
 	for k: String in ["r", "l"]:
 		var side := -1.0 if k == "r" else 1.0
-		var open := _turn(0, side * 0.10, side * 0.025)
+		var open := _turn(0, side * 0.10, side * 0.025 - float(pose["x"]) / 0.845)
 		var thigh := open * _turn(pose["h" + k])
 		var shin := open * _turn(pose["h" + k] + pose["k" + k])
 		legs[k] = [thigh, shin, open]
@@ -125,13 +124,13 @@ func bend(who: Camper, pose: Dictionary, delta: float, speed: float, blink: bool
 		legs[k].append(foot)
 		for sole: Vector3 in [Vector3(0, -0.085, -0.06), Vector3(0, -0.085, 0.115)]:
 			under = maxf(under, tall[k] - (foot * sole).y)
-	var hop := maxf(pose["y"], 0.0) * 0.75 * speed
 	if who.airborne:  # nothing to stand on: the legs tuck up under her instead
 		under = 0.92
-		hop = 0.0
-	_hips_y = lerpf(_hips_y, under + hop, 1.0 - exp(-40.0 * delta))
+	elif speed > 0.0:  # in the middle of a stride both feet can be off the ground
+		under = maxf(under, who.hips)
+	_hips_y = lerpf(_hips_y, under, 1.0 - exp(-70.0 * delta))
 
-	var hips := Vector3(roll * 0.25, _hips_y, -sin(maxf(lean, 0.0)) * 0.10 * (1.0 - speed))
+	var hips := Vector3(roll * 0.25 * (1.0 - speed) + float(pose["x"]), _hips_y, float(pose["z"]) - sin(maxf(lean, 0.0)) * 0.10 * (1.0 - speed))
 	_at["hips"] = hips
 	_bones.set_bone_pose_position(_index["hips"], hips)
 	_face("hips", _turn(lean * 0.35, twist * (0.35 if action != "" else -0.4), roll * 0.4))
@@ -153,28 +152,28 @@ func bend(who: Camper, pose: Dictionary, delta: float, speed: float, blink: bool
 	_face("arm_r", arm)
 	_face("elbow_r", fore)
 	_face("hand_r", fore * _turn(clampf(wrapf(angle - PI / 2, -PI, PI), -0.7, 0.7) if tool_ else 0.0))
-	who.hand.transform = Transform3D(fore * _turn(angle), _at["hand_r"] + (_now["hand_r"] as Basis) * GRIP)
+	var held := fore * _turn(angle)
+	who.hand.transform = Transform3D(held * Basis(Vector3.UP, pose["edge"]), _at["hand_r"] + (_now["hand_r"] as Basis) * GRIP - held.y * float(pose["slide"]))
 	who.forearm.transform = Transform3D(fore, _at["elbow_r"] + fore * Vector3(0, -0.145, 0))
 
 	# The left arm, which joins in when a tool takes two hands.
-	var pull: bool = who.tool_kind == "bow" and action == "shoot" and doing[1] < 0.50
+	var pull: bool = who.tool_kind == "bow" and action == "shoot" and doing[1] < 0.325
 	var winds := action == "bandage"  # the left hand goes round and round the right arm
 	var sips: bool = action == "potion" and doing[1] > 0.14 and doing[1] < 0.86  # and lifts a bottle to her mouth
-	var wants: bool = winds or sips or (tool_ and (action in LEFT_GRIP or who.fishing or pull))
+	var wants: bool = winds or sips or (tool_ and (action in BOTH_HANDS or who.fishing or pull))
 	_both = lerpf(_both, 1.0 if wants else 0.0, ease_)
-	if wants and not pull and not winds and not sips:
-		_along = lerpf(_along, LEFT_GRIP.get(action, -0.15), ease_)
 	arm = chest * _turn(pose["al"], pose["yl"] * 0.6, pose["ol"])
 	fore = arm * _turn(pose["el"])
 	_palm_up = lerpf(_palm_up, 1.0 if who.holding_food or action == "eat" else 0.0, ease_)
 	var palm := fore * Basis(Vector3.UP, _palm_up * PI / 2)
 	if _both > 0.01:
 		var tool_at: Transform3D = who.hand.transform
-		var hold: Vector3 = tool_at * Vector3(0, _along, 0)
+		var along: float = pose["along"]
+		var hold: Vector3 = tool_at * Vector3(0, along, 0)
 		if who.tool_kind == "bow":
-			hold = tool_at * Vector3(0, 0, -lerpf(0.24, 0.50, smoothstep(0.16, 0.42, doing[1])))
+			hold = tool_at * Vector3(0, 0, -lerpf(0.24, 0.50, smoothstep(0.12, 0.28, doing[1])))
 		elif who.tool_kind == "rod":
-			hold = tool_at * Vector3(0, _along, _along * 0.27)
+			hold = tool_at * Vector3(0, along, along * 0.27)
 		if winds:
 			var round_: Transform3D = who.forearm.transform
 			who.winding = smoothstep(0.10, 0.92, doing[1]) * TAU * 3.0
@@ -197,8 +196,8 @@ func bend(who: Camper, pose: Dictionary, delta: float, speed: float, blink: bool
 		at += Vector3(-0.045, 0, 0)
 	who.off_hand.transform = Transform3D(fore.scaled_local(Vector3.ONE * 0.75), _at["hand_l"] + palm * at - fore * Vector3(0, -0.1, 0.04) * 0.75)
 
-	_fist["r"] = lerpf(_fist["r"], 1.0 if tool_ else 0.22 + 0.25 * speed, ease_)
-	_fist["l"] = lerpf(_fist["l"], 1.0 if wants else 0.32 if _palm_up > 0.5 else 0.22 + 0.25 * speed, ease_)
+	_fist["r"] = lerpf(_fist["r"], 1.0 if tool_ else 0.40 + 0.35 * speed, ease_)
+	_fist["l"] = lerpf(_fist["l"], 1.0 if wants else 0.32 if _palm_up > 0.5 else 0.40 + 0.35 * speed, ease_)
 	for k: String in ["r", "l"]:
 		var way := 1.0 if k == "r" else -1.0
 		var base: Basis = _now["hand_" + k]

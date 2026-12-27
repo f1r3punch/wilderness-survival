@@ -49,6 +49,11 @@ func hits_needed() -> int:
 	return int(Tuning.num("hits")) * (2 if kind == "iron" else 1)
 
 
+## How much of the work is done, 0 to 1.
+func done() -> float:
+	return 1.0 if not alive else minf(float(_hits) / hits_needed(), 1.0)
+
+
 ## One swing. Returns the materials gained once it breaks, otherwise an empty Dictionary.
 func hit(power := 1) -> Dictionary:
 	if not alive:

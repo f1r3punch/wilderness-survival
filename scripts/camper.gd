@@ -9,61 +9,77 @@ signal footstep(running: bool)
 
 ## Joint angles in radians. Forward is negative for arms and hips; knees and lean bend positive.
 ## ar/al = arm lift, er/el = elbow, or/ol = arm out to the side, yr/yl = arm across the body,
-## hr/hl = hip, kr/kl = knee, lean/twist/roll = torso, nod/look = head, y = height,
-## tool = which way the held tool points (0 = up, 1.57 = straight ahead).
+## hr/hl = hip, kr/kl = knee, lean/twist/roll = torso, nod/look = head, y = height, fr/fl = how far ahead a planted foot is,
+## sink = how far she bends down over them, z/x = her weight going forward or to the left over planted feet, tool = which way the held tool points (0 = up, 1.57 = straight
+## ahead), edge = the blade turned to her left, slide = the right hand up the handle, along = where the left hand holds it.
 const REST := {"ar": 0.0, "al": 0.0, "er": -0.15, "el": -0.15, "or": 0.0, "ol": 0.0, "yr": 0.0, "yl": 0.0,
-		"hr": 0.0, "hl": 0.0, "kr": 0.0, "kl": 0.0, "lean": 0.0, "twist": 0.0, "roll": 0.0,
-		"nod": 0.0, "look": 0.0, "y": 0.0, "tool": 0.3}
+		"hr": 0.0, "hl": 0.0, "kr": 0.0, "kl": 0.0, "fr": 0.0, "fl": 0.0, "sink": 0.0, "lean": 0.0, "twist": 0.0, "roll": 0.0,
+		"nod": 0.0, "look": 0.0, "y": 0.0, "z": 0.0, "x": 0.0, "tool": 0.3, "edge": 0.0, "slide": 0.0, "along": -0.15}
 
-## Each action: how long it takes, and poses at points through it (0 to 1).
+## Each action: how long it takes, and poses at points through it (0 to 1). The pose marked "hit" is the
+## moment it lands: she speeds up into it and stops dead, and passes smoothly through all the others.
 ## Joints a pose doesn't mention keep doing whatever walking or idling wants.
 const ACTIONS := {
-	"chop": {"time": 0.5, "keys": [
-		[0.30, {"ar": -2.2, "er": -0.9, "al": -1.9, "el": -0.9, "yr": 0.2, "yl": -0.9, "twist": -0.75, "lean": -0.1, "tool": -1.2, "nod": -0.05}],
-		[0.50, {"ar": -1.25, "er": -0.2, "al": -1.3, "el": -0.3, "yr": 0.5, "yl": -0.6, "twist": 0.55, "lean": 0.35, "tool": 1.5, "nod": 0.15, "y": -0.05}],
-		[0.68, {"ar": -1.2, "er": -0.25, "al": -1.25, "el": -0.35, "yr": 0.5, "yl": -0.6, "twist": 0.45, "lean": 0.3, "tool": 1.45, "nod": 0.1, "y": -0.04}]]},
-	"mine": {"time": 0.55, "keys": [
-		[0.36, {"ar": -2.8, "er": -0.7, "al": -2.6, "el": -0.7, "yr": 0.4, "yl": -0.7, "lean": -0.25, "tool": -1.4, "nod": -0.2, "y": 0.04}],
-		[0.52, {"ar": -0.95, "er": -0.2, "al": -0.95, "el": -0.25, "yr": 0.5, "yl": -0.7, "lean": 0.6, "tool": 1.9, "nod": 0.0, "y": -0.1, "kr": 0.4, "kl": 0.4, "hr": -0.25, "hl": -0.25}],
-		[0.68, {"ar": -1.1, "er": -0.3, "al": -1.05, "el": -0.3, "yr": 0.5, "yl": -0.7, "lean": 0.5, "tool": 1.7, "y": -0.07}]]},
-	"thrust": {"time": 0.45, "keys": [
-		[0.32, {"ar": 0.7, "er": -1.7, "al": -0.9, "el": -0.5, "twist": -0.35, "lean": 0.05, "tool": 1.5, "hr": 0.25, "hl": -0.2, "y": -0.04}],
-		[0.50, {"ar": -1.45, "er": -0.05, "al": 0.4, "el": -0.6, "twist": 0.6, "lean": 0.35, "tool": 1.55, "hr": 0.6, "hl": -0.65, "kl": 0.5, "y": -0.09}],
-		[0.70, {"ar": -1.4, "er": -0.1, "al": 0.35, "el": -0.6, "twist": 0.5, "lean": 0.3, "tool": 1.55, "hr": 0.5, "hl": -0.5, "kl": 0.4, "y": -0.07}]]},
-	"throw": {"time": 0.6, "keys": [
-		[0.35, {"ar": -2.5, "er": -1.3, "al": -1.3, "el": -0.2, "twist": -0.7, "lean": -0.2, "tool": 1.35, "hr": 0.35, "hl": -0.3, "y": -0.03}],
-		[0.52, {"ar": -1.5, "er": -0.05, "al": 0.4, "el": -0.6, "twist": 0.6, "lean": 0.4, "tool": 1.5, "hr": 0.5, "hl": -0.6, "kl": 0.5, "y": -0.08}],
-		[0.75, {"ar": -0.8, "er": -0.2, "al": 0.3, "el": -0.5, "twist": 0.45, "lean": 0.3, "hr": 0.4, "hl": -0.4, "kl": 0.3, "y": -0.05}]]},
-	"shoot": {"time": 0.65, "keys": [
-		[0.18, {"ar": -1.5, "er": -0.05, "yr": 0.15, "al": -1.5, "el": -0.3, "yl": -0.7, "twist": 0.35, "tool": 0.0, "hr": 0.2, "hl": -0.2}],
-		[0.46, {"ar": -1.55, "er": 0.0, "yr": 0.15, "al": -1.45, "el": -1.9, "yl": -0.3, "twist": 0.6, "lean": -0.08, "tool": 0.0, "hr": 0.25, "hl": -0.25, "y": -0.03}],
-		[0.56, {"ar": -1.55, "er": 0.0, "yr": 0.15, "al": -1.2, "el": -1.6, "yl": 0.3, "ol": 0.6, "twist": 0.65, "tool": 0.15, "hr": 0.25, "hl": -0.25}],
-		[0.80, {"ar": -1.3, "er": -0.2, "al": -0.7, "el": -0.9, "ol": 0.3, "twist": 0.3, "tool": 0.2}]]},
+	"chop": {"time": 0.84, "keys": [  # over the right shoulder, then down across the trunk, weight going onto the front foot
+		[0.21, {"ar": -1.50, "er": -1.75, "yr": 0.30, "or": 0.10, "al": -1.6, "el": -1.2, "yl": -0.9, "twist": -0.72, "lean": -0.05, "roll": 0.08, "tool": -0.60, "edge": 0.5, "slide": 0.10,
+				"along": -0.17, "z": -0.10, "fr": -0.27, "fl": 0.22, "sink": 0.04, "look": 0.22, "nod": 0.05}],
+		[0.36, {"ar": -1.28, "er": -0.18, "yr": 0.25, "or": 0.0, "al": -1.3, "el": -0.3, "yl": -0.6, "twist": 0.22, "lean": 0.30, "roll": -0.06, "tool": 1.62, "edge": 1.0, "slide": 0.0,
+				"along": -0.14, "z": 0.11, "fr": -0.40, "fl": 0.22, "sink": 0.09, "look": -0.08, "nod": 0.02}, "hit"],
+		[0.46, {"ar": -1.22, "er": -0.28, "yr": 0.25, "twist": 0.17, "lean": 0.27, "tool": 1.50, "edge": 1.0, "along": -0.14, "z": 0.09, "fr": -0.39, "fl": 0.20, "sink": 0.08, "nod": 0.04}],
+		[0.68, {"ar": -0.95, "er": -0.85, "yr": 0.1, "twist": -0.10, "lean": 0.08, "tool": 0.95, "edge": 0.5, "along": -0.16, "z": 0.0, "fr": -0.21, "fl": 0.16, "sink": 0.02}]]},
+	"mine": {"time": 0.90, "keys": [  # high overhead, her top hand sliding down the handle as it falls
+		[0.21, {"ar": -2.45, "er": -1.05, "yr": 0.1, "or": 0.15, "al": -2.3, "el": -1.0, "yl": -0.6, "twist": -0.22, "lean": -0.16, "tool": -0.95, "slide": 0.13, "along": -0.27,
+				"z": -0.07, "fr": -0.18, "fl": 0.19, "sink": 0.02, "nod": 0.06}],
+		[0.36, {"ar": -1.02, "er": -0.16, "yr": 0.35, "al": -1.0, "el": -0.25, "yl": -0.6, "twist": 0.06, "lean": 0.58, "tool": 1.95, "slide": 0.0, "along": -0.14,
+				"z": 0.04, "fr": -0.20, "fl": 0.29, "sink": 0.11, "nod": -0.22}, "hit"],
+		[0.45, {"ar": -1.10, "er": -0.30, "yr": 0.35, "twist": 0.05, "lean": 0.53, "tool": 1.78, "along": -0.14, "z": 0.03, "fr": -0.20, "fl": 0.28, "sink": 0.10, "nod": -0.18}],
+		[0.70, {"ar": -0.85, "er": -0.90, "yr": 0.2, "twist": -0.05, "lean": 0.16, "tool": 1.0, "along": -0.17, "z": 0.0, "fr": -0.12, "fl": 0.16, "sink": 0.01}]]},
+	"hoe": {"time": 0.90, "keys": [  # a short chop into the ground, then drawing the earth back
+		[0.18, {"ar": -1.75, "er": -0.95, "yr": 0.2, "twist": -0.15, "lean": 0.02, "tool": -0.1, "slide": 0.08, "along": -0.25, "z": -0.05, "fr": -0.15, "fl": 0.20, "sink": 0.02}],
+		[0.31, {"ar": -0.98, "er": -0.12, "yr": 0.35, "twist": 0.05, "lean": 0.50, "tool": 2.05, "along": -0.20, "z": 0.05, "fr": -0.22, "fl": 0.26, "sink": 0.07, "nod": -0.15}, "hit"],
+		[0.58, {"ar": -0.45, "er": -0.72, "yr": 0.35, "twist": -0.12, "lean": 0.36, "tool": 2.0, "along": -0.20, "z": -0.08, "fr": -0.20, "fl": 0.29, "sink": 0.05, "nod": -0.05}],
+		[0.76, {"ar": -0.70, "er": -0.95, "lean": 0.12, "tool": 1.0, "along": -0.18, "z": 0.0, "fr": -0.07, "fl": 0.09, "sink": 0.00}]]},
+	"thrust": {"time": 0.62, "keys": [  # drawn back at the hip, then the whole body goes in behind it
+		[0.24, {"ar": 0.42, "er": -1.90, "yr": 0.45, "al": -0.85, "el": -0.7, "yl": -0.5, "twist": -0.55, "lean": 0.10, "tool": 1.52, "along": 0.27, "z": -0.13, "fr": -0.23, "fl": 0.23, "sink": 0.04, "look": 0.16}],
+		[0.42, {"ar": -1.18, "er": -0.12, "yr": 0.35, "al": -0.95, "el": -0.7, "yl": -0.4, "twist": 0.42, "lean": 0.34, "tool": 1.57, "along": -0.12, "z": 0.18, "fr": -0.44, "fl": 0.33, "sink": 0.14, "look": -0.12, "nod": -0.12}, "hit"],
+		[0.56, {"ar": -1.0, "er": -0.25, "yr": 0.2, "twist": 0.36, "lean": 0.30, "tool": 1.57, "along": -0.10, "z": 0.15, "fr": -0.43, "fl": 0.31, "sink": 0.13, "nod": -0.1}],
+		[0.78, {"ar": -0.4, "er": -0.95, "twist": 0.05, "lean": 0.1, "tool": 1.1, "along": 0.05, "z": 0.0, "fr": -0.18, "fl": 0.14, "sink": 0.02}]]},
+	"throw": {"time": 0.84, "keys": [  # back over the shoulder, front arm pointing the way, then hip, shoulder, arm
+		[0.17, {"ar": -1.9, "er": -1.75, "yr": -0.4, "or": 0.55, "al": -1.45, "el": -0.15, "yl": 0.1, "twist": -0.85, "lean": -0.16, "roll": 0.08, "tool": 1.45, "z": -0.14, "fr": -0.28, "fl": 0.35, "sink": 0.07, "look": 0.3}],
+		[0.32, {"ar": -1.85, "er": -0.12, "yr": 0.1, "or": 0.1, "al": 0.25, "el": -1.1, "yl": 0.0, "ol": 0.35, "twist": 0.52, "lean": 0.30, "roll": -0.06, "tool": 1.50, "z": 0.15, "fr": -0.48, "fl": 0.29, "sink": 0.12, "look": -0.15}, "hit"],
+		[0.52, {"ar": -0.75, "er": -0.25, "yr": 0.7, "al": 0.45, "el": -1.0, "twist": 0.75, "lean": 0.46, "roll": -0.1, "z": 0.17, "fr": -0.60, "fl": 0.31, "sink": 0.19, "look": -0.2, "nod": -0.2}],
+		[0.78, {"ar": -0.25, "er": -0.45, "yr": 0.2, "al": 0.05, "el": -0.5, "twist": 0.2, "lean": 0.14, "z": 0.04, "fr": -0.27, "fl": 0.12, "sink": 0.03}]]},
+	"shoot": {"time": 0.95, "keys": [  # side-on to the target; draws with her back, holds a moment, lets go
+		[0.13, {"ar": -1.42, "er": -0.10, "yr": 0.15, "al": -1.45, "el": -0.45, "yl": -0.7, "twist": 0.42, "lean": 0.02, "tool": 0.05, "fr": -0.18, "fl": 0.14, "sink": 0.01}],
+		[0.27, {"ar": -1.56, "er": 0.0, "yr": -0.45, "al": -1.5, "el": -2.0, "yl": 0.0, "ol": 0.35, "twist": 0.80, "lean": -0.07, "roll": 0.04, "tool": 0.0, "z": -0.03, "fr": -0.22, "fl": 0.17, "sink": 0.02, "look": -0.22}],
+		[0.32, {"ar": -1.56, "er": 0.0, "yr": -0.47, "al": -1.5, "el": -2.05, "yl": 0.05, "ol": 0.40, "twist": 0.84, "lean": -0.08, "roll": 0.04, "tool": 0.0, "z": -0.04, "fr": -0.22, "fl": 0.17, "sink": 0.02, "look": -0.24}, "hit"],
+		[0.42, {"ar": -1.50, "er": -0.04, "yr": -0.45, "al": -1.25, "el": -1.95, "yl": 0.5, "ol": 0.75, "twist": 0.90, "lean": -0.06, "tool": 0.18, "z": -0.02, "fr": -0.22, "fl": 0.17, "sink": 0.02, "look": -0.28}],
+		[0.70, {"ar": -1.15, "er": -0.35, "yr": -0.1, "al": -0.5, "el": -1.0, "ol": 0.35, "twist": 0.35, "tool": 0.25, "fr": -0.10, "sink": 0.00, "fl": 0.08, "look": -0.1}]]},
 	"hurt": {"time": 0.5, "keys": [
-		[0.20, {"ar": -0.9, "er": -1.2, "al": -0.9, "el": -1.2, "or": 0.7, "ol": 0.7, "lean": -0.45, "nod": -0.3, "y": -0.05}],
-		[0.60, {"ar": -0.5, "er": -1.0, "al": -0.5, "el": -1.0, "or": 0.4, "ol": 0.4, "lean": 0.25, "nod": 0.2, "y": -0.08}]]},
+		[0.20, {"ar": -0.9, "er": -1.2, "al": -0.9, "el": -1.2, "or": 0.7, "ol": 0.7, "lean": -0.35, "nod": -0.2, "z": -0.10, "sink": 0.00, "fr": -0.02, "fl": -0.02}],
+		[0.60, {"ar": -0.5, "er": -1.0, "al": -0.5, "el": -1.0, "or": 0.4, "ol": 0.4, "lean": 0.22, "nod": 0.15, "sink": 0.01, "fr": 0.04, "fl": 0.04}]]},
 	"pour": {"time": 0.8, "keys": [
 		[0.25, {"ar": -1.25, "er": -0.35, "yr": 0.25, "lean": 0.2, "nod": 0.15, "tool": 0.4}],
-		[0.45, {"ar": -1.2, "er": -0.3, "yr": 0.25, "lean": 0.3, "nod": 0.2, "tool": 1.15, "y": -0.04}],
-		[0.80, {"ar": -1.2, "er": -0.3, "yr": 0.0, "lean": 0.3, "nod": 0.2, "tool": 1.2, "y": -0.04}]]},
-	"cast": {"time": 0.7, "keys": [
-		[0.38, {"ar": -2.3, "er": -1.0, "twist": -0.35, "lean": -0.15, "tool": -0.8, "nod": -0.1}],
-		[0.58, {"ar": -1.3, "er": -0.15, "twist": 0.25, "lean": 0.25, "tool": 1.25}],
-		[0.78, {"ar": -1.0, "er": -0.5, "lean": 0.1, "tool": 0.8}]]},
+		[0.45, {"ar": -1.2, "er": -0.3, "yr": 0.25, "lean": 0.3, "nod": 0.2, "tool": 1.15, "sink": 0.00, "fr": 0.00, "fl": 0.00}],
+		[0.80, {"ar": -1.2, "er": -0.3, "yr": 0.0, "lean": 0.3, "nod": 0.2, "tool": 1.2, "sink": 0.00, "fr": 0.00, "fl": 0.00}]]},
+	"cast": {"time": 0.95, "keys": [  # tipped back over the shoulder, then flicked out with the wrist
+		[0.24, {"ar": -1.95, "er": -1.35, "or": 0.15, "twist": -0.38, "lean": -0.10, "tool": -0.85, "along": -0.15, "z": -0.08, "fr": -0.19, "fl": 0.16, "sink": 0.02, "look": 0.1}],
+		[0.42, {"ar": -1.32, "er": -0.18, "twist": 0.16, "lean": 0.20, "tool": 1.28, "along": -0.15, "z": 0.09, "fr": -0.27, "fl": 0.15, "sink": 0.03}, "hit"],
+		[0.62, {"ar": -1.05, "er": -0.45, "twist": 0.08, "lean": 0.13, "tool": 0.98, "along": -0.15, "z": 0.05, "fr": -0.21, "fl": 0.13, "sink": 0.02}]]},
 	"reel": {"time": 0.55, "keys": [
-		[0.40, {"ar": -1.9, "er": -1.0, "al": -1.5, "el": -1.0, "yl": -0.8, "lean": -0.35, "tool": -0.35, "nod": -0.15, "y": 0.02}],
-		[0.70, {"ar": -1.6, "er": -1.0, "al": -1.3, "el": -1.0, "yl": -0.8, "lean": -0.2, "tool": 0.0}]]},
+		[0.40, {"ar": -1.9, "er": -1.0, "al": -1.5, "el": -1.0, "yl": -0.8, "lean": -0.28, "tool": -0.35, "nod": -0.05, "along": -0.15, "z": -0.10, "fr": -0.14, "fl": 0.23, "sink": 0.02}],
+		[0.70, {"ar": -1.6, "er": -1.0, "al": -1.3, "el": -1.0, "yl": -0.8, "lean": -0.16, "tool": 0.0, "along": -0.15, "z": -0.05, "fr": -0.13, "fl": 0.16, "sink": 0.01}]]},
 	"pickup": {"time": 0.42, "keys": [
-		[0.38, {"al": -0.75, "el": -0.1, "yl": -0.4, "ol": 0.0, "lean": 0.75, "nod": 0.1, "hr": -1.25, "hl": -0.95, "kr": 2.1, "kl": 1.9, "y": -0.24}],
-		[0.62, {"al": -1.0, "el": -0.9, "yl": -0.5, "lean": 0.35, "hr": -0.6, "hl": -0.5, "kr": 1.1, "kl": 1.0, "y": -0.1}]]},
+		[0.38, {"al": -0.75, "el": -0.1, "yl": -0.4, "ol": 0.0, "lean": 0.75, "nod": 0.1, "fr": 0.10, "fl": 0.01, "sink": 0.39}],
+		[0.62, {"al": -1.0, "el": -0.9, "yl": -0.5, "lean": 0.35, "fr": 0.04, "fl": 0.01, "sink": 0.11}]]},
 	"gather": {"time": 0.6, "keys": [
 		[0.25, {"ar": -1.3, "er": -0.2, "al": -1.1, "el": -0.5, "yr": 0.4, "yl": -0.4, "lean": 0.4, "nod": 0.1, "y": -0.06, "tool": 0.9}],
 		[0.50, {"ar": -1.0, "er": -0.7, "al": -1.35, "el": -0.2, "yr": 0.4, "yl": -0.4, "lean": 0.42, "nod": 0.1, "twist": 0.2, "y": -0.06, "tool": 0.9}],
 		[0.75, {"ar": -0.7, "er": -1.4, "al": -0.8, "el": -1.4, "yl": -0.4, "lean": 0.1}]]},
 	"drink": {"time": 1.15, "keys": [
-		[0.25, {"ar": -0.8, "er": -0.1, "al": -0.8, "el": -0.1, "yr": 0.5, "yl": -0.5, "lean": 0.8, "nod": 0.15, "hr": -1.25, "hl": -0.95, "kr": 2.1, "kl": 1.9, "y": -0.24, "tool": 1.6}],
-		[0.50, {"ar": -1.25, "er": -1.85, "al": -1.25, "el": -1.85, "yr": 0.9, "yl": -0.9, "lean": 0.1, "nod": -0.35, "hr": -1.25, "hl": -0.95, "kr": 2.1, "kl": 1.9, "y": -0.24, "tool": 0.6}],
-		[0.80, {"ar": -1.35, "er": -1.9, "al": -1.35, "el": -1.9, "yr": 0.9, "yl": -0.9, "lean": 0.0, "nod": -0.5, "hr": -1.25, "hl": -0.95, "kr": 2.1, "kl": 1.9, "y": -0.24, "tool": 0.6}]]},
+		[0.25, {"ar": -0.8, "er": -0.1, "al": -0.8, "el": -0.1, "yr": 0.5, "yl": -0.5, "lean": 0.8, "nod": 0.15, "fr": 0.10, "fl": 0.01, "sink": 0.39, "tool": 1.6}],
+		[0.50, {"ar": -1.25, "er": -1.85, "al": -1.25, "el": -1.85, "yr": 0.9, "yl": -0.9, "lean": 0.1, "nod": -0.35, "fr": 0.10, "fl": 0.01, "sink": 0.39, "tool": 0.6}],
+		[0.80, {"ar": -1.35, "er": -1.9, "al": -1.35, "el": -1.9, "yr": 0.9, "yl": -0.9, "lean": 0.0, "nod": -0.5, "fr": 0.10, "fl": 0.01, "sink": 0.39, "tool": 0.6}]]},
 	"eat": {"time": 1.1, "keys": [
 		[0.22, {"al": -1.10, "el": -1.85, "yl": -0.9, "nod": 0.12}],
 		[0.36, {"al": -1.10, "el": -1.80, "yl": -0.9, "nod": -0.06}],
@@ -83,15 +99,26 @@ const ACTIONS := {
 		[0.86, {"ar": -0.75, "er": -1.05, "yr": 0.75, "or": 0.05, "nod": 0.38, "lean": 0.12, "look": -0.12}]]},
 }
 
-## One whole stride of one leg, as real legs do it: [how far through, hip, knee] in degrees, from the
-## moment the foot lands. The knee gives as it takes the weight, straightens to push off, folds up
-## to swing the foot through, then reaches out again. The other leg is half a stride behind.
-const WALK_STRIDE: Array[Vector3] = [Vector3(0.00, -33, 7), Vector3(0.12, -27, 23), Vector3(0.30, -4, 12), Vector3(0.44, 16, 10),
-		Vector3(0.54, 23, 27), Vector3(0.63, 10, 54), Vector3(0.74, -17, 68), Vector3(0.86, -36, 40), Vector3(0.95, -37, 12)]
-const RUN_STRIDE: Array[Vector3] = [Vector3(0.00, -40, 24), Vector3(0.12, -30, 44), Vector3(0.24, -4, 36), Vector3(0.36, 26, 20),
-		Vector3(0.45, 30, 44), Vector3(0.56, 10, 90), Vector3(0.68, -28, 112), Vector3(0.80, -58, 86), Vector3(0.91, -54, 42)]
+## How she gets along at different speeds, blended by how fast she's really going so her feet stay where
+## they land: a walk, an easy jog (her usual pace) and a sprint. Measured on her model.
+## speed in metres a second, seconds for a whole stride, how far a planted foot goes back under her, how much of that is
+## in front of her, how high her heel comes up behind, how high the hips ride above the ankles, how much they dip on
+## each foot and rise between, forward lean, arm swing, elbows, twist, sway from foot to foot.
+const GAITS: Array[Dictionary] = [
+	{"speed": 0.2, "time": 1.25, "travel": 0.16, "front": 0.5, "lift": 0.05, "hips": 0.838, "dip": 0.0, "lean": 0.02, "arms": 0.10, "elbow": -0.25, "twist": 0.04, "sway": 0.020},
+	{"speed": 1.5, "time": 0.98, "travel": 0.68, "front": 0.50, "lift": 0.12, "hips": 0.830, "dip": 0.0, "lean": 0.05, "arms": 0.40, "elbow": -0.38, "twist": 0.13, "sway": 0.026},
+	{"speed": 4.0, "time": 0.66, "travel": 0.74, "front": 0.41, "lift": 0.29, "hips": 0.785, "dip": 0.050, "lean": 0.15, "arms": 0.62, "elbow": -1.35, "twist": 0.20, "sway": 0.014},
+	{"speed": 6.8, "time": 0.50, "travel": 0.80, "front": 0.38, "lift": 0.46, "hips": 0.770, "dip": 0.060, "lean": 0.30, "arms": 0.92, "elbow": -1.55, "twist": 0.27, "sway": 0.008}]
+const PACE := 4.2 / 1.06  # metres a second, on her own scale, at `speed` 1
+const THIGH := 0.43
+const SHIN := 0.415
+const STANDS := 0.838  # hips above ankles, standing up straight
+const ROLLS := 0.13  # how much further a foot covers by rolling from heel to toe
 
-const LEG_JOINTS: Array[String] = ["hr", "hl", "kr", "kl", "y"]
+## The body leads and the tool follows: how far ahead of the arms each part is, as a share of the action.
+const LEADS := {"z": 0.055, "fr": 0.05, "fl": 0.05, "sink": 0.03, "twist": 0.035, "lean": 0.02, "roll": 0.03, "ar": 0.012, "al": 0.012}
+
+const LEG_JOINTS: Array[String] = ["hr", "hl", "kr", "kl", "fr", "fl", "sink", "z"]
 
 var model: PackedScene  # another body with the same bones, instead of the woman
 var outfit := {}  # what she's wearing: part of the body -> item
@@ -106,10 +133,10 @@ var fishing := false
 var biting := false
 var airborne := false
 var rising := 0.0  # speed up or down while in the air
+var hips := 0.0  # how high the stride carries her hips, or 0 to just stand
 
 var _pose := REST.duplicate()
 var _stride := 0.0
-var _run := 0.0  # 0 walking, 1 running, sliding between the two
 var _time := 0.0
 var _action := ""
 var _progress := 0.0
@@ -118,6 +145,9 @@ var _glance := 0.0
 var _glance_wait := 3.0
 var _last_yaw := 0.0
 var _turn := 0.0
+var _going := 0.0  # `speed` a moment ago
+var _surge := 0.0  # speeding up (+) or slowing down (-)
+var _from := REST.duplicate()  # the pose an action started in
 var _woman := Woman.new()
 var _give := 0.0  # knees giving under her (up to about 1) and springing back, on every step and landing
 var _give_speed := 0.0
@@ -150,6 +180,15 @@ func land(hard: float) -> void:
 func play(action: String) -> void:
 	_action = action
 	_progress = 0.0
+	_from = _pose.duplicate()
+
+
+## Seconds from starting an action until it lands.
+static func blow(action: String) -> float:
+	for key: Array in ACTIONS[action]["keys"]:
+		if key.size() > 2:
+			return ACTIONS[action]["time"] * key[0]
+	return 0.0
 
 
 ## The action being done, and how far through it is (0 to 1).
@@ -161,35 +200,39 @@ func acting() -> bool:
 	return _action != ""
 
 
-## `speed` is 0 when still and about 1 at a normal walk.
+## `speed` is 0 when still and about 1 at her usual pace.
 func animate(delta: float, speed: float, running: bool, yaw: float) -> void:
 	_time += delta
-	_turn = lerpf(_turn, clampf(angle_difference(_last_yaw, yaw) / maxf(delta, 0.001), -8.0, 8.0), 1.0 - exp(-10.0 * delta))
+	_turn = lerpf(_turn, clampf(angle_difference(_last_yaw, yaw) / maxf(delta, 0.001), -7.0, 7.0), 1.0 - exp(-8.0 * delta))
 	_last_yaw = yaw
+	_surge = lerpf(_surge, clampf((speed - _going) / maxf(delta, 0.001), -6.0, 6.0), 1.0 - exp(-9.0 * delta))
+	_going = speed
 
 	var target := _moving_pose(delta, speed, running)
-	var snap := 16.0
+	var snap := 15.0
 	if _action != "":
 		var before := _progress
 		_progress += delta / float(ACTIONS[_action]["time"])
-		if _action in ["chop", "mine", "thrust", "throw"]:
-			var blow: float = ACTIONS[_action]["keys"][1][0]
-			if before < blow and _progress >= blow:
-				_give_speed += 2.6  # she feels the blow land
+		if _action in ["chop", "mine", "hoe", "thrust", "throw"]:
+			var lands := blow(_action) / float(ACTIONS[_action]["time"])
+			if before < lands and _progress >= lands:
+				_give_speed += 1.6  # she feels the blow land
 		if _progress >= 1.0:
 			_action = ""
 		else:
 			target = _action_pose(target, speed)
-			snap = 32.0
+			snap = 55.0
 	var ease_ := 1.0 - exp(-snap * delta)
-	# Easing would iron the bend out of quick steps, so moving legs follow almost at once.
-	var quick := 1.0 - exp(-lerpf(snap, 75.0, clampf(speed, 0.0, 1.0)) * delta)
-	var brisk := 1.0 - exp(-maxf(snap, lerpf(16.0, 26.0, clampf(speed, 0.0, 1.0))) * delta)
+	# Easing would iron the bend out of quick steps, so moving legs follow at once.
+	var quick := 1.0 - exp(-lerpf(snap, 160.0, clampf(speed * 2.0, 0.0, 1.0)) * delta)
 	for joint: String in _pose:
-		_pose[joint] = lerpf(_pose[joint], target[joint], ease_ if airborne else quick if joint in LEG_JOINTS else brisk)
+		_pose[joint] = lerpf(_pose[joint], target[joint], quick if joint in LEG_JOINTS and not airborne else ease_)
 	_blink -= delta
 	if _blink < -0.13:
 		_blink = randf_range(1.8, 4.5)
+	# Her whole body leans into a turn, into setting off and back against stopping.
+	var tilt := Vector3(clampf(_surge * 0.030, -0.13, 0.15), 0.0, clampf(_turn * 0.038 * minf(speed, 1.4), -0.30, 0.30))
+	_woman.rotation = _woman.rotation.lerp(tilt * (0.4 if airborne else 1.0), 1.0 - exp(-10.0 * delta))
 	_woman.bend(self, _springy(delta, speed), delta, clampf(speed, 0.0, 1.0), _blink < 0.0)
 
 
@@ -206,9 +249,20 @@ func _springy(delta: float, speed: float) -> Dictionary:
 	_give = clampf(_give, -0.35, 0.75)
 	var p := _pose.duplicate()
 	var bend := maxf(_give, 0.0) + minf(_give, 0.0) * 0.4
+	hips -= bend * 0.30
+	# Standing, both feet stay where they are on the ground whatever the rest of her does.
+	var stands := 0.0 if airborne else 1.0 - smoothstep(0.0, 0.3, speed)
+	var height: float = STANDS - p["sink"] - bend * 0.30
+	for k: String in ["r", "l"]:
+		var z: float = p["f" + k] - p["z"]
+		height = minf(height, sqrt(maxf(0.704 - z * z, 0.01)) + 0.045)  # low enough for a wide stance, up on the back toes
 	for k: String in ["r", "l"]:
 		p["h" + k] -= bend * 0.95
 		p["k" + k] = maxf(p["k" + k] + bend * 1.75, 0.0)
+		var z: float = p["f" + k] - p["z"]
+		var leg := bent(z, minf(height, sqrt(maxf(0.704 - z * z, 0.01))))
+		p["h" + k] = lerpf(p["h" + k], leg.x, stands)
+		p["k" + k] = lerpf(p["k" + k], leg.y, stands)
 		p["o" + k] += absf(_give) * 0.45
 		if not (tool_kind != "" and k == "r") and _action == "":
 			p["a" + k] += _give * 0.35
@@ -238,24 +292,63 @@ func _air_pose(p: Dictionary) -> void:
 		p["er"] = -0.7
 
 
-## The hip and knee, in radians, part-way through a stride.
-static func _in_stride(keys: Array[Vector3], at: float) -> Vector2:
-	var n := keys.size()
-	var i := n - 1
-	while i > 0 and keys[i].x > at:
-		i -= 1
-	var from := keys[i]
-	var to := keys[(i + 1) % n]
-	var before := keys[(i + n - 1) % n]
-	var after := keys[(i + 2) % n]
-	var t := (at - from.x) / (fposmod(to.x - from.x, 1.0))
-	return Vector2(deg_to_rad(cubic_interpolate(from.y, to.y, before.y, after.y, t)),
-			deg_to_rad(maxf(cubic_interpolate(from.z, to.z, before.z, after.z, t), 2.0)))
+## The gait at this speed (metres a second on her own scale), blended from GAITS.
+static func gait(pace: float) -> Dictionary:
+	var i := 0
+	while i < GAITS.size() - 2 and pace > GAITS[i + 1]["speed"]:
+		i += 1
+	var a := GAITS[i]
+	var b := GAITS[i + 1]
+	var t := clampf((pace - a["speed"]) / (b["speed"] - a["speed"]), 0.0, 1.15)
+	var out := {}
+	for key: String in a:
+		out[key] = lerpf(a[key], b[key], t)
+	return out
+
+
+## One leg part-way through its stride (0 is the foot landing): [hip, knee] in radians.
+## A planted foot goes back exactly as fast as she goes forward; then it's picked up and carried through.
+static func _leg(g: Dictionary, pace: float, at: float, height: float) -> Vector2:
+	var down := planted(g, pace)
+	var travel: float = g["travel"]
+	var front: float = travel * g["front"]
+	var z: float
+	var y: float
+	var heel: float = 0.05 + g["lift"] * 0.12  # the heel is already up when the toes leave
+	if at < down:
+		var t := at / down
+		z = front - travel * t
+		y = heel * smoothstep(0.55, 1.0, t)
+	else:
+		var t := (at - down) / (1.0 - down)
+		var back := -travel / down * (1.0 - down) * 0.5
+		z = hermite(front - travel, front, back, back, t)
+		y = heel * (1.0 - smoothstep(0.0, 0.8, t)) + float(g["lift"]) * sin(PI * pow(t, 0.72))
+	return bent(z, height - y)
+
+
+## The [hip, knee] that puts an ankle `z` ahead of the hip and `under` it.
+static func bent(z: float, under: float) -> Vector2:
+	var far := clampf(Vector2(z, under).length(), 0.25, THIGH + SHIN - 0.004)
+	var hip := atan2(-z, under) - acos((THIGH * THIGH + far * far - SHIN * SHIN) / (2.0 * THIGH * far))
+	return Vector2(hip, PI - acos((THIGH * THIGH + SHIN * SHIN - far * far) / (2.0 * THIGH * SHIN)))
+
+
+## The share of a stride one foot spends on the ground.
+static func planted(g: Dictionary, pace: float) -> float:
+	return clampf((g["travel"] + ROLLS) / maxf(pace * g["time"], 0.01), 0.15, 0.66)
+
+
+## A smooth way from `a` to `b` that sets off and arrives at the given speeds.
+static func hermite(a: float, b: float, out: float, into: float, t: float) -> float:
+	var t2 := t * t
+	var t3 := t2 * t
+	return a * (2.0 * t3 - 3.0 * t2 + 1.0) + out * (t3 - 2.0 * t2 + t) + b * (3.0 * t2 - 2.0 * t3) + into * (t3 - t2)
 
 
 func _moving_pose(delta: float, speed: float, running: bool) -> Dictionary:
 	var p := REST.duplicate()
-	var go := clampf(speed, 0.0, 1.0)
+	var go := smoothstep(0.0, 0.3, speed)
 
 	# Idle: breathing, small weight shifts and the odd look around.
 	var still := 1.0 - go
@@ -269,58 +362,62 @@ func _moving_pose(delta: float, speed: float, running: bool) -> Dictionary:
 	p["roll"] = sin(_time * 0.7) * 0.06 * still
 	p["ar"] = breath * 0.04 * still
 	p["al"] = -breath * 0.04 * still
-	# Never quite still: soft knees, and weight going from foot to foot.
-	var soft := (0.13 + sin(_time * 2.1 + 0.5) * 0.06) * still
-	for k: String in ["r", "l"]:
-		var lazy := soft + maxf(sin(_time * 0.7) * (1.0 if k == "l" else -1.0), 0.0) * 0.12 * still
-		p["h" + k] = -lazy * 0.5
-		p["k" + k] = lazy
+	# Never quite still: soft knees, one foot a little ahead, and weight going from foot to foot.
+	p["sink"] = 0.012 + sin(_time * 2.1 + 0.5) * 0.004
+	p["fr"] = -0.035
+	p["fl"] = 0.045
+	p["x"] = sin(_time * 0.7) * -0.022 * still
 	p["er"] = -0.28 + sin(_time * 2.1 - 0.6) * 0.05
 	p["el"] = p["er"]
 	p["twist"] = sin(_time * 0.7 + 0.8) * 0.05 * still
 	p["or"] = 0.10 + breath * 0.02
 	p["ol"] = 0.10 + breath * 0.02
 
-	# Walking and running: opposite arms and legs, a hop in every step.
+	# Getting along: opposite arms and legs, the hips turning with the legs and the shoulders against them.
+	var pace := speed * PACE
+	var g := gait(pace)
 	var before := _stride
-	_stride += speed * delta * (10.4 if not running else 8.0)
-	if go > 0.3 and not airborne and floorf(before / PI + 0.5) != floorf(_stride / PI + 0.5):
+	if speed > 0.03:
+		_stride += TAU * delta / float(g["time"])
+	if go > 0.5 and not airborne and floorf(before / PI + 0.5) != floorf(_stride / PI + 0.5):
 		footstep.emit(running)
-		_give_speed += 2.2 if running else 1.5
 	var s := sin(_stride)
-	var c := cos(_stride)
-	_run = lerpf(_run, 1.0 if running else 0.0, 1.0 - exp(-9.0 * delta))
 	var through := fposmod((_stride - PI / 2) / TAU, 1.0)  # since the right foot landed
+	var half := fposmod(through * 2.0, 1.0) * 0.5  # since either foot landed
+	var down := planted(g, pace)
+	var bob := -float(g["dip"]) * sin(PI * minf(half / minf(down, 0.5), 1.0))
+	if down < 0.5 and half > down:  # neither foot is on the ground
+		bob = float(g["dip"]) * 0.8 * sin(PI * (half - down) / (0.5 - down))
+	hips = (float(g["hips"]) + bob + 0.085) * go
 	for k: String in ["r", "l"]:
-		var at := through if k == "r" else fposmod(through + 0.5, 1.0)
-		var leg := _in_stride(WALK_STRIDE, at).lerp(_in_stride(RUN_STRIDE, at), _run)
-		p["h" + k] = p["h" + k] * still + leg.x * go
-		p["k" + k] = p["k" + k] * still + leg.y * go
-	# Her hips follow her legs by themselves; running, she leaves the ground just before each foot lands.
-	p["y"] += sin(clampf((fposmod(through * 2.0, 1.0) - 0.68) / 0.32, 0.0, 1.0) * PI) * 0.13 * _run * go
-	p["lean"] = (0.07 if not running else 0.26) * go
-	p["twist"] = p["twist"] + s * (0.12 if not running else 0.2) * go
-	p["nod"] = -p["lean"] * 0.6 + absf(s) * 0.04 * go
-	p["roll"] += clampf(-_turn * 0.035, -0.2, 0.2) * go
-	var swing := (0.6 if not running else 1.0) * go
-	p["ar"] += s * swing
-	p["al"] -= s * swing
-	# Shoulders dip and elbows swing with every step.
-	p["roll"] += s * 0.055 * go
-	p["er"] -= maxf(-s, 0.0) * 0.55 * go
-	p["el"] -= maxf(s, 0.0) * 0.55 * go
-	if running:
-		p["er"] = -1.45 + s * 0.2
-		p["el"] = -1.45 - s * 0.2
+		var leg := _leg(g, pace, through if k == "r" else fposmod(through + 0.5, 1.0), float(g["hips"]) + bob)
+		p["h" + k] = leg.x * go
+		p["k" + k] = leg.y * go
+	p["x"] -= float(g["sway"]) * sin(TAU * through) * go
+	p["lean"] = float(g["lean"]) * go
+	p["twist"] = p["twist"] - s * float(g["twist"]) * go
+	p["nod"] = -p["lean"] * 0.55 + sin(_stride * 2.0 + 0.6) * 0.018 * go
+	p["look"] += clampf(_turn * 0.07, -0.4, 0.4) * go  # eyes go round the corner first
+	p["roll"] += (s * 0.035 + clampf(-_turn * 0.012, -0.08, 0.08)) * go
+	# Arms swing from the shoulder a touch behind the legs, further back than forward; elbows fold on the way up.
+	var late := sin(_stride - 0.25)
+	var swing := float(g["arms"]) * go
+	var fold := smoothstep(1.5, 4.0, pace)
+	for k: String in ["r", "l"]:
+		var way := late if k == "r" else -late
+		p["a" + k] += (way + 0.12 * fold) * swing
+		p["e" + k] = lerpf(p["e" + k], float(g["elbow"]) + way * lerpf(0.16, 0.30, fold), go)
+		p["y" + k] = (0.28 * fold * (0.5 - way * 0.5) + 0.06) * go * (1.0 if k == "r" else -1.0)  # hands come in toward the middle in front
+		p["o" + k] = lerpf(p["o" + k], 0.10 + 0.05 * fold, go)
 
 	# Carrying things.
 	if tool_kind != "":
 		p["ar"] = -0.30 + s * swing * 0.35
 		p["er"] = -0.95
 		p["tool"] = 0.12 if tool_kind == "spear" else 0.35
-		p["tool"] += absf(c) * 0.08 * go
+		p["tool"] += sin(_stride * 2.0) * 0.05 * go
 		if tool_kind == "torch":  # held up and out, away from her face
-			p.merge({"ar": -0.95 + s * swing * 0.12, "er": -0.95, "or": 0.32, "tool": 0.16 + sin(_time * 1.7) * 0.03 + absf(c) * 0.05 * go}, true)
+			p.merge({"ar": -0.95 + s * swing * 0.12, "er": -0.95, "or": 0.32, "tool": 0.16 + sin(_time * 1.7) * 0.03 + sin(_stride * 2.0) * 0.03 * go}, true)
 	if holding_food:
 		p["al"] = -0.35 - s * swing * 0.3
 		p["el"] = -1.15
@@ -335,23 +432,48 @@ func _moving_pose(delta: float, speed: float, running: bool) -> Dictionary:
 
 
 func _action_pose(base: Dictionary, speed: float) -> Dictionary:
-	# Find the two poses either side of now; the action starts and ends on the moving pose.
-	var from := {}
-	var to := {}
-	var a := 0.0
-	var b := 1.0
-	for key: Array in ACTIONS[_action]["keys"]:
-		if _progress < key[0]:
-			b = key[0]
-			to = key[1]
-			break
-		a = key[0]
-		from = key[1]
-	var t := smoothstep(a, b, _progress)
+	var keys: Array = ACTIONS[_action]["keys"]
 	var out := base.duplicate()
-	var planted := 1.0 - clampf(speed, 0.0, 1.0)
+	var still := 1.0 - clampf(speed * 1.5, 0.0, 1.0)
 	for joint: String in out:
-		var v := lerpf(from.get(joint, base[joint]), to.get(joint, base[joint]), t)
+		var at := minf(_progress + float(LEADS.get(joint, 0.0)) * smoothstep(0.0, 0.15, _progress), 1.0)
+		var v := _along(keys, joint, base[joint], at)
 		# Legs keep walking if you act on the move.
-		out[joint] = lerpf(base[joint], v, planted) if joint in LEG_JOINTS else v
+		out[joint] = lerpf(base[joint], v, still) if joint in LEG_JOINTS else v
 	return out
+
+
+## Where a joint is at a moment in an action, going smoothly through the poses from how she stood when it started
+## and back to `rest`.
+func _along(keys: Array, joint: String, rest: float, at: float) -> float:
+	var n := 0
+	while n < keys.size() and keys[n][0] < at:
+		n += 1
+	var a := _key(keys, n - 1, joint, rest)
+	var b := _key(keys, n, joint, rest)
+	var wide := b.x - a.x
+	var t := clampf((at - a.x) / maxf(wide, 0.001), 0.0, 1.0)
+	if n < keys.size() and keys[n].size() > 2:
+		return lerpf(a.y, b.y, pow(t, 1.9))  # faster and faster until it lands
+	return hermite(a.y, b.y, _slope(keys, n - 1, joint, rest) * wide, _slope(keys, n, joint, rest) * wide, t)
+
+
+## [when, where] for a pose; before the first is how she started, after the last is `rest`.
+func _key(keys: Array, i: int, joint: String, rest: float) -> Vector2:
+	if i < 0:
+		return Vector2(0.0, _from[joint])
+	if i >= keys.size():
+		return Vector2(1.0, rest)
+	return Vector2(keys[i][0], (keys[i][1] as Dictionary).get(joint, rest))
+
+
+## How fast a joint passes through a pose: not at all where it turns back, stops or lands.
+func _slope(keys: Array, i: int, joint: String, rest: float) -> float:
+	if i < 0 or i >= keys.size() or keys[i].size() > 2:
+		return 0.0
+	var a := _key(keys, i - 1, joint, rest)
+	var b := _key(keys, i, joint, rest)
+	var c := _key(keys, i + 1, joint, rest)
+	var before := (b.y - a.y) / maxf(b.x - a.x, 0.001)
+	var after := (c.y - b.y) / maxf(c.x - b.x, 0.001)
+	return 0.0 if before * after <= 0.0 else 2.0 * before * after / (before + after)

@@ -87,22 +87,42 @@ func _run() -> void:
 						her.land(1.0)
 					her.animate(0.016, 0.0 if what not in ["walk", "run"] else 1.0 if what == "walk" else 1.7, what == "run", 0.0)
 		ids = []
-	if not ids.is_empty() and ids[0] == "stride":  # one whole stride from the side: walking above, running below
+	if not ids.is_empty() and ids[0] == "swing":  # a whole action in eight moments: swing chop axe
+		view.size = Vector2i(1900, 620)
+		camera.size = 2.6
+		camera.position = Vector3(0, 1.1, 10)
+		Make.part(_stand(view), Make.box(Vector3(12, 0.02, 1.5)), Make.mat(Color(0.5, 0.4, 0.3)), Vector3(0, -0.01, 0))
+		for k in 8:
+			var her := Camper.new()
+			her.position = Vector3(-3.4 + k * 0.97, 0, 0)
+			her.rotation.y = deg_to_rad(float(args[1]))
+			view.add_child(her)
+			her.tool_kind = Items.kind_of(ids[2])
+			her.hand.add_child(HeldTool.build(ids[2]))
+			for n in 40:
+				her._glance_wait = 9.0
+				her.animate(0.016, 0.0, false, 0.0)
+			her.play(ids[1])
+			while her._progress < [0.08, 0.2, 0.28, 0.33, 0.37, 0.48, 0.64, 0.82][k] and her.acting():
+				her.animate(0.005, 0.0, false, 0.0)
+			print("%.2f  left hand off the handle by %.0f cm" % [her._progress, 100.0 * her.palm.distance_to(her.hand.transform * Vector3(0, her._pose["along"], 0))])
+		ids = []
+	if not ids.is_empty() and ids[0] == "stride":  # one whole stride from the side: walking, jogging and sprinting
 		view.size = Vector2i(1800, 1000)
-		camera.size = 4.6
-		camera.position = Vector3(0, 0.2, 10)
-		for row in 2:
+		camera.size = 6.4
+		camera.position = Vector3(0, -0.9, 10)
+		for row in 3:
 			Make.part(_stand(view), Make.box(Vector3(9, 0.02, 1.5)), Make.mat(Color(0.5, 0.4, 0.3)), Vector3(0, 0.3 - row * 2.3, 0))
 			for k in 8:
 				var her := Camper.new()
 				her.position = Vector3(-3.5 + k, 0.31 - row * 2.3, 0)
 				her.rotation.y = deg_to_rad(float(args[1]))
 				view.add_child(her)
-				var speed := 1.0 if row == 0 else 1.7
-				her._stride = PI / 2 + k * TAU / 8.0 - 90 * speed * 0.016 * (10.4 if row == 0 else 8.0)
+				var speed: float = [0.38, 1.0, 1.7][row]
+				her._stride = PI / 2 + k * TAU / 8.0 - 90 * 0.016 * TAU / Camper.gait(speed * Camper.PACE)["time"]
 				for n in 90:
 					her._glance_wait = 9.0
-					her.animate(0.016, speed, row == 1, 0.0)
+					her.animate(0.016, speed, row == 2, 0.0)
 		ids = []
 	if not ids.is_empty() and ids[0] == "trees":
 		var all := ["fir1", "fir2", "fir3", "pine1", "oak1", "oak2", "maple1", "birch1", "birch2", "willow1", "snag1"]

@@ -41,6 +41,7 @@ var _mending := 0.0  # health still on its way from a potion
 var _drip_wait := 0.0
 var hud := Hud.new()
 var debug := DebugMenu.new()
+var ring := WorkRing.new()  # how far along chopping or mining is
 var settings := SettingsMenu.new()
 var sounds := Sounds.new()
 var _terrain := Terrain.new()
@@ -207,6 +208,8 @@ func _ready() -> void:
 	inventory.nearby = _chests_nearby
 	inventory.changed.connect(func() -> void: player.body.wear(inventory.outfit()))
 	add_child(hud)
+	hud._root.add_child(ring)
+	hud._root.move_child(ring, 0)  # under the menus
 	add_child(debug)
 	debug.setup(self, hud)
 	add_child(settings)
@@ -368,6 +371,7 @@ func _process(delta: float) -> void:
 	music.hush = hunting.danger()
 	_turn_with_keys(delta)
 	_place_camera(1.0 - exp(-8.0 * delta))
+	ring.update(delta, _camera, player.position)
 	# Stand still while the menu is up, so pressing a new key doesn't walk off.
 	player.frozen = dead or settings.is_open()
 	scenery.clear_view(player.position, _yaw)
@@ -1135,7 +1139,7 @@ func _dig() -> void:
 	player.face(at)
 	player.swing()
 	sounds.play_later(0.1, "whoosh", Vector3.INF, -14.0)
-	await get_tree().create_timer(0.28).timeout
+	await get_tree().create_timer(Camper.blow("hoe")).timeout
 	if dead or farm._taken(at):
 		return
 	farm.add_at(at, turned)
@@ -1262,7 +1266,7 @@ func _stab() -> void:
 		player.face(bunny.position)
 	player.swing()
 	sounds.play_later(0.1, "whoosh", Vector3.INF, -10.0)
-	await get_tree().create_timer(0.2).timeout
+	await get_tree().create_timer(Camper.blow("thrust")).timeout
 	if not dead and hunting.stab(Items.power(spear)):
 		_wear(slot, spear)
 
@@ -1276,7 +1280,7 @@ func _throw_spear() -> void:
 	player.face(aim)
 	player.play("throw")
 	sounds.play_later(0.2, "whoosh", Vector3.INF, -7.0)
-	await get_tree().create_timer(0.27).timeout
+	await get_tree().create_timer(Camper.blow("throw")).timeout
 	if dead or Items.kind_of(inventory.id_at(_spear_slot)) != "spear":
 		return
 	var spear := inventory.slots[_spear_slot]
@@ -1295,7 +1299,7 @@ func _shoot() -> void:
 	_busy = 0.75
 	player.face(aim_point())
 	player.play("shoot")
-	await get_tree().create_timer(0.3).timeout
+	await get_tree().create_timer(Camper.blow("shoot")).timeout
 	var arrow := next_arrow()
 	if dead or held_kind() != "bow" or not inventory.remove(arrow, 1):
 		return
@@ -1565,18 +1569,19 @@ func _swing_at(h: Harvestable) -> void:
 		return
 	if _busy > 0.0:
 		return
-	_busy = 0.5
+	_busy = 0.55
 	var slot := hud.selected
 	var tool := held_item()
 	player.face(h.position)
 	player.swing()
 	sounds.play_later(0.1, "whoosh", Vector3.INF, -14.0)
 	# The blow lands part-way through the swing.
-	await get_tree().create_timer(0.25).timeout
+	await get_tree().create_timer(Camper.blow(Player.SWINGS[held_kind()])).timeout
 	if not h.alive:
 		return
 	sounds.play("chop" if h.kind == "tree" else "mine", h.position, -5.0)
 	var loot := h.hit(Items.power(tool))
+	ring.struck(h, tool)
 	_wear(slot, tool)
 	if loot.is_empty():
 		return
@@ -1616,7 +1621,7 @@ func _fish() -> void:
 		player.face(Vector3(Terrain.POND.x, 0, Terrain.POND.y))
 		player.swing()
 		sounds.play_later(0.2, "whoosh", Vector3.INF, -10.0)
-		await get_tree().create_timer(0.4).timeout
+		await get_tree().create_timer(Camper.blow("cast")).timeout
 		if held_kind() == "rod" and not weather.frozen():
 			fishing.cast(player.position, 1.0 / Items.power(held_item()))
 			_wear(hud.selected, held_item())
