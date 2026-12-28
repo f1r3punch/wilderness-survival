@@ -116,17 +116,17 @@ Birds, wind, waterfall, river, pond, campfire, faint crickets, footsteps for eac
 
 **Pick the candle sound.** Lighting a wall candle is silent until the user picks one of two on `tools/sounds/samples/more.html` (made by `tools/sounds/gear.py -- samples`; not in Git). Put the pick in `PICKED` in `gear.py`, run it with `-- use`, then import.
 
-**Lake, pier, swimming, energy (2026-12-27).** Built and tested, not yet played by the user, not on GitHub and not tried on an iPad. Ask the user:
+**Lake, pier, swimming, energy (2026-12-27).** Built and tested, on GitHub since 2026-12-27, not yet played by the user and not tried on an iPad. Ask the user:
 - Does energy run down at the right speed? "Energy drain" and "Energy from sitting" are under F1, in the Energy group; "Energy now" sets the bar. "Swimming speed" is there too.
 - Are the alligators, belly, dry mouth and swimming sounds too loud, too quiet or too often?
 - Is it fair how alligators chase swimmers?
 
 **Gear and zip sounds (2026-12-27).** Cut from four recordings the user gave (`MyCustomSoundPack` in their Downloads) by `tools/sounds/foley.py`: the backpack rustles with each step, belt tools clink when they really knock against her, the spear and bow straps jingle, everything rattles on landing and settles when she stops, and the backpack zips open and shut. All quieter when walking than running. Volume: `gear_volume` under F1. `Sounds.rattle()` plays them. Ask the user: too loud, too quiet or too busy?
 
-**New lands, alligators and drawing tools (2026-12-27).** Built and tested, not yet played by the user, not on GitHub and not tried on an iPad:
+**New lands, alligators and drawing tools (2026-12-27).** Built and tested, on GitHub since 2026-12-27, not yet played by the user and not tried on an iPad:
 - Ask the user: is the bigger land too far to walk? Are three alligators, and their bite, about right? (Both sliders are under F1: `gator_bite`, `gator_return`.) Is changing tools quick enough?
 
-**A livelier forest (2026-12-27).** Built and tested, not yet played by the user, and not on GitHub or tried on an iPad:
+**A livelier forest (2026-12-27).** Built and tested, on GitHub since 2026-12-27, not yet played by the user and not tried on an iPad:
 - Walking is a real stroll at about half the old speed (`WALK` in `player.gd`), copied from a video the user chose: straight front leg, heel first, arms low and loose. Running is as fast as before.
 - Tools and backpacks swing on her with real weight (`scripts/gear.gd`).
 - Footprints in snow, sand and mud that fade, with puffs of snow, sand, dust, grass and water (`scripts/footsteps.gd`).
@@ -143,7 +143,7 @@ Birds, wind, waterfall, river, pond, campfire, faint crickets, footsteps for eac
 
 **Speed and clean-up (2026-12-26).** Killing a rabbit froze the game for almost 2 seconds, and other animals and rocks hitched a little, because the things they leave were put together on the spot. They are now made once while the game loads. Animals, berry bushes, the camp, the cliff and the shore are drawn in far fewer pieces, and look the same. The rules for this are under "Keeping it quick" at the end of "For Claude".
 
-**Last GitHub upload:** commit d3a82ab on 2026-12-26 (the brand new woman, pausing). Not tried on an iPad yet: check that it still runs smoothly there.
+**Last GitHub upload:** 2026-12-27, everything up to commit b16f725 (the livelier forest, new lands, alligators, gear and zip sounds, crafting table changes, the lake with its pier, swimming and energy). Neither this nor the last upload of 2026-12-26 has been tried on an iPad yet: check that it still runs smoothly there.
 
 **Rain and snow** now come 1,000 seconds (over three game days) after the last ones stop: `dry_time` in `tuning.gd`. **The F1 menu** is in fold-out categories: a new slider goes in `SLIDERS` in `tuning.gd` next to others of its kind, and `GROUPS` names the first slider of each category.
 
