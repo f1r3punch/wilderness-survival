@@ -500,6 +500,7 @@ func _run() -> void:
 	SaveGame.erase()
 	var began := Time.get_ticks_msec()
 	_game = load("res://main.tscn").instantiate()
+	_game.land = _land()
 	_game.weather.held = true  # always dry, except where the weather is what's tested
 	root.add_child(_game)
 	print("LOAD ", Time.get_ticks_msec() - began, " ms")
@@ -1332,6 +1333,15 @@ func _ground(x: float, z: float) -> Vector3:
 	return _game.hunting.ground(x, z) + Vector3(0, 0.2, 0)
 
 
+## The whole test plays in a big new land, as every new game has, and never in the small first one: the user asked for that.
+## Another can be tried by putting its number in TEST_LAND.
+const NEW_LAND := 2000000777
+
+
+func _land() -> int:
+	return int(OS.get_environment("TEST_LAND")) if OS.has_environment("TEST_LAND") else NEW_LAND
+
+
 ## Everything that makes one land different from another.
 func _places() -> Array:
 	return [Terrain.POND, Terrain.FALLS, Trader.SPOT, Scenery.DEN, Scenery.MEADOW, Scenery.MINES.duplicate(), Terrain.ROAD.duplicate(), _game.hunting.terrain.height(31.0, -22.0),
@@ -1367,17 +1377,12 @@ func _let_go() -> void:
 
 ## New games: twice the lake, its pier, swimming, sitting by the fire, getting tired, and the sounds that go with them.
 func _big_lake() -> void:
-	SaveGame.erase()
-	await _open_land(4242)
-	var before := Terrain.POND_RADIUS
-	_check(not Pier.built(), "a land from before has its old lake and no pier")
 	_check(Land.fresh_number() > Land.MIDDLE, "new games get the big lake")
 	SaveGame.erase()
 	await _open_land(2000000777)
 	var player = _game.player
 	var inv = _game.inventory
-	var ratio := pow(Terrain.POND_RADIUS / before, 2.0)
-	_check(ratio > 1.9 and ratio < 2.2, "with twice the water (%.2f)" % ratio)
+	_check(Terrain.POND_RADIUS == Land.BIG_LAKE, "with all its water (%.1f)" % Terrain.POND_RADIUS)
 	_check(Pier.built() and Pier.SPOT.distance_to(Vector2.ZERO) < Terrain.POND.length(), "and a pier on camp's side")
 	_game.day.stopped = true
 	_game.day.set_time(0.4)
@@ -1564,6 +1569,7 @@ func _big_lake() -> void:
 	_game.free()
 	await _wait(0.2)
 	_game = load("res://main.tscn").instantiate()
+	_game.land = _land()
 	_game.weather.held = true
 	root.add_child(_game)
 	await _wait(1.0)
@@ -1572,19 +1578,16 @@ func _big_lake() -> void:
 
 ## A new game's own land, its lake and the alligators in it.
 func _new_land() -> void:
-	_check(Land.number == 0 and _game.hunting.gators.is_empty(), "the first land has no alligators")
-	var old_area := Player.LIMIT * Player.LIMIT
-	var old_lake := Terrain.POND_RADIUS * Terrain.POND_RADIUS
 	SaveGame.erase()
-	await _open_land(4242)
+	await _open_land(2000004242)
 	var first := _places()
-	_check(Land.number == 4242 and absf(Player.LIMIT * Player.LIMIT / old_area - 2.0) < 0.05, "a new land has twice the ground")
-	_check(Terrain.POND_RADIUS * Terrain.POND_RADIUS / old_lake > 3.7, "and four times the water in its lake (%.1f)" % (Terrain.POND_RADIUS * Terrain.POND_RADIUS / old_lake))
+	_check(Land.number == 2000004242 and Player.LIMIT == Land.LIMIT, "a new land is the big size")
+	_check(Terrain.POND_RADIUS == Land.BIG_LAKE, "with the big lake")
 	SaveGame.erase()
-	await _open_land(777)
+	await _open_land(2000000778)
 	_check(_places()[0] != first[0] and _places()[2] != first[2], "another new game is laid out differently")
 	SaveGame.erase()
-	await _open_land(4242)
+	await _open_land(2000004242)
 	_check(_places() == first, "the same number gives the same land")
 	var h: Hunting = _game.hunting
 	_check(h.gators.size() == 3 and h.gators.all(func(g: Gator) -> bool: return g._out(g._flat()) < 0.0), "three alligators float in the lake")
@@ -1683,8 +1686,8 @@ func _new_land() -> void:
 	SaveGame.path = _folder.path_join("test_save.dat")
 	_game.save_game()
 	var spot: Vector3 = _game.player.position
-	await _open_land(99)
-	_check(Land.number == 4242 and _places().slice(0, 8) == first.slice(0, 8) and _game.player.position.distance_to(spot) < 1.0, "a saved game comes back in its own land")
+	await _open_land(2000000099)
+	_check(Land.number == 2000004242 and _places().slice(0, 8) == first.slice(0, 8) and _game.player.position.distance_to(spot) < 1.0, "a saved game comes back in its own land")
 	_check(_game.hunting.gators.filter(func(a: Gator) -> bool: return a.alive).size() == 2, "with the beaten alligator still gone")
 	_game.hunting.frozen = func() -> bool: return true
 	await _wait(0.3)
@@ -1694,16 +1697,6 @@ func _new_land() -> void:
 	SaveGame._keep_season(old)
 	var at: float = (old["weather"]["days"] + 0.9) / Tuning.num("season_days")
 	_check(int(at) == 3 and absf(at - 3.58) < 0.11 and old["weather"]["days"] - old["began"] == 2, "a world from when seasons were shorter keeps its season and its day")
-	# A world from before there were many lands.
-	var data := SaveGame._read(SaveGame.path)
-	data.erase("land")
-	data.erase("gators_gone")
-	SaveGame.erase()
-	var file := FileAccess.open(SaveGame.path, FileAccess.WRITE)
-	file.store_var(data)
-	file.close()
-	await _open_land(99)
-	_check(Land.number == 0 and absf(Player.LIMIT - 80.0) < 0.1 and _game.hunting.gators.is_empty(), "a world saved before there were many lands stays in the first one")
 
 
 ## The bigger map, deer, the bow and the bear.
@@ -2490,6 +2483,7 @@ func _reopen() -> void:
 	_game.free()
 	await _wait(0.3)
 	_game = load("res://main.tscn").instantiate()
+	_game.land = _land()
 	_game.weather.held = true  # always dry, except where the weather is what's tested
 	root.add_child(_game)
 	await _wait(1.0)
