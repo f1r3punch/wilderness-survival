@@ -530,6 +530,8 @@ func _grow_old(seconds: float) -> void:
 				Inventory.ripen(s.items, days)
 			"larder":
 				Inventory.ripen(s.items, days / Tuning.num("larder_keeps"))
+			"drying_rack":
+				_dry(s, days)
 			"compost_bin":
 				var had := s.items.map(func(i: Dictionary) -> int: return i.get("count", 0))
 				s.rot(seconds)
@@ -544,6 +546,17 @@ func _grow_old(seconds: float) -> void:
 	inventory.changed.emit()
 	if not dead:
 		hud.message("Your %s went bad! Put it in a compost bin." % Items.title(spoiled[0]).to_lower() if spoiled.size() == 1 else "Some of your food went bad! Put it in a compost bin.")
+
+
+## Lets what hangs on a rack dry, unless it's out in the rain.
+func _dry(rack: Structure, days: float) -> void:
+	var roofed := builder.structures.any(func(s: Structure) -> bool: return s.slot() == "roof" and s.covers(rack.position))
+	var hanging := rack.pot as Dryer
+	hanging.wet = weather.falling != "" and not roofed
+	rack.works.fine = weather.falling == "" and not roofed and not day.is_night()
+	var done := hanging.dry(days)
+	if not done.is_empty() and not dead:
+		hud.message("Your %s ready on the drying rack!" % ("dried herbs are" if not "dried_meat" in done else "dried meat is" if not "dried_herb" in done else "dried herbs and meat are"))
 
 
 ## Being up and about wears her out, slowly; running and swimming a bit faster. Sitting down brings it back.
@@ -1708,7 +1721,7 @@ func _find_action() -> void:
 			hud.show_prompt("F  Use the crafting table")
 		"cauldron", "stove" when held_item() == "wood" and (_target as Structure).pot.ready.is_empty():
 			hud.show_prompt("F  Add wood to the fire")
-		"furnace", "loom", "tanning_rack", "cauldron", "stove":
+		"furnace", "loom", "tanning_rack", "cauldron", "stove", "drying_rack":
 			hud.show_prompt(_pot_prompt((_target as Structure).pot, "Use the " + Items.title(_action).to_lower()))
 		"bench":
 			hud.show_prompt("F  Use the repair bench")
@@ -1794,7 +1807,7 @@ func interact() -> void:
 		"chest", "larder", "compost_bin":
 			hud.open_chest((_target as Structure).items, _action)
 			sounds.play("open", _target.position, -5.0)
-		"worktable", "furnace", "bench", "loom", "tanning_rack", "cauldron", "stove":
+		"worktable", "furnace", "bench", "loom", "tanning_rack", "cauldron", "stove", "drying_rack":
 			if _action in Structure.POTS and _collect((_target as Structure).pot, _target.position):
 				return
 			if _action == "cauldron" and held_item() == "wood":
@@ -2093,7 +2106,7 @@ func _put_on(recipe: Dictionary, all: bool) -> void:
 	for i in (pot.room() if all else 1):
 		if not inventory.spend(recipe):
 			break
-		pot.put(recipe["makes"])
+		pot.put_on(recipe)
 
 
 func _update_cooking(delta: float) -> void:
@@ -2103,7 +2116,9 @@ func _update_cooking(delta: float) -> void:
 	var busy_at := {"sizzle": Vector3.INF, "furnace": Vector3.INF, "loom": Vector3.INF, "tanning_rack": Vector3.INF, "cauldron": Vector3.INF}  # the nearest of each at work, for its sound
 	var pots: Array = [[campfire.pot, campfire.position, "sizzle"]] if campfire.lit() else []
 	for s: Structure in builder.structures:
-		if s.pot and s.lit():
+		if s.works:  # it dries by the day instead, in _grow_old
+			s.works.player = player
+		elif s.pot and s.lit():
 			pots.append([s.pot, s.position, "sizzle" if s.kind == "stove" else s.kind])
 	for each: Array in pots:
 		var pot: Cooker = each[0]
@@ -2317,7 +2332,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("debug") and not touch:
 		debug.toggle()
 	elif event.is_action_pressed("close"):
-		if hud.menu_open() or hud.help_open():
+		if hud.split_open():
+			hud.close_split()
+			_menu_sound()
+		elif hud.menu_open() or hud.help_open():
 			hud.close_menus()
 			hud.show_help(false)
 			_menu_sound()

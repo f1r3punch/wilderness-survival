@@ -63,6 +63,9 @@ const INFO := {
 	"cooked_turkey": {"name": "Roast turkey", "food": 36, "energy": 6},
 	"feather": {"name": "Feather"},
 	"herb": {"name": "Healing herb"},
+	"dried_herb": {"name": "Dried herbs", "dry": true},
+	"dried_meat": {"name": "Dried meat", "food": 22, "water": -4, "energy": 3, "dry": true},
+	"drying_rack": {"name": "Drying rack", "structure": true},
 	"potion": {"name": "Health potion", "use": "potion"},
 	"bandage": {"name": "Bandage", "use": "bandage"},
 	"cotton_seed": {"name": "Cotton seeds", "keep": true},
@@ -125,6 +128,7 @@ const CRAFT: Array[Dictionary] = [
 	{"makes": "bench", "category": "Workshop", "needs": {"wood": 5, "stone": 3}},
 	{"makes": "loom", "category": "Workshop", "needs": {"wood": 6, "stick": 6}},
 	{"makes": "tanning_rack", "category": "Workshop", "needs": {"stick": 6, "wood": 4}},
+	{"makes": "drying_rack", "category": "Workshop", "needs": {"stick": 8, "wood": 2, "fur": 1}, "or": {"fur": "cotton"}},
 	{"makes": "cauldron", "category": "Workshop", "needs": {"iron": 2, "stone": 6, "stick": 3}},
 	{"makes": "stove", "category": "Workshop", "needs": {"stone": 16, "iron": 3, "wood": 4}},
 	{"makes": "axe", "category": "Tools", "needs": {"stick": 3, "stone": 2}},
@@ -193,6 +197,15 @@ const TAN: Array[Dictionary] = [
 	{"makes": "leather", "needs": {"hide": 1, "wood": 1}},
 ]
 
+## Hung on a drying rack for days, all side by side. Dried things never spoil.
+const HANG: Array[Dictionary] = [
+	{"makes": "dried_herb", "needs": {"herb": 1}},
+	{"makes": "dried_meat", "needs": {"meat": 1}},
+	{"makes": "dried_meat", "needs": {"turkey": 1}},
+	{"makes": "dried_meat", "needs": {"venison": 1}},
+	{"makes": "dried_meat", "needs": {"steak": 1}},
+]
+
 ## Brewed in a cauldron, a bottle at a time.
 const BREW: Array[Dictionary] = [
 	{"makes": "potion", "needs": {"herb": 3, "berries": 2}},
@@ -214,7 +227,7 @@ const COOK: Array[Dictionary] = [
 
 ## Proper dishes, cooked on a stove: they fill you up far more, and give you energy.
 const STOVE: Array[Dictionary] = [
-	{"makes": "herb_tea", "category": "Stove", "needs": {"herb": 3}},
+	{"makes": "herb_tea", "category": "Stove", "needs": {"dried_herb": 3}},
 	{"makes": "roast_pumpkin", "category": "Stove", "needs": {"pumpkin": 1}},
 	{"makes": "stew", "category": "Stove", "needs": {"carrot": 2, "potato": 1}},
 	{"makes": "pot_pie", "category": "Stove", "needs": {"meat": 1, "carrot": 1, "potato": 1}},
@@ -344,12 +357,12 @@ static func is_drink(id: String) -> bool:
 
 ## Held, shown and dropped as a model of its own from Blender.
 static func is_modelled(id: String) -> bool:
-	return INFO.has(id) and (INFO[id].has("dish") or id in ["herb", "potion", "bandage", "cotton", "linen", "leather", "spoiled_food", "compost"])
+	return INFO.has(id) and (INFO[id].has("dish") or id in ["herb", "dried_herb", "dried_meat", "potion", "bandage", "cotton", "linen", "leather", "spoiled_food", "compost"])
 
 
 ## How many days a food stays good, or 0 for anything that never spoils.
 static func keeps(id: String) -> float:
-	if food(id) <= 0:
+	if food(id) <= 0 or INFO[id].has("dry"):
 		return 0.0
 	if id in ["fish", "meat", "venison", "steak", "turkey"]:
 		return Tuning.num("raw_keeps")

@@ -247,6 +247,9 @@ func _model(id: String) -> Node3D:
 	var m := Node3D.new()
 	if Items.INFO.get(id, {}).get("structure", false) and id != "floor":
 		var s := Structure.create(id)
+		if id == "drying_rack":  # with something on it
+			for k in 10:
+				s.pot.put_on(Items.HANG[(k + k / 5) % 2])
 		m.add_child(s)
 		m.rotation.y = -0.6
 		m.set_meta("tilt", 0.62 if id in ["bed", "chest"] else 0.8 if id == "carpet" else 0.45)
@@ -270,6 +273,12 @@ func _model(id: String) -> Node3D:
 		garment.rotation.y = PI + 0.45 if Items.is_pack(id) else 0.75 if id in ["linen_shoes", "leather_boots"] else 0.25
 		m.add_child(garment)
 		m.set_meta("tilt", 0.5 if id in ["linen_shoes", "leather_boots"] else 0.2 if Items.is_pack(id) else 0.1)
+		return m
+	if id in ["dried_herb", "dried_meat"]:
+		var thing := HeldTool.build(id)
+		thing.rotation = Vector3(0, 0.3, -0.35)
+		m.add_child(thing)
+		m.set_meta("tilt", 0.2)
 		return m
 	if id in ["herb", "potion", "bandage", "cotton", "linen", "leather"]:
 		var thing := HeldTool.build(id)

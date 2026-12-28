@@ -3,7 +3,10 @@ extends Button
 ## One square in the hotbar or backpack. Drag an item onto another square to move it.
 
 signal dropped(from_index: int)
+signal split  # held down for a moment, on a touch screen
 signal dragging(on: bool)  # its item has been picked up, or let go of
+
+const HOLD := 0.45  # seconds a finger has to stay
 
 var index := 0
 var item := ""
@@ -13,11 +16,19 @@ var fresh := -1.0  # how fresh a food is, 1 down to 0; below 0 for anything else
 var number := 0  # hotbar key shown in the corner (0 = none)
 var selected := false
 var held := false  # being dragged right now
+var done := false  # this touch already did something, so lifting the finger does nothing more
+var _down := 0.0
 var takes: Callable  # says whether a dragged slot's item may go here; anything may if it isn't set
 var part := ""  # for clothes: "body", "legs", "feet" or "back", shown faintly while it's empty
 
 
 func _init() -> void:
+	set_process(false)
+	button_down.connect(func() -> void:
+		done = false
+		_down = 0.0
+		set_process(TouchControls.on and amount > 1))
+	button_up.connect(func() -> void: set_process(false))
 	custom_minimum_size = Vector2(72, 72)
 	focus_mode = Control.FOCUS_NONE
 	for state in ["normal", "hover", "pressed", "disabled"]:
@@ -27,6 +38,16 @@ func _init() -> void:
 		style.set_border_width_all(3)
 		style.set_corner_radius_all(18)
 		add_theme_stylebox_override(state, style)
+
+
+func _process(delta: float) -> void:
+	_down += delta
+	if held:
+		set_process(false)
+	elif _down >= HOLD:
+		set_process(false)
+		done = true
+		split.emit()
 
 
 func show_item(id: String, how_many: int, tool_left := -1.0, food_left := -1.0) -> void:
@@ -40,6 +61,8 @@ func show_item(id: String, how_many: int, tool_left := -1.0, food_left := -1.0) 
 	if fresh >= 0.0:
 		var days := fresh * Items.keeps(id)
 		tooltip_text += "\nStays good for %s" % ("less than a day" if days < 1.0 else "about %d day%s" % [roundi(days), "" if roundi(days) == 1 else "s"])
+	elif Items.INFO.get(id, {}).has("dry"):
+		tooltip_text += "\nNever spoils"
 	elif id == "spoiled_food":
 		tooltip_text += "\nPut it in a compost bin"
 	elif id == "compost":
@@ -48,7 +71,7 @@ func show_item(id: String, how_many: int, tool_left := -1.0, food_left := -1.0) 
 
 
 func _get_drag_data(_at: Vector2) -> Variant:
-	if item == "":
+	if item == "" or done:
 		return null
 	var ghost := Control.new()
 	var id := item

@@ -74,6 +74,16 @@ var _chest_title: Label
 var _chest_note: Label
 var _chest_items: Array[Dictionary] = []  # what is in the chest that is open
 var _chest_hint: Label
+var _split := Control.new()  # covers the screen while choosing how much of a stack to take
+var _split_box: PanelContainer
+var _split_slider: HSlider
+var _split_title: Label
+var _split_words: Label
+var _split_icon: Control
+var _split_yes: Button
+var _split_from := -1
+var _split_id := ""
+var _dry_note: Label  # how the drying rack is getting on
 var _craft: Book
 var _tabs := {}  # category name -> its bookmark in the Make menu
 var _cook: PanelContainer
@@ -120,6 +130,7 @@ func _ready() -> void:
 	_build_trade()
 	_build_stations()
 	_build_seeds()
+	_build_split()
 
 	_build_help()
 
@@ -168,8 +179,8 @@ func apply_controls() -> void:
 	_hotbar.offset_right = 0
 	_hotbar.offset_top = -18
 	_hotbar.offset_bottom = -18
-	_bag_hint.text = "Drag items to move them, or outside to drop them. %s food, medicine or clothes to use them." % ("Tap" if touch else "Right-click")
-	_chest_hint.text = "%s something to move it across." % ("Tap" if touch else "Click")
+	_bag_hint.text = "Drag items to move them, or outside to drop them. %s food, medicine or clothes to use them. %s a stack to split it." % (["Tap", "Hold a finger on"] if touch else ["Right-click", "Shift-click"])
+	_chest_hint.text = "%s something to move it across.\n%s a stack to split it." % (["Tap", "Hold a finger on"] if touch else ["Click", "Shift-click"])
 	_trade_hint.text = "Tap Close when done" if touch else "F or Esc to close"
 	_cook_hint.text = "Tap Close when done" if touch else "F or Esc to close"
 	_craft.hint = "Tap Close when done" if touch else "%s or Esc to close" % SettingsMenu.key_name("craft")
@@ -554,6 +565,134 @@ func _accepts(id: String) -> bool:
 	return true
 
 
+## Choosing how much of a stack to split off: a slider, a button at each end of it, and Split.
+func _build_split() -> void:
+	_split.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_split.visible = false
+	_split.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			close_split())
+	_root.add_child(_split)
+	_split_box = _bubble(Control.PRESET_CENTER, Vector2(0, -60))
+	_split_box.reparent(_split, false)
+	var column := _column(_split_box, 14)
+	var top := _row(column, 12)
+	_split_icon = Control.new()
+	_split_icon.custom_minimum_size = Vector2(54, 54)
+	_split_icon.draw.connect(func() -> void:
+		if _split_id != "":
+			Items.draw_icon(_split_icon, _split_id, Vector2(27, 27), 50))
+	top.add_child(_split_icon)
+	_split_title = _label(top, "", 28)
+	_split_words = _label(column, "", 22)
+	_split_words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var row := _row(column, 12)
+	var knob := func(text: String, by: int) -> void:
+		var button := _plain_button(row, text, Vector2(58, 58), Look.INSET, Look.INSET_HOVER)
+		button.pressed.connect(func() -> void: _split_slider.value += by)
+	knob.call("-", -1)
+	_split_slider = HSlider.new()
+	_split_slider.focus_mode = Control.FOCUS_NONE
+	_split_slider.custom_minimum_size = Vector2(300, 58)
+	_split_slider.min_value = 1
+	# A thick groove and a knob big enough for a finger.
+	var knob_look := GradientTexture2D.new()
+	knob_look.width = 38
+	knob_look.height = 38
+	knob_look.fill = GradientTexture2D.FILL_RADIAL
+	knob_look.fill_from = Vector2(0.5, 0.5)
+	knob_look.fill_to = Vector2(1.0, 0.5)
+	knob_look.gradient = Gradient.new()
+	knob_look.gradient.offsets = PackedFloat32Array([0.0, 0.70, 0.76, 0.92, 1.0])
+	knob_look.gradient.colors = PackedColorArray([Look.CREAM, Look.CREAM, Look.FRAME, Look.FRAME, Color(Look.FRAME, 0.0)])
+	for state in ["grabber", "grabber_highlight", "grabber_disabled"]:
+		_split_slider.add_theme_icon_override(state, knob_look)
+	for each: Array in [["slider", Look.INSET], ["grabber_area", Look.MOSS], ["grabber_area_highlight", Look.MOSS_HOVER]]:
+		var groove := Look.box(each[1], Look.FRAME, 2, 8)
+		groove.content_margin_top = 8
+		groove.content_margin_bottom = 8
+		_split_slider.add_theme_stylebox_override(each[0], groove)
+	_split_slider.step = 1
+	_split_slider.value_changed.connect(func(_v: float) -> void: _say_split())
+	row.add_child(_split_slider)
+	knob.call("+", 1)
+	var last := _row(column, 12)
+	last.alignment = BoxContainer.ALIGNMENT_CENTER
+	_split_yes = _plain_button(last, "Split", Vector2(200, 58), Look.MOSS, Look.MOSS_HOVER)
+	_split_yes.pressed.connect(func() -> void:
+		split_off(_split_from, int(_split_slider.value))
+		close_split())
+	_plain_button(last, "Cancel", Vector2(150, 58), Look.INSET, Look.INSET_HOVER).pressed.connect(close_split)
+
+
+func _plain_button(parent: Node, text: String, size: Vector2, color: Color, over: Color) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.focus_mode = Control.FOCUS_NONE
+	button.custom_minimum_size = size
+	button.add_theme_font_size_override("font_size", 24)
+	Look.button(button, color, over)
+	parent.add_child(button)
+	return button
+
+
+func _say_split() -> void:
+	var some := int(_split_slider.value)
+	_split_words.text = "Take %d, leave %d" % [some, int(_split_slider.max_value) + 1 - some]
+
+
+func split_open() -> bool:
+	return _split.visible
+
+
+func close_split() -> void:
+	_split.visible = false
+	_split_from = -1
+
+
+## An empty place for the new stack, in the same chest or on her, or -1.
+func _place_beside(index: int) -> int:
+	var places: Array = range(CHEST, CHEST + _chest_items.size()) if index >= CHEST \
+			else range(Inventory.HOTBAR, inventory.room()) + range(Inventory.HOTBAR)
+	for i: int in places:
+		if stack(i).is_empty():
+			return i
+	return -1
+
+
+## Asks how much of a stack to split off, beginning with half.
+func ask_split(index: int) -> void:
+	var many: int = stack(index).get("count", 0)
+	if not _bag.visible or many < 2:
+		return
+	if _place_beside(index) < 0:
+		message("There's no empty place for a second stack.")
+		return
+	_split_from = index
+	_split_id = stack(index)["id"]
+	_split_title.text = "Split: %s" % Items.title(_split_id)
+	_split_icon.queue_redraw()
+	_split_slider.max_value = many - 1
+	_split_slider.value = many / 2
+	_say_split()
+	_split.visible = true
+	_split_box.reset_size()
+
+
+## Puts so many of a stack in an empty place. They stay just as fresh.
+func split_off(index: int, many: int) -> void:
+	var from := stack(index)
+	var to := _place_beside(index)
+	if to < 0 or many < 1 or int(from.get("count", 0)) <= many:
+		return
+	var some := from.duplicate()
+	some["count"] = many
+	from["count"] = int(from["count"]) - many
+	_set_stack(to, some)
+	slot_clicked.emit()
+	inventory.changed.emit()
+
+
 func _refuse() -> void:
 	message("Only food keeps in a larder." if _chest_kind == "larder" else "Only food can go in the compost bin.")
 
@@ -759,8 +898,9 @@ func _build_stations() -> void:
 			"loom": ["Loom", "Weave cotton into linen. Sew it into clothes and a backpack at a crafting table."],
 			"tanning_rack": ["Tanning rack", "Turn hides into leather. Sew it into warm clothes and the biggest backpack at a crafting table."],
 			"cauldron": ["Cauldron", "Brew healing potions from herbs and berries. It needs a wood fire under it."],
+			"drying_rack": ["Drying rack", "Hang up herbs for tea and raw meat for the road. Dried things never spoil."],
 			"stove": ["Stove", "Big meals from meat, fruit and vegetables. They fill you up and give you energy."]}
-	var uses := {"furnace": Items.SMELT, "loom": Items.WEAVE, "tanning_rack": Items.TAN, "cauldron": Items.BREW, "stove": Items.STOVE}
+	var uses := {"furnace": Items.SMELT, "loom": Items.WEAVE, "tanning_rack": Items.TAN, "cauldron": Items.BREW, "stove": Items.STOVE, "drying_rack": Items.HANG}
 	for kind: String in words:
 		var panel := _bubble(Control.PRESET_CENTER, Vector2(0, -10))
 		var column := _column(panel, 12)
@@ -768,15 +908,17 @@ func _build_stations() -> void:
 		_label(column, words[kind][1], 18)
 		stations[kind] = panel
 		match kind:
-			"furnace", "loom", "tanning_rack", "cauldron", "stove":
+			"furnace", "loom", "tanning_rack", "cauldron", "stove", "drying_rack":
 				if kind == "cauldron":
 					_brew_fire = _fuel_rows(column, brew_fuel_pressed)
 				if kind == "stove":
 					_stove_fire = _fuel_rows(column, stove_fuel_pressed)
-				var grid := _card_grid(column, 2 if kind == "stove" else 1)
+				var grid := _card_grid(column, 2 if kind in ["stove", "drying_rack"] else 1)
 				for recipe: Dictionary in uses[kind]:
 					_recipe_with_all(grid, recipe, smelt_pressed)
-				_pot_row(column, {"furnace": "In the furnace", "loom": "On the loom", "tanning_rack": "On the rack", "cauldron": "In the cauldron", "stove": "On the stove"}[kind])
+				_pot_row(column, {"furnace": "In the furnace", "loom": "On the loom", "tanning_rack": "On the rack", "cauldron": "In the cauldron", "stove": "On the stove", "drying_rack": "On the rack"}[kind])
+				if kind == "drying_rack":
+					_dry_note = _label(column, "", 18)
 			"bench":
 				var scroll := ScrollContainer.new()
 				scroll.custom_minimum_size = Vector2(620, 310)
@@ -1002,8 +1144,8 @@ func _pot_row(parent: Node, title: String) -> void:
 			row.draw_rect(box, Look.INSET)
 			if i < done:
 				row.draw_rect(box, Look.MOSS)
-			elif i == done and i < all.size():
-				var high := size_ * _pot.progress
+			elif i < all.size():
+				var high := size_ * _pot.part(i - done)
 				row.draw_rect(Rect2(box.position + Vector2(0, size_ - high), Vector2(size_, high)), Color(0.85, 0.38, 0.12))
 			row.draw_rect(box, Look.FRAME, false, 2.0)
 			if i < all.size():
@@ -1017,6 +1159,7 @@ func _slot(parent: Node, index: int) -> ItemSlot:
 	parent.add_child(slot)
 	slot.pressed.connect(_slot_pressed.bind(index))
 	slot.index = index
+	slot.split.connect(func() -> void: ask_split(index))
 	slot.dropped.connect(func(from: int) -> void: _move(from, index))
 	slot.dragging.connect(func(on: bool) -> void: _drop_zone.visible = on or _bag.visible)
 	slot.gui_input.connect(func(event: InputEvent) -> void:
@@ -1032,7 +1175,11 @@ func _usable(id: String) -> bool:
 
 
 func _slot_pressed(index: int) -> void:
-	if chest_open():
+	if _slots.any(func(s: ItemSlot) -> bool: return s.index == index and s.done):
+		return  # it was held down, to split it
+	if _bag.visible and not TouchControls.on and Input.is_key_pressed(KEY_SHIFT):
+		ask_split(index)
+	elif chest_open():
 		send_across(index)
 		slot_clicked.emit()
 	elif index < Inventory.HOTBAR:
@@ -1073,6 +1220,8 @@ func refresh() -> void:
 			slot.visible = index < inventory.room()
 	_say_clothes()
 	var pack := inventory.id_at(Inventory.BACK)
+	if _split.visible and (stack(_split_from).get("id", "") != _split_id or int(stack(_split_from)["count"]) != int(_split_slider.max_value) + 1):
+		close_split()  # it spoiled, or some of it is gone
 	_bag_title.text = "No backpack yet" if pack == "" else Items.title(pack)
 	_no_pack.visible = pack == ""
 	_bag.reset_size()
@@ -1129,6 +1278,7 @@ func menu_open() -> bool:
 
 
 func close_menus() -> void:
+	close_split()
 	_bag.visible = false
 	_chest.visible = false
 	_bag.offset_left = 0
@@ -1165,6 +1315,8 @@ func set_cooking(open: bool) -> void:
 ## Shows what's in the open campfire or furnace.
 func show_pot(pot: Cooker) -> void:
 	_pot = pot
+	if pot is Dryer:
+		_dry_note.text = (pot as Dryer).say()
 	for row in _pot_rows:
 		if row.is_visible_in_tree():
 			row.queue_redraw()

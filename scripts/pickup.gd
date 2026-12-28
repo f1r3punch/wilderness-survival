@@ -30,9 +30,9 @@ func _ready() -> void:
 		add_child(plant)
 	elif Items.is_modelled(item):
 		var thing := HeldTool.build(item)
-		thing.position.y = {"herb": 0.06, "cotton": 0.15, "linen": 0.1, "potion": 0.11, "bandage": 0.05, "leather": 0.08, "compost": 0.16, "herb_tea": 0.09, "stuffed_pumpkin": 0.11, "spoiled_food": 0.09}.get(item, 0.08)
+		thing.position.y = {"herb": 0.06, "dried_herb": 0.06, "dried_meat": 0.06, "cotton": 0.15, "linen": 0.1, "potion": 0.11, "bandage": 0.05, "leather": 0.08, "compost": 0.16, "herb_tea": 0.09, "stuffed_pumpkin": 0.11, "spoiled_food": 0.09}.get(item, 0.08)
 		thing.scale = Vector3.ONE * 1.4
-		if item == "herb":  # lying on its side
+		if item in ["herb", "dried_herb", "dried_meat"]:  # lying on its side
 			thing.rotation.x = -1.35
 		elif item == "cotton":
 			thing.rotation.x = -0.9

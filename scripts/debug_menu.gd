@@ -51,7 +51,7 @@ func setup(game: Node3D, hud: Hud) -> void:
 			_game.inventory.slots[Inventory.BACK] = {"id": "leather_backpack", "count": 1}
 			if not old.is_empty():
 				_game.inventory.add(old["id"], 1)
-		for id in ["stick", "stone", "wood", "coin", "fur", "feather", "hide", "pelt", "iron_ore", "iron", "herb", "cotton_seed", "cotton", "linen", "leather"]:
+		for id in ["stick", "stone", "wood", "coin", "fur", "feather", "hide", "pelt", "iron_ore", "iron", "herb", "dried_herb", "cotton_seed", "cotton", "linen", "leather"]:
 			_game.inventory.add(id, 20)
 		for id in ["potion", "bandage", "linen_shirt", "linen_trousers", "linen_shoes", "leather_jacket", "leather_trousers", "leather_boots", "ice_skates"]:
 			_game.inventory.add(id, 1))

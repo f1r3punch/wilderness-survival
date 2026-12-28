@@ -26,6 +26,7 @@ const KINDS := {
 	"bench": {"slot": "furniture", "footprint": 1.0, "half": Vector2(0.75, 0.42)},
 	"loom": {"slot": "furniture", "footprint": 1.05, "half": Vector2(0.8, 0.45)},
 	"tanning_rack": {"slot": "furniture", "footprint": 1.05, "half": Vector2(0.85, 0.62)},
+	"drying_rack": {"slot": "furniture", "footprint": 1.05, "half": Vector2(0.92, 0.48)},
 	"cauldron": {"slot": "furniture", "footprint": 0.85, "half": Vector2(0.70, 0.58)},
 	"carpet": {"slot": "rug", "footprint": 1.0, "half": Vector2(1.13, 0.71)},
 	"scarecrow": {"slot": "free", "footprint": 0.5, "half": Vector2(0.80, 0.38)},
@@ -43,10 +44,10 @@ const OLD_ROOFS: Array[String] = ["roof_corner", "roof_inner", "roof_peak", "roo
 # A roof with nothing round it: low all round, to a point in the middle.
 const LONE_ROOF := {"high": [0.0, 0.0, 0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 0.0], "around": 0, "gable": 0, "flat": 0}
 
-const POTS: Array[String] = ["furnace", "loom", "tanning_rack", "cauldron", "stove"]  # these take a while and hold what's ready
-const STATIONS: Array[String] = ["worktable", "furnace", "bench", "loom", "tanning_rack", "cauldron", "stove"]  # these open a panel
+const POTS: Array[String] = ["furnace", "loom", "tanning_rack", "cauldron", "stove", "drying_rack"]  # these take a while and hold what's ready
+const STATIONS: Array[String] = ["worktable", "furnace", "bench", "loom", "tanning_rack", "cauldron", "stove", "drying_rack"]  # these open a panel
 const STORES := {"chest": CHEST_SLOTS, "larder": CHEST_SLOTS, "compost_bin": 8}  # these hold things: how many places
-const SCULPTED: Array[String] = ["loom", "tanning_rack", "cauldron", "carpet", "stove", "larder", "compost_bin"]  # whole models from Blender
+const SCULPTED: Array[String] = ["loom", "tanning_rack", "cauldron", "carpet", "stove", "larder", "compost_bin", "drying_rack"]  # whole models from Blender
 
 static var _shapes := {}  # kind -> its mesh, shared by every one of them
 static var _stubs := {}  # kind -> just its lowest log, shown while the rest is hidden
@@ -78,6 +79,7 @@ var _embers: StandardMaterial3D
 var _puffs: Array[GPUParticles3D] = []
 var _glow: OmniLight3D
 var _candle: Candle
+var works: DryingWorks  # drying racks: what hangs on it, and the robin
 var flue: Flue  # stoves: the chimney up through the roof of the house
 
 
@@ -96,7 +98,7 @@ static func create(new_kind: String, as_ghost := false) -> Structure:
 		for i in int(STORES[new_kind]):
 			s.items.append({})
 	elif new_kind in POTS:
-		s.pot = Cooker.new()
+		s.pot = Dryer.new() if new_kind == "drying_rack" else Cooker.new()
 	return s
 
 
@@ -425,6 +427,10 @@ func _build() -> void:
 		var works := CompostWorks.new()
 		works.bin = self
 		add_child(works)
+	if kind == "drying_rack" and not ghost:
+		works = DryingWorks.new()
+		works.rack = self
+		add_child(works)
 	if kind == "candle" and not ghost:
 		_candle = Candle.new()
 		add_child(_candle)
@@ -453,6 +459,8 @@ func _build() -> void:
 		"tanning_rack":
 			_block(Vector3(1.6, 1.6, 0.6), Vector3(0, 0.8, -0.18))
 			_block(Vector3(0.36, 0.3, 0.36), Vector3(0.50, 0.15, 0.34))
+		"drying_rack":
+			_block(Vector3(1.7, 1.55, 0.6), Vector3(0, 0.775, 0.02))
 		"cauldron":
 			_block(Vector3(1.32, 1.3, 0.95), Vector3(0, 0.65, 0))
 		"furnace":

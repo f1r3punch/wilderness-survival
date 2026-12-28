@@ -225,7 +225,7 @@ func _kitchen(inv) -> void:
 	if touch:
 		_check(_word() == "Cook", "the big button says Cook")
 	inv.add("wood", 6)
-	for need in [["meat", 2], ["carrot", 6], ["potato", 4], ["fish", 2], ["venison", 1], ["berries", 9], ["turkey", 1], ["pumpkin", 3], ["steak", 1], ["herb", 3]]:
+	for need in [["meat", 2], ["carrot", 6], ["potato", 4], ["fish", 2], ["venison", 1], ["berries", 9], ["turkey", 1], ["pumpkin", 3], ["steak", 1], ["dried_herb", 3]]:
 		inv.add(need[0], need[1])
 	hud.select(7)
 	Tuning.values["cook_time"] = 2.0
@@ -395,6 +395,238 @@ func _kitchen(inv) -> void:
 	_check(_game.farm.save().any(func(s): return s[5]), "and that is saved")
 	fed.clear()
 	_check(not fed.fed, "it's used up once picked")
+
+
+## Splits a stack: Shift and a click, or a finger held on it.
+func _ask_split(slot) -> void:
+	if _game.touch:
+		var at: Vector2 = slot.get_global_rect().get_center()
+		for down in [true, false]:
+			var e := InputEventMouseButton.new()
+			e.button_index = MOUSE_BUTTON_LEFT
+			e.position = at
+			e.pressed = down
+			root.push_input(e, true)
+			await _wait(0.7 if down else 0.12)
+		return
+	for down in [true, false]:
+		var e := InputEventKey.new()
+		e.physical_keycode = KEY_SHIFT
+		e.keycode = KEY_SHIFT
+		e.pressed = down
+		Input.parse_input_event(e)
+		await _wait(0.1)
+		if down:
+			await _click(slot)
+
+
+func _splitting(inv) -> void:
+	var hud = _game.hud
+	_game.hunting.truce = true
+	_empty(inv)
+	inv.slots[inv.BACK] = {"id": "small_backpack", "count": 1}
+	inv.slots[8] = {"id": "meat", "count": 9, "age": 0.25}
+	inv.slots[9] = {"id": "axe", "count": 1, "wear": 3}
+	inv.slots[0] = {"id": "wood", "count": 20}
+	inv.changed.emit()
+	var slot := func(i: int): return hud._slots.filter(func(s): return s.index == i)[0]
+	var button := func(text: String): return hud._split.find_children("*", "Button", true, false).filter(func(b): return b.text == text)[0]
+	hud.toggle_bag()
+	await _wait(0.4)
+	await _ask_split(slot.call(8))
+	_check(hud.split_open() and int(hud._split_slider.value) == 4 and inv.count("meat") == 9 and _game.hunger > 0.0, "a box opens, set to half (%s)" % hud._split_words.text)
+	await _shot("s1_split.png")
+	await _click(button.call("-"))
+	_check(int(hud._split_slider.value) == 3 and hud._split_words.text == "Take 3, leave 6", "minus takes one less: %s" % hud._split_words.text)
+	await _click(button.call("Split"))
+	_check(not hud.split_open() and inv.slots[8]["count"] == 6 and inv.slots[10].get("count", 0) == 3 and inv.count("meat") == 9, "six stay and three are beside them")
+	_check(absf(inv.slots[10].get("age", 0.0) - 0.25) < 0.02, "just as fresh")
+	await _ask_split(slot.call(9))
+	_check(not hud.split_open(), "one axe can't be split")
+	await _ask_split(slot.call(0))
+	_check(hud.split_open(), "a stack in the hotbar can")
+	await _click(button.call("Cancel"))
+	_check(not hud.split_open() and inv.count("wood") == 20 and inv.slots[0]["count"] == 20, "cancel changes nothing")
+	if not _game.touch:
+		await _ask_split(slot.call(0))
+		await _press(KEY_ESCAPE)
+		_check(not hud.split_open() and hud.bag_open(), "Esc closes only the box")
+	hud._move(10, 8)
+	_check(inv.slots[8]["count"] == 9 and inv.slots[10].is_empty(), "dragging one onto the other joins them again")
+	for i in range(1, inv.room()):
+		if inv.slots[i].is_empty():
+			inv.slots[i] = {"id": "stone", "count": 1}
+	inv.changed.emit()
+	await _ask_split(slot.call(0))
+	_check(not hud.split_open() and "empty place" in hud._toast.text, "with no room it says so")
+	hud.close_menus()
+	# In storage.
+	_empty(inv)
+	for kind in ["chest", "larder", "compost_bin"]:
+		for s in _game.builder.structures.duplicate():
+			_game.builder.pack_up(s)
+		await _wait(0.2)
+		_empty(inv)
+		_game.builder._add(kind, _open_ground(4.0), 0.0)
+		await _wait(0.2)
+		var store = _game.builder.structures[-1]
+		_empty(inv)
+		store.items[0] = {"id": "carrot", "count": 11}
+		await _stand_by(store)
+		await _use()
+		await _wait(0.3)
+		await _ask_split(slot.call(100))
+		_check(hud.split_open(), "the box opens in a %s" % kind)
+		if kind == "chest":
+			await _shot("s2_chest.png")
+		if hud.split_open():
+			await _click(button.call("Split"))
+		var counts: Array = store.items.map(func(s): return int(s.get("count", 0))).filter(func(n): return n > 0)
+		_check(counts.size() >= 2 and counts[0] == 6 and counts[1] == 5 and inv.count("carrot") == 0, "and it stays in the %s: %s" % [kind, counts])
+		if kind == "chest":
+			await _click(slot.call(101))
+			_check(inv.count("carrot") == 5 and store.items[0]["count"] == 6, "a tap still moves one stack across")
+		hud.close_menus()
+		for i in store.items.size():
+			store.items[i] = {}
+
+
+## The drying rack: herbs and meat, over two days, and the robin.
+func _drying(inv) -> void:
+	var hud = _game.hud
+	_game.hunting.truce = true
+	_game.weather.held = true
+	_game.weather.falling = ""
+	_game._zoom = 0.55
+	_empty(inv)
+	inv.add("stick", 8)
+	inv.add("wood", 2)
+	inv.add("cotton", 1)
+	var recipe: Dictionary = Items.CRAFT.filter(func(r): return r["makes"] == "drying_rack")[0]
+	_check(inv.make(recipe) and inv.count("drying_rack") == 1 and inv.count("cotton") == 0, "a rack can be made, with cotton instead of fur")
+	_check(await _build("drying_rack", _open_ground(4.0)), "and put down")
+	var rack = _game.builder.structures[-1]
+	var works = rack.works
+	_empty(inv)
+	inv.add("herb", 6)
+	inv.add("meat", 2)
+	inv.add("venison", 1)
+	inv.add("steak", 1)
+	await _stand_by(rack)
+	_check(_game._action == "drying_rack", "standing at it (%s)" % _game._action)
+	if _game.touch:
+		_check(_word() == "Dry", "the big button says Dry")
+	await _use()
+	_check(hud.station_open() == "drying_rack", "its panel opens")
+	await _shot("d1_menu.png")
+	for entry in hud._recipe_buttons:
+		if entry["recipe"] in Items.HANG and entry["button"].is_visible_in_tree():
+			await _click(entry["all"])
+	_check(rack.pot.waiting.size() == 10 and inv.count("herb") + inv.count("meat") + inv.count("venison") + inv.count("steak") == 0, "everything is hung up: %s" % [rack.pot.waiting])
+	await _wait(0.3)
+	_check(works.pegs.all(func(p): return not p.is_empty()), "and hangs there")
+	await _shot("d2_full.png")
+	hud.close_menus()
+	await _go(rack.position + rack.basis.z * 2.6 + rack.basis.x * 0.6)
+	_game.player.face(rack.position)
+	await _wait(0.6)
+	await _shot("d3_hung.png")
+	var day: float = Tuning.num("day_length")
+	_game._grow_old(day)
+	_check(absf(rack.pot.part(0) - 0.5) < 0.05 and absf(rack.pot.part(9) - 0.5) < 0.05 and rack.pot.ready.is_empty(), "after a day all are half dry (%.2f, %.2f)" % [rack.pot.part(0), rack.pot.part(9)])
+	await _wait(0.4)
+	await _shot("d4_half.png")
+	# The robin.
+	var close := Camera3D.new()
+	close.fov = 30.0
+	_game.add_child(close)
+	close.look_at_from_position(rack.global_transform * Vector3(0.9, 2.1, 4.2), rack.global_transform * Vector3(0, 1.15, 0))
+	close.current = true
+	works.robin.visible = false
+	works._start(works.Bird.AWAY)
+	works._wait = 0.0
+	await _wait(1.0)
+	_check(works.bird == works.Bird.COMING, "a robin comes flying")
+	await _wait(0.35)
+	await _shot("d5_robin_flies.png")
+	await _wait(1.4)
+	_check(works.bird == works.Bird.SITTING and absf(works.robin.position.y - works.PERCH) < 0.12, "and sits on the rack")
+	close.fov = 13.0
+	close.look_at_from_position(rack.global_transform * Vector3(0.9, 2.1, 4.2), works.robin.global_position + Vector3(0, 0.02, 0))
+	works._wait = 9.0
+	works.robin.rotation.y = 0.5
+	await _wait(0.5)
+	await _shot("d6_robin.png")
+	works._wait = 9.0
+	works._peck = 1.0
+	await _wait(0.3)
+	await _shot("d7_robin_pecks.png")
+	var seen := 0
+	for i in 24:
+		await _wait(0.25)
+		seen += 1 if works.bird == works.Bird.SITTING and absf(works.robin.position.x) < 0.75 and works.robin.position.y > 1.5 else 0
+	close.queue_free()
+	_game._camera.current = true
+	_check(seen >= 23, "it stays up on its pole (%d of 24)" % seen)
+	_game._zoom = 0.55
+	# Rain stops the drying and sends it off.
+	_game.weather.falling = "rain"
+	_game._grow_old(1.0)
+	var was: float = rack.pot.part(0)
+	_game._grow_old(day)
+	_check(rack.pot.part(0) == was and rack.pot.wet, "nothing dries in the rain")
+	await _wait(0.4)
+	_check(works.bird == works.Bird.LEAVING, "and the robin flies off")
+	await _stand_by(rack)
+	await _use()
+	await _wait(0.2)
+	_check("wet" in hud._dry_note.text, "the panel says why: %s" % hud._dry_note.text)
+	await _shot("d8_rain.png")
+	hud.close_menus()
+	_game.weather.falling = ""
+	# It is remembered.
+	await _reopen()
+	hud = _game.hud
+	inv = _game.inventory
+	_game.hunting.truce = true
+	_game.weather.held = true
+	_game.weather.falling = ""
+	rack = _game.builder.structures.filter(func(s): return s.kind == "drying_rack")[0]
+	works = rack.works
+	_check(rack.pot is Dryer and rack.pot.waiting.size() == 10 and absf(rack.pot.part(3) - was) < 0.05, "a saved game remembers it (%d, %.2f)" % [rack.pot.waiting.size(), rack.pot.part(3)])
+	_game._grow_old(day * 1.1)
+	_check(rack.pot.waiting.is_empty() and rack.pot.ready.get("dried_herb", 0) == 6 and rack.pot.ready.get("dried_meat", 0) == 4, "after two days it's all dry %s" % rack.pot.ready)
+	_check("drying rack" in hud._toast.text, "and it says so: %s" % hud._toast.text)
+	await _go(rack.position + rack.basis.z * 2.6 + rack.basis.x * 0.6)
+	_game.player.face(rack.position)
+	await _wait(0.8)
+	close = Camera3D.new()
+	close.fov = 30.0
+	_game.add_child(close)
+	close.look_at_from_position(rack.global_transform * Vector3(0.9, 2.1, 4.2), rack.global_transform * Vector3(0, 1.0, 0))
+	close.current = true
+	await _wait(0.2)
+	await _shot("d9_ready.png")
+	close.queue_free()
+	_game._camera.current = true
+	await _stand_by(rack)
+	if _game.touch:
+		_check(_word() == "Take", "the big button says Take")
+	await _use()
+	_check(inv.count("dried_herb") == 6 and inv.count("dried_meat") == 4 and rack.pot.is_empty(), "F takes them down")
+	await _wait(0.3)
+	_check(works.pegs.all(func(p): return p.is_empty()), "and the rack is bare")
+	_game._grow_old(day * 30.0)
+	_check(inv.count("dried_herb") == 6 and inv.count("dried_meat") == 4 and inv.count("spoiled_food") == 0, "a month later they are still good")
+	_game.hunger = 40.0
+	_game.thirst = 50.0
+	_game.eat("dried_meat")
+	_check(_game.hunger > 55.0 and _game.thirst < 50.0 and inv.count("dried_meat") == 3, "a strip fills her up and makes her thirsty (%.0f, %.0f)" % [_game.hunger, _game.thirst])
+	var tea: Dictionary = Items.STOVE.filter(func(r): return r["makes"] == "herb_tea")[0]
+	_check(inv.can_make(tea) and tea["needs"] == {"dried_herb": 3}, "tea is made from dried herbs")
+	inv.remove("dried_herb", 6)
+	inv.add("herb", 9)
+	_check(not inv.can_make(tea), "and not from fresh ones")
 
 
 ## Things go right up against the outside of a house, without going through it.
@@ -1197,6 +1429,10 @@ func _run() -> void:
 		await _skating(inv)
 	if part in ["all", "chimney"]:
 		await _chimney()
+	if part in ["all", "split"]:
+		await _splitting(_game.inventory)
+	if part in ["all", "dry"]:
+		await _drying(_game.inventory)
 	if part in ["all", "beside"]:
 		await _against_walls()
 	if part in ["all", "book"]:

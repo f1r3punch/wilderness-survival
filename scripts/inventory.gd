@@ -11,7 +11,7 @@ const WORN := {"body": 32, "legs": 33, "feet": 34, "back": 35}  # part of the bo
 const ALL := 36
 const BACK := 35
 const STACK := 99
-const MATERIALS: Array[String] = ["stick", "stone", "wood", "arrow", "iron_arrow", "iron_ore", "iron", "fur", "hide", "pelt", "feather", "coin", "carrot_seed", "potato_seed", "pumpkin_seed", "cotton_seed", "cotton", "linen", "herb", "leather", "compost", "spoiled_food"]
+const MATERIALS: Array[String] = ["stick", "stone", "wood", "arrow", "iron_arrow", "iron_ore", "iron", "fur", "hide", "pelt", "feather", "coin", "carrot_seed", "potato_seed", "pumpkin_seed", "cotton_seed", "cotton", "linen", "herb", "dried_herb", "leather", "compost", "spoiled_food"]
 
 var nearby: Callable  # gives the contents of chests close enough to craft from; set by the game
 var slots: Array[Dictionary] = []  # {} when empty, else {"id", "count"}, and for a used tool "wear", and for food "age": 0 is fresh, 1 is spoiled

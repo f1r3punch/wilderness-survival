@@ -17,6 +17,7 @@ const SLIDERS: Array[Array] = [
 	["cooked_keeps", "Days cooked food keeps", 0.1, 20.0, 0.1, "", 5.0],
 	["larder_keeps", "Food keeps longer in a larder", 1.0, 10.0, 0.5, "x", 3.0],
 	["compost_time", "Composting one thing takes", 1.0, 120.0, 1.0, "s", 15.0],
+	["drying_days", "Days herbs and meat take to dry", 0.1, 10.0, 0.1, "", 2.0],
 	["compost_boost", "Crops grow faster with compost", 1.0, 5.0, 0.1, "x", 2.0],
 	["health_drain", "Health lost, starving", 0.0, 10.0, 0.1, "x", 1.0],
 	["health_heal", "Healing speed", 0.0, 10.0, 0.1, "x", 1.0],

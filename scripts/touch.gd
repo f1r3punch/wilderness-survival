@@ -163,6 +163,9 @@ func _plan() -> Array:
 			return ["Weave" if (_game._target as Structure).pot.ready.is_empty() else "Take", "loom", "", "interact"]
 		"tanning_rack":
 			return ["Tan" if (_game._target as Structure).pot.ready.is_empty() else "Take", "tanning_rack", "", "interact"]
+		"drying_rack":
+			var hung := (_game._target as Structure).pot
+			return ["Dry", "drying_rack", "", "interact"] if hung.ready.is_empty() else ["Take", hung.ready.keys()[0], "", "interact"]
 		"cauldron":
 			if item == "wood" and (_game._target as Structure).pot.ready.is_empty():
 				return ["Add wood", "wood", "", "interact"]

@@ -29,6 +29,16 @@ func put(id: String) -> void:
 	waiting.append(id)
 
 
+## The same, from its recipe.
+func put_on(recipe: Dictionary) -> void:
+	put(recipe["makes"])
+
+
+## How far the one in this place of `waiting` is, 0 to 1.
+func part(i: int) -> float:
+	return progress if i == 0 else 0.0
+
+
 ## Cooks for a moment. Gives what has just been finished, or "".
 func cook(delta: float) -> String:
 	if waiting.is_empty():
