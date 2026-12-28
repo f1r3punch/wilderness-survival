@@ -93,6 +93,7 @@ static func merged(pieces: Array, squashed := false) -> ArrayMesh:
 		var verts := PackedVector3Array()
 		var normals := PackedVector3Array()
 		var uvs := PackedVector2Array()
+		var paints := PackedColorArray()  # only if one of them has painted corners
 		var indices := PackedInt32Array()
 		for piece: Array in by_material[material]:
 			var how: Variant = piece[3] if piece.size() > 3 else Vector3.ZERO
@@ -108,6 +109,13 @@ static func merged(pieces: Array, squashed := false) -> ArrayMesh:
 			if shape[Mesh.ARRAY_TEX_UV] != null:
 				uvs.append_array(shape[Mesh.ARRAY_TEX_UV])
 			uvs.resize(verts.size())
+			if shape[Mesh.ARRAY_COLOR] != null:
+				while paints.size() < first:
+					paints.append(Color.WHITE)
+				paints.append_array(shape[Mesh.ARRAY_COLOR])
+			elif not paints.is_empty():
+				while paints.size() < verts.size():
+					paints.append(Color.WHITE)
 			if shape[Mesh.ARRAY_INDEX] != null:
 				for i: int in shape[Mesh.ARRAY_INDEX]:
 					indices.append(first + i)
@@ -121,6 +129,8 @@ static func merged(pieces: Array, squashed := false) -> ArrayMesh:
 		arrays[Mesh.ARRAY_VERTEX] = verts
 		arrays[Mesh.ARRAY_NORMAL] = normals
 		arrays[Mesh.ARRAY_TEX_UV] = uvs
+		if not paints.is_empty():
+			arrays[Mesh.ARRAY_COLOR] = paints
 		arrays[Mesh.ARRAY_INDEX] = indices
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		out.surface_set_material(out.get_surface_count() - 1, material)
@@ -391,23 +401,84 @@ static func box(size: Vector3) -> BoxMesh:
 	return m
 
 
-## A lumpy, faceted rock.
+static var _models := {}  # file -> its shapes, by name
+
+
+## A shape from models/world, made by tools/blender/make_world.py.
+static func model(file: String, name_: String) -> ArrayMesh:
+	if not _models.has(file):
+		var all := {}
+		var scene: Node = (load("res://models/world/%s.glb" % file) as PackedScene).instantiate()
+		for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+			all[str(mi.name)] = mi.mesh
+		scene.free()
+		_models[file] = all
+	return _models[file][name_]
+
+
+## The same shape with its surfaces painted: each one named in Blender gets the material of that name.
+static func dressed(file: String, name_: String, materials: Dictionary) -> ArrayMesh:
+	var mesh := model(file, name_)
+	for i in mesh.get_surface_count():
+		var called := mesh.surface_get_material(i).resource_name if mesh.surface_get_material(i) else ""
+		if materials.has(called):
+			mesh.surface_set_material(i, materials[called])
+	return mesh
+
+
+static var _surfaces := {}
+
+
+## One of the painted surfaces in textures/world. `wrapped` lays it on from three sides, for shapes that have no
+## picture of their own wrapped round them; `size` is then how many metres one picture covers.
+static func surface(what: String, color: Color, wrapped := false, size := 1.0, bumpy := 1.0) -> StandardMaterial3D:
+	var key := [what, color, wrapped, size, bumpy]
+	if _surfaces.has(key):
+		return _surfaces[key]
+	var m := mat(Color(color.r * 2.0, color.g * 2.0, color.b * 2.0), 0.88)  # the pictures are half as bright as they should end up
+	m.albedo_texture = load("res://textures/world/%s_paint.png" % what)
+	m.normal_enabled = true
+	m.normal_texture = load("res://textures/world/%s_bump.png" % what)
+	m.normal_scale = bumpy
+	m.vertex_color_use_as_albedo = true
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	if wrapped:
+		m.uv1_triplanar = true
+		m.uv1_triplanar_sharpness = 5.0
+		m.uv1_scale = Vector3.ONE / size
+	_surfaces[key] = m
+	return m
+
+
+static func stone(color: Color) -> StandardMaterial3D:
+	return surface("rock", color.lightened(0.10), true, 1.9, 0.42)
+
+
+## A material for shapes whose corners are painted already.
+static func painted(roughness := 0.85) -> StandardMaterial3D:
+	if not _surfaces.has(roughness):
+		var m := mat(Color.WHITE, roughness)
+		m.vertex_color_use_as_albedo = true
+		_surfaces[roughness] = m
+	return _surfaces[roughness]
+
+
+static var _rocks := {}
+
+
+## A rock with worn edges, cracks and a little moss: the big ones finely made, the small ones simply.
 static func rock(noise_seed: int, radius: float) -> ArrayMesh:
-	var noise := FastNoiseLite.new()
-	noise.seed = noise_seed
-	noise.frequency = 0.9
-	var arrays := _arrays(sphere(1.0, 11))
-	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_smooth_group(-1)
-	for i in indices:
-		var v := verts[i]
-		var push := 1.0 + noise.get_noise_3dv(v * 1.3) * 0.55
-		st.add_vertex(v * push * radius)
-	st.generate_normals()
-	return _finish(st)
+	var name_ := ("big%d" if radius > 0.3 else "small%d") % posmod(noise_seed, 6)
+	var key := [name_, snappedf(radius, 0.001)]
+	if _rocks.has(key):
+		return _rocks[key]
+	var arrays: Array = _arrays(model("stones", name_)).duplicate()
+	arrays[Mesh.ARRAY_VERTEX] = Transform3D(Basis.from_scale(Vector3.ONE * radius), Vector3.ZERO) * (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array)
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.set_meta("arrays", arrays)
+	_rocks[key] = mesh
+	return mesh
 
 
 static func solid(parent: Node3D, shape: Shape3D, pos: Vector3) -> void:

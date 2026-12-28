@@ -2,7 +2,7 @@ class_name SettingsMenu
 extends Node
 ## The game menu: sound volumes, key controls and the debug sliders. On the iPad, the parts that
 ## change how the game plays open only after a long press, so little fingers stay out.
-## The game stands still while it is up. Volumes, keys, look speed and the choice of iPad or mouse controls are remembered between games.
+## The game stands still while it is up. Volumes, keys, look speed, grass and the choice of iPad or mouse controls are remembered between games.
 
 const HOLD := 1.5
 const VOLUMES := ["music_volume", "nature_volume", "effects_volume", "cricket_volume", "weather_volume"]
@@ -104,6 +104,14 @@ func _build_main(parent: Node) -> void:
 			_hud._label(column, line, 24)
 	_button(column, "Keep playing", close, Look.MOSS, Look.MOSS_HOVER)
 	_button(column, "Sound", show_page.bind("sound"))
+	var thick := _slider(column, "Grass", 0.0, 150.0, 10.0)
+	thick.tooltip_text = "How thick the grass is. Less is easier on the iPad."
+	thick.value = Grass.thickness()
+	thick.value_changed.connect(func(v: float) -> void:
+		Grass.density = v
+		_game.grass.thicken()
+		_save("looks", "grass", v))
+	_volume_sliders["grass"] = thick
 	_button(column, "Main menu", func() -> void: _game.to_menu())
 	_button(column, "Start over", show_page.bind("over"))
 	_locked = [_button(column, "Controls", show_page.bind("keys")),
@@ -246,7 +254,7 @@ func show_page(name_: String) -> void:
 		_pages[key].visible = key == name_
 	# Match anything changed in the debug sliders meanwhile.
 	for key: String in _volume_sliders:
-		_volume_sliders[key].set_value_no_signal(look_speed if key == "look_speed" else Tuning.num(key))
+		_volume_sliders[key].set_value_no_signal(look_speed if key == "look_speed" else Grass.thickness() if key == "grass" else Tuning.num(key))
 	_show_keys()
 	# Shrink to the page and stay centred.
 	panel.offset_left = 0
@@ -354,6 +362,9 @@ func _load() -> void:
 	for key: String in VOLUMES:
 		if _saved.has_section_key("sound", key):
 			_game.debug.sliders[key].value = _saved.get_value("sound", key)
+	if _saved.has_section_key("looks", "grass"):
+		Grass.density = _saved.get_value("looks", "grass")
+		_game.grass.thicken()
 	look_speed = _saved.get_value("touch", "look_speed", 1.0)
 	for action: String in KEYS:
 		if _saved.has_section_key("keys", action):

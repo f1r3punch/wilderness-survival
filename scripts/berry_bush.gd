@@ -10,6 +10,8 @@ static var winter := false  # bushes are bare all winter, and nothing grows on t
 var berry_color := Color(0.90, 0.10, 0.18)
 var ripe := true  # has berries, or will again as soon as winter is over
 var _waited := 0.0
+static var _leaf: ShaderMaterial
+static var _skins := {}  # one for each colour of berry
 var _berries := Node3D.new()
 var _leaves := Node3D.new()
 var _lean := Vector2.ZERO  # how far it is pushed over, and which way
@@ -18,26 +20,23 @@ var _push := Vector2.ZERO
 
 
 func _ready() -> void:
-	var leaf := Make.leaves(Color(0.20, 0.46, 0.18), 0.04)
-	var berry := Make.mat(berry_color, 0.25)
-	berry.emission_enabled = true
-	berry.emission = berry_color
-	berry.emission_energy_multiplier = 0.35
+	if _leaf == null:
+		_leaf = Make.leaves(Color(1.15, 1.15, 1.10), 0.05)
+	if not _skins.has(berry_color):
+		var skin := Make.mat(berry_color, 0.18)
+		skin.vertex_color_use_as_albedo = true
+		skin.emission_enabled = true
+		skin.emission = berry_color
+		skin.emission_energy_multiplier = 0.22
+		skin.rim_enabled = true
+		skin.rim = 0.4
+		_skins[berry_color] = skin
 	add_child(_leaves)
 	add_child(_berries)
-	var clumps: Array = [
-		[Vector3(0, 0.45, 0), 0.55], [Vector3(0.45, 0.3, 0.12), 0.38], [Vector3(-0.42, 0.32, -0.08), 0.4],
-		[Vector3(0.05, 0.3, 0.42), 0.36], [Vector3(-0.05, 0.3, -0.42), 0.36]]
-	var rng := RandomNumberGenerator.new()
-	rng.seed = int(position.x * 100.0 + position.z * 7.0)
-	for clump in clumps:
-		var centre: Vector3 = clump[0]
-		var r: float = clump[1]
-		Make.part(_leaves, Make.sphere(r, 10), leaf, centre)
-		for i in 5:
-			var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(0.0, 1.0), rng.randf_range(-1, 1)).normalized()
-			Make.part(_berries, Make.sphere(0.085, 8), berry, centre + dir * r)
-	Make.bundle(_berries)
+	var luck := absi(int(position.x * 100.0 + position.z * 7.0))
+	var turn := Vector3(0, luck * 0.37, 0)
+	Make.part(_leaves, Make.model("bush", "leaves%d" % (luck % 3)), _leaf, Vector3.ZERO, turn)
+	Make.part(_berries, Make.model("bush", "berries%d" % (luck % 3)), _skins[berry_color], Vector3.ZERO, turn)
 
 
 ## How deep in the bush someone standing here is, 0 to 1.

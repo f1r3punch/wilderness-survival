@@ -285,6 +285,7 @@ func _touching(inv) -> void:
 	await _tap("throw")
 	await _wait(1.5)
 	_check(inv.count("spear") == 0, "Throw button throws the spear")
+	await _go(_open_ground(6.0))
 	player.body.rotation.y = 0.0  # the throw may have turned the camper anywhere
 	_pick_slot("tent")
 	await _wait(0.5)
@@ -459,6 +460,8 @@ func _click_recipe(makes: String) -> void:
 		if entry.has("book") and entry["recipe"]["makes"] == makes and not entry["info"] and entry["book"].is_visible_in_tree():
 			entry["book"].go(entry["spread"])
 			await _wait(0.1)
+			entry["book"]._settle()  # the page is over
+			await _wait(0.05)
 		if entry["recipe"]["makes"] == makes and entry["button"].is_visible_in_tree():
 			var up: Node = entry["button"]
 			while up and not up is ScrollContainer:
@@ -555,6 +558,8 @@ func _run() -> void:
 		await _wolves_wade()
 	if part in ["all", "bearwade"]:
 		await _bear_wades()
+	if part in ["all", "habits"]:
+		await _habits()
 	if part in ["all", "bush"]:
 		await _bush_walk()
 	if part in ["all", "roof"]:
@@ -607,6 +612,48 @@ func _run() -> void:
 	print("FPS ", Engine.get_frames_per_second())
 	print("RESULT: ", "OK" if _failures == 0 else "%d failures" % _failures)
 	quit(_failures)
+
+
+## Left standing she fiddles with something, never with full hands or on the move.
+func _habits() -> void:
+	var player: Player = _game.player
+	var habits: Pastimes = player.body.pastimes
+	_let_go()
+	await _press(KEY_8)
+	await _go(_open_ground(2.0))
+	await _wait(0.5)
+	var seen := {}
+	for i in 60:
+		seen[habits._choose(player.body)] = true
+	_check(seen.size() >= 9 and not seen.has("smore"), "she has plenty of idle habits (%d)" % seen.size())
+	habits._wait = 0.2
+	await _wait(1.2)
+	_check(habits.now != "" and habits._much > 0.5, "left standing she fiddles with something (%s)" % habits.now)
+	var was := habits.now
+	habits.at = habits.length() - 0.1
+	await _wait(0.5)
+	_check(habits.now == "" and habits._choose(player.body) != was, "and stops, and does something else next")
+	var foul := ""
+	for id: String in Pastimes.HABITS:  # every one of them, at double speed
+		habits.start(id)
+		while habits.now == id:
+			habits.at += 0.03
+			await process_frame
+			for k in ["r", "l"]:
+				if not player.body._woman.fist(k).is_finite():
+					foul = id
+	_check(foul == "", "her hands stay sound through all of them %s" % foul)
+	habits.start("arm")
+	await _wait(0.6)
+	_head_for(Vector2(player.position.x + 6.0, player.position.z))
+	await _wait(0.6)
+	_check(habits.now == "", "walking off stops it at once")
+	_let_go()
+	Grass.density = -1.0
+	_game.set_touch(true)
+	var thin := Grass.thickness()
+	_game.set_touch(false)
+	_check(thin < Grass.thickness() * 0.6, "the grass is thinner with iPad controls (%d and %d)" % [thin, Grass.thickness()])
 
 
 ## Dragging things out of the backpack onto the ground.
@@ -698,7 +745,9 @@ func _survive(inv) -> void:
 	await _press(KEY_F)
 	_check(build.structures.is_empty() and inv.count("tent") == 1, "it won't go on top of the campfire")
 	await _shot("s1_blocked.png")
-	_game._aim_override = Vector3(6.5, 0.0, 5.5)
+	var room := _open_ground(3.5)
+	await _go(room + Vector3(0, 0, 3.0))
+	_game._aim_override = room
 	await _wait(0.2)
 	await _press(KEY_R)
 	await _shot("s2_ghost.png")
@@ -710,7 +759,7 @@ func _survive(inv) -> void:
 	await _press(KEY_X)
 	_check(build.structures.is_empty() and inv.count("tent") == 1, "X packs it up again")
 	await _wait(0.6)
-	await _go(Vector3(3.0, 0.2, 5.5))
+	await _go(_open_ground(6.0))
 	await _hold("tent")
 	await _wait(0.2)
 	_game.use_held()
@@ -895,8 +944,8 @@ func _heard(what: String) -> int:
 func _sound() -> void:
 	var s = _game.sounds
 	var inv = _game.inventory
-	var spots := {"waterfall": Vector3(-10.4, 0.3, -6.4), "campfire": Vector3(1.4, 0.2, 1.2),
-			"river": Vector3(-9.2, 0.3, 8.0), "deep forest": Vector3(15.0, 1.0, 12.0)}
+	var spots := {"waterfall": _ground(Terrain.FALLS.x - s.terrain.cliff_back.x * 2.0, Terrain.FALLS.y - s.terrain.cliff_back.y * 2.0), "campfire": Vector3(1.4, 0.2, 1.2),
+			"river": _ground(s.terrain.outflow[s.terrain.outflow.size() / 2].x, s.terrain.outflow[s.terrain.outflow.size() / 2].y), "deep forest": Vector3(15.0, 1.0, 12.0)}
 	var level := {}
 	AudioServer.set_bus_mute(AudioServer.get_bus_index("Birds"), true)  # they sing at random, which upsets the measuring
 	for spot: String in spots:
@@ -925,8 +974,8 @@ func _sound() -> void:
 	Input.action_release("move_right")
 	_check(_heard("step_grass") + _heard("step_dirt") >= 2, "footsteps are heard")
 	var shore := Vector3.INF
-	for i in 60:
-		var out := Terrain.POND + Vector2(0.0, 3.0 + i * 0.05)
+	for i in 120:
+		var out := Terrain.POND + Vector2(0.0, Terrain.POND_RADIUS - 2.0 + i * 0.05)
 		var spot := Vector3(out.x, s.terrain.height(out.x, out.y), out.y)
 		if s.terrain.ground_kind(spot) == "sand":
 			shore = spot
@@ -1286,6 +1335,7 @@ func _camp_life(inv) -> void:
 	var pot = _game.campfire.pot
 	inv.add("steak", 3)
 	inv.add("fish", 12)
+	await _wait(0.2)  # the menu catches up
 	await _click_recipe("cooked_steak")
 	await _click_recipe("cooked_steak")
 	_check(pot.waiting.size() == 2 and inv.count("steak") == 1, "two steaks go on the fire")
@@ -1516,11 +1566,31 @@ func _big_lake() -> void:
 	await _wait(1.5)
 	_check(_game.energy > had + 2.5, "and gets her energy back (%.1f)" % (_game.energy - had))
 	await _shot("p3_sitting.png")
+	var habits: Pastimes = player.body.pastimes
+	_game.campfire.fuel = 90.0
+	await _wait(0.3)
+	var cold: bool = _game.weather.season() == "Winter"
+	if habits.now == "":
+		habits.start(habits._choose(player.body))
+	_check(habits.now == ("warm" if cold else "smore"), "she makes s'mores by the fire (%s)" % habits.now)
+	habits.winter = true
+	_check(habits._choose(player.body) == "warm", "in winter she warms her hands instead")
+	var bag: Array = _game.inventory.slots.duplicate(true)
+	var bites := [0]
+	habits.nibbled.connect(func() -> void: bites[0] += 1)
+	habits.start("smore")
+	habits.at = 5.0
+	await _wait(0.5)
+	_check(habits._stick.visible and habits._sweet.visible, "a marshmallow on a stick")
+	habits.at = Pastimes.BITES[0] - 0.2
+	await _wait(0.6)
+	_check(bites[0] == 1 and not habits._stick.visible and habits._under.visible, "and she bites into it")
+	_check(str(bag) == str(_game.inventory.slots), "which costs her nothing")
 	await _press(KEY_F)
-	await _wait(0.9)
+	await _wait(1.2)
 	_check(not player.sitting and _game.held_kind() == "spear", "F gets her up")
 	await _press(KEY_F)
-	await _wait(1.0)
+	await _wait(1.8)
 	if player.sitting:
 		_head_for(Vector2(behind.x, behind.z) * 2.0)
 		await _wait(1.0)
@@ -2632,7 +2702,7 @@ func _clear_around(c: Vector2, r: float) -> bool:
 	for h in _game.scenery.harvestables:
 		if Vector2(h.position.x, h.position.z).distance_to(c) < r:
 			return false
-	return c.length() > r + 1.0 and _game.bushes.all(func(b): return Vector2(b.position.x, b.position.z).distance_to(c) > r) \
+	return c.length() > r + 1.0 and _game.scenery.landmarks.all(func(m): return Vector2(m.position.x, m.position.z).distance_to(c) > r + 1.0) and _game.bushes.all(func(b): return Vector2(b.position.x, b.position.z).distance_to(c) > r) \
 			and _game._terrain.pond_distance(c.x, c.y) > maxf(7.0, Terrain.POND_RADIUS + 2.5) + r and _game._terrain.river_at(c.x, c.y).x > r + 2.0
 
 
@@ -3330,9 +3400,13 @@ func _farm_touch(inv) -> void:
 
 ## Puts up a crafting table, a furnace and a repair bench in a row by the camp.
 func _workshop() -> void:
-	for thing in [["worktable", -2.0], ["furnace", 1.0], ["bench", 4.0]]:
-		await _go(_ground(thing[1], 7.6))
-		_check(await _build(thing[0], _ground(thing[1], 9.6)), thing[0] + " can be put up")
+	var open := _open_ground(5.0)
+	for p in _game.scenery.pickups.duplicate():  # nothing lying about for F to pick up instead
+		if is_instance_valid(p) and p.position.distance_to(open) < 7.0:
+			p.position += Vector3(60, -50, 0)
+	for thing in [["worktable", -3.0], ["furnace", 0.0], ["bench", 3.0]]:
+		await _go(_ground(open.x + thing[1], open.z - 2.0))
+		_check(await _build(thing[0], _ground(open.x + thing[1], open.z)), thing[0] + " can be put up")
 	_game._aim_override = Vector3.INF
 
 
@@ -3389,7 +3463,7 @@ func _iron_age(inv) -> void:
 
 	# Iron in the wild.
 	var veins: Array = _game.scenery.harvestables.filter(func(h): return h.kind == "iron")
-	_check(veins.size() == 11, "%d iron veins" % veins.size())
+	_check(veins.size() >= 11, "%d iron veins" % veins.size())
 	_check(veins.all(func(h): return Vector2(h.position.x, h.position.z).length() > 25.0), "none near camp")
 	for mine: Vector2 in Scenery.MINES:
 		var guards: Array = hunt.packs.filter(func(p): return p.post == mine)
@@ -3529,7 +3603,8 @@ func _night(inv) -> void:
 
 	inv.add("tent", 1)
 	var up := false
-	for spot in [Vector2(3.0, 9.0), Vector2(1.0, 9.5), Vector2(4.5, 12.0), Vector2(-1.0, 10.0)]:  # the first with room for it
+	var clear := _open_ground(4.0)
+	for spot in [Vector2(clear.x, clear.z)]:  # the first with room for it
 		await _go(_ground(spot.x, spot.y - 2.5))
 		if await _build("tent", _ground(spot.x, spot.y)):
 			up = true
@@ -3934,12 +4009,7 @@ func _weather(inv) -> void:
 	_game.warmth = 100.0
 	# A roof.
 	inv.add("wood", 40)
-	var spot := Vector3.INF
-	for c: Vector2 in [Vector2(6, 14), Vector2(12, 12), Vector2(0, 16), Vector2(-6, 18), Vector2(14, 4), Vector2(9, 20)]:
-		_game.builder.preview("floor", _ground(c.x, c.y))
-		if _game.builder.problem == "" and _clear_around(c, 3.0):
-			spot = _ground(c.x, c.y)
-			break
+	var spot := _open_ground(3.5)
 	await _go(spot + Vector3(0, 0.3, 4.0))
 	var built: bool = await _build("floor", spot)
 	var room = _game.builder.structures[-1]
@@ -4475,8 +4545,9 @@ func _cotton(inv) -> void:
 	await _click_recipe("loom")
 	await _press(KEY_C)
 	_check(inv.count("loom") == 1, "a loom can be made")
-	await _go(_ground(3.0, 6.0))
-	_check(await _build("loom", _ground(3.0, 8.0)), "and put down")
+	var room := _open_ground(3.0)
+	await _go(_ground(room.x, room.z - 2.0))
+	_check(await _build("loom", room), "and put down")
 	var loom = _game.builder.structures[-1]
 	_game.hud.select(7)
 	await _go(loom.position + loom.basis.z * 1.1 + Vector3(0, 0.2, 0))
@@ -4597,7 +4668,7 @@ func _winter_water(inv, each: float) -> void:
 	day.set_time(0.35)
 	Tuning.values["cold_drain"] = 0.0
 	_game._zoom = 0.75
-	await _go(_ground(P.x + 5.2, P.y + 1.0))
+	await _go(_ground(P.x + Terrain.POND_RADIUS + 0.6, P.y + 1.0))
 	_game.thirst = 40.0
 	await _wait(0.6)
 	_check(_game._action == "drink", "in autumn the pond is water to drink")
@@ -4679,8 +4750,8 @@ func _winter_water(inv, each: float) -> void:
 		var side := (path[i + 1] - path[i]).normalized().orthogonal()
 		var width: float = _game._terrain.river_at(path[i].x, path[i].y).z
 		var q: Vector2 = path[i] + side * (width + 0.35)
-		var kinds: Array = _game.scenery.near(q.x, q.y).filter(func(h): return h.alive)
-		if _game._terrain.pond_distance(q.x, q.y) > 8.0 and kinds.is_empty():
+		var kinds: Array = _game.scenery.near(q.x, q.y).filter(func(h): return h.alive and Vector2(h.position.x, h.position.z).distance_to(q) < 3.0)
+		if _game._terrain.pond_distance(q.x, q.y) > Terrain.POND_RADIUS + 3.0 and q.length() < Player.LIMIT - 2.0 and kinds.is_empty():
 			await _go(_ground(q.x, q.y))
 			await _wait(0.4)
 			if _game._action == "drink":

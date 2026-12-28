@@ -47,6 +47,7 @@ var hud := Hud.new()
 var debug := DebugMenu.new()
 var ring := WorkRing.new()  # how far along chopping or mining is
 var settings := SettingsMenu.new()
+var grass := Grass.new()
 var sounds := Sounds.new()
 var _terrain: Terrain
 var day := DayNight.new()
@@ -137,8 +138,10 @@ func _ready() -> void:
 	player.floor_height = builder.floor_height
 	player.log_height = campfire.log_top
 	scenery.surface = builder.floor_height
+	scenery.standing = func() -> Array: return builder.structures
 	builder.obstacles.assign(bushes)
 	builder.obstacles.append(campfire)
+	builder.obstacles.append_array(scenery.landmarks)
 	add_child(builder)
 	hunting.terrain = _terrain
 	hunting.scenery = scenery
@@ -155,6 +158,16 @@ func _ready() -> void:
 	farm.bushes = bushes
 	farm.crow = hunting.crow
 	scenery.bare = farm.soil_at
+	grass.terrain = _terrain
+	grass.scenery = scenery
+	grass.player = player
+	grass.camera = _camera
+	grass.bare_spots = [[Trader.SPOT, 3.2, 0.0]]
+	if Pier.built():
+		for out in 5:
+			grass.bare_spots.append([Pier.SPOT + Pier.WAY * (out - 0.6), 1.25, 0.0])
+	scenery.lawn = grass
+	add_child(grass)
 	add_child(farm)
 	farm.crow_landed.connect(_crow_came)
 	farm.crop_eaten.connect(func(kind: String) -> void: hud.message("A crow ate %s! A scarecrow keeps them away." % _crop_name(kind)))
@@ -228,6 +241,7 @@ func _ready() -> void:
 	player.jumped.connect(func() -> void: sounds.play("jump", player.position, -15.0))
 	player.landed.connect(sounds.landing)
 	player.body.rattled.connect(sounds.rattle)
+	player.body.pastimes.nibbled.connect(func() -> void: sounds.play("eat", player.position, -13.0))
 	player.drew.connect(func() -> void: sounds.maybe("gear_draw", Vector3.INF, -15.0))
 	player.dove.connect(func() -> void:
 		sounds.play("swim_in", player.position, -5.0)
@@ -311,6 +325,7 @@ func set_touch(on: bool) -> void:
 		Input.emulate_touch_from_mouse = on  # lets the mouse stand in for a finger on a PC
 	hud.apply_controls()
 	debug.apply_controls()
+	grass.thicken()
 	settings.rebuild()
 
 
@@ -513,6 +528,8 @@ func _tire(delta: float) -> void:
 		hud.message("That's better. You can run again.")
 	player.tired = tired
 	player.body.sleepy = energy < Vitals.SLEEPY
+	player.body.pastimes.fire = campfire.lit()
+	player.body.pastimes.winter = weather.season() == "Winter"
 	hud.set_energy(energy)
 	if energy < Vitals.SLEEPY:
 		_yawn_wait -= delta

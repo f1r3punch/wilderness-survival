@@ -178,8 +178,11 @@ static func _plowed(sides: int) -> ArrayMesh:
 				st.set_color(colors[k])
 				st.add_vertex(points[k])
 	# A scatter of clods turned up by the hoe.
-	var clod := Make.rock(5, 1.0).surface_get_arrays(0)
-	var shape: PackedVector3Array = clod[Mesh.ARRAY_VERTEX]
+	var clod := Make.rock(5, 0.3).surface_get_arrays(0)
+	var corners: PackedVector3Array = clod[Mesh.ARRAY_VERTEX]
+	var shape: Array[Vector3] = []  # corner by corner, three to a face
+	for i: int in clod[Mesh.ARRAY_INDEX]:
+		shape.append(corners[i] / 0.3)
 	for n in 16:
 		var at := Vector3(rng.randf_range(-half + 0.14, half - 0.14), 0.05, rng.randf_range(-half + 0.14, half - 0.14))
 		var size := rng.randf_range(0.022, 0.048)

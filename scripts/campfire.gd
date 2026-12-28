@@ -20,26 +20,18 @@ var _time := 0.0
 
 
 func _ready() -> void:
-	var stone := Make.mat(Color(0.45, 0.43, 0.42))
-	var bark := Make.mat(Color(0.36, 0.21, 0.11))
-	var cut := Make.mat(Color(0.72, 0.52, 0.30))
+	var stone := Make.stone(Color(0.47, 0.45, 0.44))
 	for i in 11:
 		var a := i * TAU / 11.0
-		Make.part(self, Make.rock(i + 40, 0.19), stone, Vector3(cos(a) * 0.78, 0.08, sin(a) * 0.78))
-	for i in 5:
-		var pivot := Node3D.new()
-		pivot.rotation.y = i * TAU / 5.0
-		add_child(pivot)
-		Make.part(pivot, Make.cylinder(0.08, 0.1, 0.85), bark, Vector3(0, 0.3, 0.2), Vector3(-0.85, 0, 0))
-
-	for seat: Array in SEATS:
-		var log_node := Node3D.new()
-		log_node.position = seat[0]
-		log_node.rotation.y = seat[1]
-		add_child(log_node)
-		Make.part(log_node, Make.cylinder(0.25, 0.25, 1.7, 12), bark, Vector3.ZERO, Vector3(0, 0, PI / 2))
-		for side in [-0.86, 0.86]:
-			Make.part(log_node, Make.cylinder(0.2, 0.2, 0.03, 12), cut, Vector3(side, 0, 0), Vector3(0, 0, PI / 2))
+		var wide := 0.19 + 0.022 * sin(i * 2.3)
+		Make.part(self, Make.rock(i + 40, wide), stone, Vector3(cos(a) * 0.78, 0.07, sin(a) * 0.78), Vector3(0, i * 1.9, 0), Vector3(1.05, 0.82, 1.0))
+	for i in 7:  # and small ones pushed in between
+		var a := i * TAU / 7.0 + 0.4
+		Make.part(self, Make.rock(i + 3, 0.075), stone, Vector3(cos(a) * 0.95, 0.03, sin(a) * 0.95), Vector3(0, i, 0))
+	Make.part(self, Make.sphere(0.62, 16), Make.mat(Color(0.12, 0.10, 0.10), 1.0), Vector3(0, 0.0, 0), Vector3.ZERO, Vector3(1.0, 0.10, 1.0))  # ash
+	_add_model("fire", Transform3D.IDENTITY)
+	for i in SEATS.size():
+		_add_model("seat%d" % i, Transform3D(Basis(Vector3.UP, SEATS[i][1]), SEATS[i][0]))
 
 	Make.bundle(self, "camp", true)
 
@@ -73,6 +65,18 @@ func _ready() -> void:
 	_light.omni_range = 11.0
 	_light.shadow_enabled = true
 	add_child(_light)
+
+
+func _add_model(name_: String, where: Transform3D) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = Make.dressed("logs", name_, Campfire.wood_look())
+	mi.transform = where
+	add_child(mi)
+
+
+## What bark, a sawn end and painted things such as mushrooms are made of.
+static func wood_look() -> Dictionary:
+	return {"bark": Make.surface("bark", Color(0.44, 0.30, 0.20)), "rings": Make.surface("rings", Color(0.70, 0.56, 0.40)), "paint": Make.painted()}
 
 
 func _fire(amount: int, life: float, size: float, colors: PackedColorArray, radius: float,

@@ -65,9 +65,10 @@ func _ready() -> void:
 		Make.part(self, Make.cylinder(0.02, 0.03, 0.3, 5), bark, Vector3(0.12, 0.08, 0.1), Vector3(PI / 2, 0.6, 0))
 		Make.part(self, Make.cylinder(0.03, 0.04, 0.55, 6), bark, Vector3(-0.05, 0.1, -0.12), Vector3(0, 0.5, PI / 2))
 	elif item == "wood":
-		Make.part(self, Make.cylinder(0.15, 0.15, 0.8, 10), Make.mat(Color(0.42, 0.26, 0.15)), Vector3(0, 0.15, 0), Vector3(0, 0, PI / 2))
-		for side in [-0.405, 0.405]:
-			Make.part(self, Make.cylinder(0.12, 0.12, 0.02, 10), Make.mat(Color(0.87, 0.66, 0.40)), Vector3(side, 0.15, 0), Vector3(0, 0, PI / 2))
+		var log_ := MeshInstance3D.new()
+		log_.mesh = Make.dressed("logs", "wood", Campfire.wood_look())
+		log_.position.y = 0.12
+		add_child(log_)
 	elif Items.kind_of(item) == "spear":
 		# Stuck in the ground at a slant.
 		var spear := HeldTool.build(item)
@@ -125,7 +126,7 @@ func _ready() -> void:
 		for side in [-0.25, 0.25]:
 			Make.part(self, Make.cylinder(0.215, 0.215, 0.05, 12), Make.mat(Color(0.38, 0.23, 0.12)), Vector3(side, 0.2, 0), Vector3(0, 0, PI / 2))
 	else:
-		var grey := Make.mat(Color(0.72, 0.72, 0.78), 0.6)
+		var grey := Make.stone(Color(0.72, 0.72, 0.76))
 		Make.part(self, Make.rock(3, 0.17), grey, Vector3(0, 0.08, 0))
 		Make.part(self, Make.rock(8, 0.12), grey, Vector3(0.24, 0.06, 0.1))
 		Make.part(self, Make.rock(11, 0.09), grey, Vector3(-0.1, 0.05, 0.22))
@@ -173,7 +174,7 @@ static func pelt_pieces() -> Array:
 
 ## Lumps of rusty rock with bright metal showing.
 static func ore_pieces() -> Array:
-	var stone := Make.mat(Color(0.40, 0.34, 0.33), 0.8)
+	var stone := Make.stone(Color(0.44, 0.40, 0.42))
 	var rust := Make.mat(Color(0.74, 0.37, 0.18), 0.6)
 	var shine := Make.mat(Color(0.88, 0.72, 0.62), 0.25)
 	shine.metallic = 0.5

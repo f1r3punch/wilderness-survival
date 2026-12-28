@@ -27,6 +27,10 @@ var tangled := 0.0  # how deep in a bush she is, 0 to 1; set by the game
 const THICKET := 0.7  # how much of her speed is left in the middle of one
 var swimming := false
 var sitting := false
+const SEAT_FRONT := 0.44  # from the middle of a log to where she stands before it
+const SIT_DOWN := 1.05
+const GET_UP := 0.85
+var _steps := 0.3  # seconds to get to the log
 var _foamless := false  # the lake has been told not to foam round her
 var _seat := Vector3.ZERO
 var _seat_way := 0.0  # which way she faces on it
@@ -197,11 +201,13 @@ func water_deep() -> float:
 	return maxf(Terrain.WATER_LEVEL - terrain.height(position.x, position.z), 0.0)
 
 
-## Sits down on something at `at`, looking `way`.
+## Sits down on something at `at`, looking `way`: steps round in front of it first, then lets herself down.
 func sit(at: Vector3, way: float) -> void:
 	settle_hands()
 	sitting = true
-	body.sitting = true
+	body.sitting = false
+	body.seated = 0.0
+	body.rises = false
 	running = false
 	velocity = Vector3.ZERO
 	_seat = at
@@ -209,19 +215,25 @@ func sit(at: Vector3, way: float) -> void:
 	_from = position
 	_slid = 0.0
 	_off = Vector3.INF
+	_steps = clampf(Vector2(position.x - _before_seat().x, position.z - _before_seat().z).length() / 1.9, 0.12, 0.65)
 
 
-## Up again, onto the side of the seat nearest to `dir`.
-func stand(dir := Vector3.ZERO) -> void:
+## Just in front of the seat, where her feet are while she sits.
+func _before_seat() -> Vector3:
+	var at := _seat + Vector3(sin(_seat_way), 0, cos(_seat_way)) * SEAT_FRONT
+	if terrain:
+		at.y = terrain.height(at.x, at.z) + 0.02
+	return at
+
+
+## Up again, onto her feet in front of the seat.
+func stand(_dir := Vector3.ZERO) -> void:
 	if not sitting or _off != Vector3.INF:
 		return
-	var front := Vector3(sin(_seat_way), 0, cos(_seat_way))
-	_off = _seat + front * (0.74 if dir.dot(front) > -0.1 else -0.74)
-	if terrain:
-		_off.y = terrain.height(_off.x, _off.z) + 0.02
+	_off = _before_seat()
 	_from = position
-	_slid = 0.0
-	body.sitting = false
+	_slid = (1.0 - body.seated) * GET_UP if body.sitting else GET_UP
+	body.rises = true
 
 
 ## At once, wherever she is: she's been hurt, or moved somewhere else.
@@ -232,23 +244,38 @@ func off_seat() -> void:
 		position = _off
 	sitting = false
 	body.sitting = false
+	body.seated = 0.0
 
 
 func _sit_still(delta: float, dir: Vector3) -> void:
 	_slid += delta
-	var t := smoothstep(0.0, 0.45, _slid)
-	if _off == Vector3.INF:
-		position = _from.lerp(_seat, t)
-		body.rotation.y = lerp_angle(body.rotation.y, _seat_way, 1.0 - exp(-9.0 * delta))
-		if _slid > 0.5 and not frozen and (dir.length() > 0.3 or (Input.is_action_just_pressed("jump") and (not may_jump.is_valid() or may_jump.call()))):
-			stand(dir)
-	else:
-		position = _from.lerp(_off, t)
-		if t >= 1.0:
+	var going := 0.0
+	if _off != Vector3.INF:  # getting up
+		var t := clampf(1.0 - _slid / GET_UP, 0.0, 1.0)
+		body.seated = t
+		position = _seat.lerp(_off, 1.0 - smoothstep(0.02, 0.80, t))
+		if t <= 0.0:
+			position = _off
 			sitting = false
+			body.sitting = false
 			velocity = Vector3.ZERO
+	elif _slid < _steps:  # getting to it, over the log if she's behind it
+		var t := smoothstep(0.0, 1.0, _slid / _steps)
+		var before := position
+		position = _from.lerp(_before_seat(), t)
+		if log_height.is_valid():
+			position.y = maxf(position.y, log_height.call(position.x, position.z))
+		going = clampf(Vector2(position.x - before.x, position.z - before.z).length() / maxf(delta, 0.001) / SPEED, 0.0, 0.55)
+		body.rotation.y = lerp_angle(body.rotation.y, _seat_way, 1.0 - exp(-11.0 * delta))
+	else:
+		body.sitting = true
+		body.seated = clampf((_slid - _steps) / SIT_DOWN, 0.0, 1.0)
+		position = _before_seat().lerp(_seat, smoothstep(0.02, 0.80, body.seated))
+		body.rotation.y = lerp_angle(body.rotation.y, _seat_way, 1.0 - exp(-14.0 * delta))
+		if body.seated > 0.6 and not frozen and (dir.length() > 0.3 or (Input.is_action_just_pressed("jump") and (not may_jump.is_valid() or may_jump.call()))):
+			stand(dir)
 	body.airborne = false
-	body.animate(delta, 0.0, false, body.rotation.y)
+	body.animate(delta, going, false, body.rotation.y)
 	_carry_props(delta)
 
 

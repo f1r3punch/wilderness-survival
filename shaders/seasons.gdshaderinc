@@ -25,6 +25,17 @@ float season_green(vec3 c) {
 	return clamp((c.g - max(c.r, c.b)) / max(c.g, 0.001) * 5.0, 0.0, 1.0);
 }
 
+// The colours painted on the ground are kept the way a screen shows them; light needs them plain.
+vec3 season_plain(vec3 c) {
+	return mix(pow((c + vec3(0.055)) / 1.055, vec3(2.4)), c / 12.92, lessThan(c, vec3(0.04045)));
+}
+
+// The ground's own colour at a spot, turned by the season.
+vec3 season_ground(vec3 c, vec2 p, float green) {
+	float bright = dot(c, vec3(0.3, 0.6, 0.1));
+	return mix(c, season_grass.rgb * bright * 4.0, season_grass.a * green * (0.75 + 0.5 * season_noise(p * 0.35)));
+}
+
 // How much snow lies here. `up` is how level the surface is.
 float season_snow(vec3 at, float up, float low, float high) {
 	// Bent and turned layers, so the edges of a patch wander instead of following a grid.

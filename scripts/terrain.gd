@@ -43,6 +43,8 @@ var _pad_cells := {}  # square of the map -> the pads that shape it
 var _chunks := {}  # corner -> its piece of ground
 var _stale := {}  # corners to build again
 var _material := ShaderMaterial.new()
+var sheets := {}  # corner -> [cells along a side, heights with one extra row all round, colours]: what Grass grows on
+var changed: Array[Vector2] = []  # corners built again since Grass last looked
 var _last_spot := Vector2.INF
 var _last_river := Vector3.ZERO
 
@@ -283,12 +285,15 @@ func natural_height(x: float, z: float) -> float:
 	return lerpf(channel, h, smoothstep(half + 0.6, half + 0.6 + bank, r.x))
 
 
-func _color(x: float, z: float) -> Color:
+## `road` leaves the road to the ground's own shader, which draws it finer than this could; the map wants it here.
+func _color(x: float, z: float, road_too := true) -> Color:
 	var n := _patches.get_noise_2d(x, z)
 	var c := Color(0.29, 0.47, 0.19).lerp(Color(0.47, 0.60, 0.22), clampf(n * 1.6 + 0.5, 0.0, 1.0))
 	c = c.lerp(Color(0.20, 0.35, 0.17), clampf(_patches.get_noise_2d(z * 0.6, x * 0.6) * 2.0, 0.0, 1.0))
 	var dirt := 1.0 - smoothstep(1.8, 4.2, Vector2(x, z).length() + n * 1.8)
 	c = c.lerp(Color(0.55, 0.39, 0.23), dirt)
+	# Trodden bare in front of the trader's stall too.
+	c = c.lerp(Color(0.55, 0.42, 0.26), 1.0 - smoothstep(1.7, 3.5, Vector2(x, z).distance_to(Trader.SPOT + Vector2(sin(Trader.FACING), cos(Trader.FACING)) * 0.8) + n * 1.4))
 	var pd := pond_distance(x, z)
 	c = c.lerp(Color(0.73, 0.62, 0.40), 1.0 - smoothstep(POND_RADIUS + 0.1, POND_RADIUS + 1.2, pd))
 	var from_falls := Vector2(x, z) - FALLS
@@ -296,7 +301,7 @@ func _color(x: float, z: float) -> Color:
 	var v := absf(from_falls.dot(cliff_side))
 	c = c.lerp(Color(0.44, 0.42, 0.43), smoothstep(-0.5, 0.1, u) * (1.0 - smoothstep(1.2, 1.9, u)) * (1.0 - smoothstep(5.0, 8.0, v)))
 	# Worn earth along the road: patchy at the edges, with grass still poking through.
-	var road := road_distance(x, z)
+	var road := road_distance(x, z) if road_too else 100.0
 	if road < 3.0:
 		var worn := 1.0 - smoothstep(0.35, 1.15, road + _patches.get_noise_2d(x * 4.0, z * 4.0) * 0.45)
 		c = c.lerp(Color(0.55, 0.42, 0.25), worn * (0.66 + n * 0.25))
@@ -305,6 +310,32 @@ func _color(x: float, z: float) -> Color:
 	c = c.lerp(Color(0.36, 0.38, 0.33), 1.0 - smoothstep(r.z * 0.4, r.z, r.x))
 	c = c.lerp(Color(0.22, 0.28, 0.24), 1.0 - smoothstep(POND_RADIUS - 2.76, POND_RADIUS - 0.6, pd))
 	return c
+
+
+## Where a spot is beside the road: how far from its middle (left is below zero), how far along it from camp, and
+## whether it's near enough to matter, 1 to 0. That fades out past either end too.
+func road_place(x: float, z: float) -> Vector3:
+	if not _road_box.has_point(Vector2(x, z)):
+		return Vector3(9.0, 0.0, 0.0)
+	var p := Vector2(x, z)
+	var best := Vector3(9.0, 0.0, 0.0)
+	var gone := 0.0
+	var last := _road.size() - 2
+	for i in _road.size() - 1:
+		var step := _road[i + 1] - _road[i]
+		var t := (p - _road[i]).dot(step) / step.length_squared()
+		var d := p.distance_to(_road[i] + step * clampf(t, 0.0, 1.0))
+		if d < absf(best.x):
+			var past := maxf(-t if i == 0 else 0.0, t - 1.0 if i == last else 0.0) * step.length()
+			best = Vector3(d * (1.0 if step.cross(p - _road[i]) > 0.0 else -1.0), gone + clampf(t, 0.0, 1.0) * step.length(),
+					(1.0 - smoothstep(2.0, 3.0, d)) * (1.0 - smoothstep(0.0, 0.9, past)))
+		gone += step.length()
+	return best
+
+
+## The road from camp to the trader, as points a metre or two apart.
+func road_points() -> PackedVector2Array:
+	return _road
 
 
 ## Is this square close enough to camp or the river to need fine detail?
@@ -335,6 +366,8 @@ func _chunk(corner: Vector2, material: Material) -> void:
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
+	var places := PackedVector2Array()  # beside the road
+	var roads := PackedVector2Array()  # and whether it's near
 	var indices := PackedInt32Array()
 	var row := cells + 1
 	for j in row:
@@ -344,15 +377,21 @@ func _chunk(corner: Vector2, material: Material) -> void:
 			var z := corner.y + j * step
 			verts.append(Vector3(x, heights[at], z))
 			normals.append(Vector3(heights[at - 1] - heights[at + 1], step * 2.0, heights[at - wide] - heights[at + wide]).normalized())
-			var paint := _color(x, z)
+			var paint := _color(x, z, false)
 			# See-through marks the bed of the river and the pond, where no snow lies.
 			if heights[at] < WATER_LEVEL + 0.06 and (in_river(x, z, 0.3) or pond_distance(x, z) < POND_RADIUS + 0.8):
 				paint.a = 0.0
 			colors.append(paint)
+			var beside := road_place(x, z)
+			places.append(Vector2(beside.x, beside.y))
+			roads.append(Vector2(beside.z, 0.0))
 	for j in cells:
 		for i in cells:
 			var a := j * row + i
 			indices.append_array([a, a + 1, a + row, a + 1, a + row + 1, a + row])
+	sheets[corner] = [cells, heights, colors.duplicate()]
+	if is_inside_tree():
+		changed.append(corner)
 	var faces := PackedVector3Array()
 	for index in indices:
 		faces.append(verts[index])
@@ -363,6 +402,8 @@ func _chunk(corner: Vector2, material: Material) -> void:
 			verts.append(verts[from] - Vector3(0, 0.5, 0))
 			normals.append(normals[from])
 			colors.append(colors[from])
+			places.append(places[from])
+			roads.append(roads[from])
 			if k > 0:
 				var before: int = [k - 1, cells * row + cells - k + 1, (cells - k + 1) * row, (k - 1) * row + cells][side]
 				var low := first + k
@@ -372,6 +413,8 @@ func _chunk(corner: Vector2, material: Material) -> void:
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV] = places
+	arrays[Mesh.ARRAY_TEX_UV2] = roads
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
@@ -392,6 +435,9 @@ func glitter(much: float) -> void:
 
 func _ready() -> void:
 	_material.shader = preload("res://shaders/ground.gdshader")
+	for each: String in ["grass", "dirt"]:
+		_material.set_shader_parameter(each + "_paint", load("res://textures/world/%s_paint.png" % each))
+		_material.set_shader_parameter(each + "_bump", load("res://textures/world/%s_bump.png" % each))
 	var across := int(HALF * 2.0 / CHUNK)
 	for j in across:
 		for i in across:

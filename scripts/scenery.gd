@@ -7,7 +7,7 @@ extends Node3D
 const NEEDLE_TREES: Array[String] = ["fir3", "fir1", "pine1", "fir2", "fir1", "pine1"]
 const LEAFY_TREES: Array[String] = ["birch1", "birch2", "oak1", "oak2", "snag1", "maple1", "oak1"]
 const CELL := 4.0
-const FLOWER_TALL := 0.22
+const FLOWER_TALL := 0.27
 # Where these are is up to Land; this is the first land.
 static var DEN := Vector2(22.0, -25.0)  # the bear's cave
 static var DEN_WAY := -0.15  # which way it faces
@@ -28,11 +28,14 @@ var terrain: Terrain
 var _rng := RandomNumberGenerator.new()
 var _taken := {}  # square of the map -> [x, z, radius] of everything planted near it
 var bare: Callable  # is (x, z) dug soil, where no grass grows; set by the game
+var standing: Callable  # everything that has been built
+var lawn: Grass  # the thick grass, which is cut short round things
 var surface: Callable  # how high a built floor is at (x, z), or -INF; set by the game
 var _faded: Array[Harvestable] = []
 var harvestables: Array[Harvestable] = []
 var flies: GPUParticles3D  # fireflies over the pond, which only Fireflies turns on
 var pickups: Array[Pickup] = []
+var landmarks: Array[Node3D] = []  # the lamps, signpost and fences along the road
 var cleared := {}  # where trees, boulders and bushes were removed for good
 var _meadows: Array[MultiMesh] = []  # all the grass
 var _hidden := {}  # grass and flowers under a floor -> their size, to put back later
@@ -67,6 +70,7 @@ func _ready() -> void:
 	_clear_trading_post()
 	_clear_road()
 	_iron()
+	_roadside()
 	for h in harvestables:
 		_grid.get_or_add(_cell(h.position.x, h.position.z), []).append(h)
 	_herbs()
@@ -179,8 +183,7 @@ static func tree_mesh(kind: String) -> ArrayMesh:
 	if _trees_made.has(kind):
 		return _trees_made[kind]
 	if _bark == null:
-		_bark = Make.mat(Color.WHITE)
-		_bark.vertex_color_use_as_albedo = true
+		_bark = Make.surface("bark", Color(0.52, 0.52, 0.52), true, 1.1, 0.55)
 		_leaves = Make.leaves(Color(1.2, 1.2, 1.15), 0.014, 1.0)
 		_needles = Make.leaves(Color(1.2, 1.2, 1.15), 0.014)
 	var model: Node = (load("res://models/trees/%s.glb" % kind) as PackedScene).instantiate()
@@ -206,8 +209,8 @@ func _outer_woods() -> void:
 	for spot in OUTER_BUSHES:
 		reserve(spot.x, spot.y, 1.4)
 
-	var grey := Make.mat(Color(0.48, 0.47, 0.50))
-	var warm := Make.mat(Color(0.55, 0.49, 0.44))
+	var grey := Make.stone(Color(0.50, 0.49, 0.51))
+	var warm := Make.stone(Color(0.56, 0.51, 0.45))
 	for i in 34:
 		var at := _outer_spot(27.0, 41.0)
 		if _free_spot(at.x, at.y, 1.2) and not terrain.in_river(at.x, at.y, 1.5):
@@ -258,8 +261,8 @@ func _far_woods() -> void:
 			h.free()
 	_stone_circle()
 
-	var grey := Make.mat(Color(0.48, 0.47, 0.50))
-	var warm := Make.mat(Color(0.55, 0.49, 0.44))
+	var grey := Make.stone(Color(0.50, 0.49, 0.51))
+	var warm := Make.stone(Color(0.56, 0.51, 0.45))
 	for i in Land.more(95):
 		var at := _outer_spot(41.0, Land.far(80.0))
 		if _free_spot(at.x, at.y, 1.2) and not terrain.in_river(at.x, at.y, 1.5):
@@ -315,6 +318,102 @@ func _clear_road() -> void:
 				mm.set_instance_transform(i, t)
 
 
+## What makes the way to the trader a road people use: stones at its edges and pebbles in it, a signpost where it
+## leaves camp, bits of old fence, and lamps that light it after dark. It has dice of its own, so nothing else moves.
+func _roadside() -> void:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = Land.seed_for(501)
+	var road := terrain.road_points()
+	var spots := [[], [], [], []]
+	var gone := 0.0
+	var lamps := 7.0  # where along it the next lamp stands
+	var fences := 12.0
+	var signs := 4.6
+	for i in road.size() - 1:
+		var step := road[i + 1] - road[i]
+		var way := step.normalized()
+		var beside := way.orthogonal()
+		for k in int(step.length() * 7.0):
+			var off := dice.randf_range(0.8, 1.35) if dice.randf() < 0.72 else dice.randf_range(0.0, 0.8)
+			var at := road[i] + step * dice.randf() + beside * off * (1.0 if dice.randf() < 0.5 else -1.0)
+			if at.length() < 3.4 or at.distance_to(Trader.SPOT) < 2.2:
+				continue
+			var size := dice.randf_range(0.05, 0.13) * (1.5 if off > 0.95 and dice.randf() < 0.22 else 1.0) * (0.5 if off < 0.8 else 1.0)
+			spots[dice.randi() % 4].append(Transform3D(Basis(Vector3.UP, dice.randf() * TAU) * Basis.from_scale(Vector3(1.15, 0.7, 1.0) * size), _ground(at.x, at.y) + Vector3(0, size * 0.15, 0)))
+		var before := gone
+		gone += step.length()
+		var turn := atan2(-way.y, way.x)
+		if before <= signs and gone > signs:
+			signs = INF
+			var spot := _verge(road[i], beside, 1.75)
+			if spot != Vector2.INF:
+				_landmark("sign", spot, turn)
+		if before <= lamps and gone > lamps:
+			lamps += 15.0
+			var side := 1.0 if int(lamps) % 2 == 0 else -1.0
+			var spot := _verge(road[i], beside * side, 1.55)
+			if spot != Vector2.INF:
+				var lamp := _landmark("lamp", spot, atan2(-(road[i] - spot).y, (road[i] - spot).x))
+				var candle := Candle.new()
+				lamp.add_child(candle)
+				candle.position = Vector3(0.34, 1.19, 0)
+		if before <= fences and gone > fences:
+			fences += dice.randf_range(9.0, 15.0)
+			var side := 1.0 if dice.randf() < 0.5 else -1.0
+			var spot := _verge(road[i], beside * side, 2.0)
+			if spot != Vector2.INF:
+				_landmark("fence%d" % (dice.randi() % 2), spot, turn + dice.randf_range(-0.1, 0.1))
+	for k in 4:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = Make.rock(k, 0.29).duplicate()
+		mm.mesh.surface_set_material(0, Make.stone([Color(0.56, 0.53, 0.50), Color(0.50, 0.48, 0.48), Color(0.62, 0.57, 0.50), Color(0.52, 0.46, 0.41)][k]))
+		mm.instance_count = spots[k].size()
+		for i in mm.instance_count:
+			mm.set_instance_transform(i, (spots[k][i] as Transform3D).scaled_local(Vector3.ONE / 0.29))
+		var inst := MultiMeshInstance3D.new()
+		inst.multimesh = mm
+		inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(inst)
+
+
+## Room for something beside the road here, or INF.
+func _verge(middle: Vector2, beside: Vector2, off: float) -> Vector2:
+	var at := middle + beside * off
+	if at.distance_to(Trader.SPOT) < 3.6 or terrain.in_river(at.x, at.y, 0.6) or terrain.pond_distance(at.x, at.y) < Terrain.POND_RADIUS + 1.0 or terrain.road_distance(at.x, at.y) < off - 0.35:
+		return Vector2.INF
+	for h in harvestables:
+		if Vector2(h.position.x, h.position.z).distance_to(at) < (1.5 if h.kind == "tree" else h.reach + 0.5):
+			return Vector2.INF
+	for p in pickups:
+		if Vector2(p.position.x, p.position.z).distance_to(at) < 0.9:
+			return Vector2.INF
+	for bush in BUSHES + OUTER_BUSHES:
+		if bush.distance_to(at) < 1.7:
+			return Vector2.INF
+	return at
+
+
+func _landmark(what: String, at: Vector2, turn: float) -> Node3D:
+	var node := Node3D.new()
+	node.position = _ground(at.x, at.y)
+	node.rotation.y = turn
+	add_child(node)
+	var look := Campfire.wood_look()
+	look["wood"] = Make.surface("wood", Color(0.62, 0.55, 0.46))
+	var mi := MeshInstance3D.new()
+	mi.mesh = Make.dressed("road", what, look)
+	node.add_child(mi)
+	for x: float in ([-0.95, 0.95] if what.begins_with("fence") else [0.0]):
+		var post := CylinderShape3D.new()
+		post.radius = 0.09
+		post.height = 1.2
+		Make.solid(node, post, Vector3(x, 0.6, 0))
+	landmarks.append(node)
+	reserve(at.x, at.y, 0.6)
+	return node
+
+
 ## Rusty veins of iron, only in dangerous places. Done last, so nothing else in the forest moves.
 func _iron() -> void:
 	var spots: Array[Vector2] = DEN_IRON.duplicate()
@@ -349,27 +448,17 @@ func _vein(at: Vector2, which: int) -> void:
 	node.visual.add_child(rock)
 
 
-## Dark rock with crusts of rust and bright metal breaking through.
+## Dark rock split by seams of ore, rusty in places and bright in others.
 static func vein_mesh(which: int, size: float) -> ArrayMesh:
-	var stone := Make.mat(Color(0.33, 0.29, 0.31), 0.85)
-	var rust := Make.mat(Color(0.76, 0.36, 0.16), 0.6)
-	var shine := Make.mat(Color(0.92, 0.76, 0.64), 0.25)
-	shine.metallic = 0.5
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 700 + which
-	var pieces: Array = [[Make.rock(70 + which, size), stone, Vector3(0, size * 0.32, 0), Vector3.ZERO, Vector3(1.1, 0.95, 1.0)],
-			[Make.rock(80 + which, size * 0.6), stone, Vector3(size * 0.7, size * 0.15, size * 0.35)]]
-	for k in 17:
-		var way := Vector3.UP.rotated(Vector3.RIGHT, rng.randf_range(0.2, 1.45)).rotated(Vector3.UP, k * 2.4)
-		var lump := size * rng.randf_range(0.13, 0.27)
-		pieces.append([Make.rock(90 + k % 6, lump), rust if k % 3 < 2 else shine, Vector3(0, size * 0.32, 0) + way * Vector3(1.1, 0.95, 1.0) * size * 0.9,
-				Vector3(k, k * 0.7, 0), Vector3(1.3, 0.8, 1.0)])
-	return Make.merged(pieces)
+	var ore := Make.surface("rock", Color(0.80, 0.78, 0.76), true, 1.1, 0.45)
+	ore.metallic = 0.55
+	ore.roughness = 0.38
+	return Make.merged([[Make.model("iron", "vein%d" % which), Make.stone(Color(0.40, 0.37, 0.40)), Vector3(0, size * 0.32, 0), Vector3.ZERO, Vector3(1.1, 0.95, 1.0) * size],
+			[Make.model("iron", "ore%d" % which), ore, Vector3(0, size * 0.32, 0), Vector3.ZERO, Vector3(1.1, 0.95, 1.0) * size]], true)
 
 
 func _stone_circle() -> void:
-	var grey := Make.mat(Color(0.50, 0.50, 0.55))
-	var moss := Make.mat(Color(0.34, 0.45, 0.24))
+	var grey := Make.stone(Color(0.50, 0.50, 0.54))
 	for i in 9:
 		var a := i * TAU / 9.0
 		var x := STONE_CIRCLE.x + cos(a) * 4.2
@@ -378,8 +467,6 @@ func _stone_circle() -> void:
 		var at := _ground(x, z) + Vector3(0, 0.25 if fallen else 0.9, 0)
 		var lean := Vector3(PI / 2 if fallen else 0.06 * sin(i * 2.0), -a, 0.07 * cos(i * 3.0))
 		Make.part(self, Make.rock(90 + i, 0.8), grey, at, lean, Vector3(0.6, 1.7, 0.95))
-		if not fallen:
-			Make.part(self, Make.rock(90 + i, 0.8), moss, at + Vector3(0, 0.75, 0), lean, Vector3(0.62, 0.85, 0.97))
 		var shape := SphereShape3D.new()
 		shape.radius = 0.65
 		Make.solid(self, shape, _ground(x, z) + Vector3(0, 0.6, 0))
@@ -397,7 +484,7 @@ func _den() -> void:
 	den.position = _ground(DEN.x, DEN.y)
 	den.rotation.y = DEN_WAY
 	add_child(den)
-	var mats: Array[Material] = [Make.mat(Color(0.44, 0.43, 0.46)), Make.mat(Color(0.52, 0.47, 0.43))]
+	var mats: Array[Material] = [Make.stone(Color(0.46, 0.45, 0.47)), Make.stone(Color(0.53, 0.48, 0.43))]
 	var rocks: Array = [
 		[Vector3(-2.1, 0.7, -1.2), 1.5], [Vector3(2.1, 0.7, -1.2), 1.5], [Vector3(-2.3, 0.35, 0.5), 0.85],
 		[Vector3(2.3, 0.35, 0.5), 0.8], [Vector3(0, 2.2, -1.2), 1.7], [Vector3(-1.2, 2.0, -0.3), 0.95],
@@ -448,6 +535,8 @@ func remove(h: Harvestable) -> void:
 ## Tidies up after a floor or anything else is built or taken away here: grass and flowers are hidden
 ## under boards and follow the ground when it is levelled, and loose things wait until there's room again.
 func settle(at: Vector3, built: Structure = null) -> void:
+	if lawn:
+		lawn.look_again(at)
 	if built:
 		for p in pickups:
 			if built.over(p.position):
@@ -474,25 +563,40 @@ func settle(at: Vector3, built: Structure = null) -> void:
 			elif not covered and _hidden.has(key):
 				t.basis = _hidden[key]
 				_hidden.erase(key)
-			t.origin.y = terrain.height(t.origin.x, t.origin.z) + (FLOWER_TALL if mm.mesh is SphereMesh else 0.0)
+			t.origin.y = terrain.height(t.origin.x, t.origin.z) + (FLOWER_TALL if mm.has_meta("flowers") else 0.0)
 			mm.set_instance_transform(i, t)
+
+
+## One flower, with its head at the middle: a buttercup, a daisy or a bluebell-coloured aster, on a stalk with a leaf.
+func _flower(which: int) -> ArrayMesh:
+	var petals: Color = [Color(1.0, 0.82, 0.22), Color(0.98, 0.97, 0.93), Color(0.68, 0.50, 0.95)][which]
+	var petal := Make.mat(petals, 0.7)
+	petal.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var heart := Make.mat([Color(0.93, 0.60, 0.12), Color(1.0, 0.78, 0.18), Color(1.0, 0.85, 0.35)][which], 0.8)
+	var stalk := Make.mat(Color(0.28, 0.46, 0.16))
+	var many: int = [5, 9, 7][which]
+	var long: float = [0.052, 0.068, 0.060][which]
+	var pieces: Array = [[Make.sphere(0.020, 7), heart, Vector3(0, 0.010, 0), Vector3.ZERO, Vector3(1, 0.7, 1)],
+			[Make.cylinder(0.005, 0.007, FLOWER_TALL, 4), stalk, Vector3(0, -FLOWER_TALL / 2.0, 0)]]
+	for i in many:
+		var turn := Basis(Vector3.UP, i * TAU / many) * Basis(Vector3.RIGHT, [-0.55, -0.12, -0.30][which])
+		pieces.append([Make.sphere(1.0, 6), petal, turn * Vector3(0, 0.004, long * 0.62), turn, Vector3(long * [0.55, 0.26, 0.34][which], 0.004, long * 0.55)])
+	return Make.merged(pieces, true)
 
 
 ## Flower heads: one lot for each colour, as [position, size].
 func _blossoms(by_color: Array) -> void:
-	var colors: Array[Material] = [
-		Make.mat(Color(1.0, 0.88, 0.35)), Make.mat(Color(0.95, 0.95, 0.92)), Make.mat(Color(0.75, 0.55, 0.95))]
 	for c in 3:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = Make.sphere(0.07, 7)
+		mm.mesh = _flower(c)
+		mm.set_meta("flowers", true)
 		mm.instance_count = by_color[c].size()
 		for i in mm.instance_count:
-			mm.set_instance_transform(i, Transform3D(Basis.from_scale(by_color[c][i][1]), by_color[c][i][0]))
+			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, i * 2.4) * Basis(Vector3.RIGHT, 0.12 + 0.16 * (i % 3)) * Basis.from_scale(Vector3.ONE * float(by_color[c][i][1].x) * (0.85 + 0.1 * (i % 4))), by_color[c][i][0]))
 		_meadows.append(mm)
 		var inst := MultiMeshInstance3D.new()
 		inst.multimesh = mm
-		inst.material_override = colors[c]
 		inst.add_to_group("flowers")  # which Weather hides in winter
 		add_child(inst)
 
@@ -521,8 +625,8 @@ func _boulder(x: float, z: float, size: float, mat: Material) -> void:
 
 
 func _boulders() -> void:
-	var grey := Make.mat(Color(0.48, 0.47, 0.50))
-	var warm := Make.mat(Color(0.55, 0.49, 0.44))
+	var grey := Make.stone(Color(0.50, 0.49, 0.51))
+	var warm := Make.stone(Color(0.56, 0.51, 0.45))
 	# A few near camp and pond where you can see them from the start.
 	if Land.number == 0:
 		_boulder(5.5, -5.0, 1.3, grey)
@@ -560,7 +664,7 @@ func _pond_details() -> void:
 			Make.part(self, Make.sphere(0.13, 8), petal, p + Vector3(0, 0.07, 0), Vector3.ZERO, Vector3(1, 0.65, 1)).add_to_group("lilies")
 	var reed := Make.leaves(Color(0.45, 0.55, 0.20), 0.08)
 	var cattail := Make.mat(Color(0.38, 0.22, 0.10))
-	var stone := Make.mat(Color(0.52, 0.50, 0.47))
+	var stone := Make.stone(Color(0.52, 0.50, 0.47))
 	var shore := Node3D.new()
 	add_child(shore)
 	var far_side := Terrain.POND.angle()
@@ -677,6 +781,7 @@ func _drop(item: String, amount: int, x: float, z: float) -> void:
 	p.rotation.y = randf() * TAU
 	add_child(p)
 	pickups.append(p)
+	_short_grass(p)
 	p.create_tween().tween_property(p, "position", ground, 0.5).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 
 
@@ -690,6 +795,7 @@ func leave(item: String, amount: int, x: float, z: float) -> Pickup:
 	p.rotation.y = randf() * TAU
 	add_child(p)
 	pickups.append(p)
+	_short_grass(p)
 	return p
 
 
@@ -712,7 +818,19 @@ func discard(item: String, amount: int, x: float, z: float) -> Pickup:
 	p.expired.connect(func() -> void: pickups.erase(p))
 	add_child(p)
 	pickups.append(p)
+	_short_grass(p)
 	return p
+
+
+## Keeps the grass low round something dropped, so it's easy to find, until it has been picked up.
+func _short_grass(p: Pickup) -> void:
+	if lawn == null:
+		return
+	var at := Vector3(p.position.x, 0, p.position.z)
+	lawn.look_again(at, 0.8)
+	p.tree_exited.connect(func() -> void:
+		if is_inside_tree():
+			lawn.look_again(at, 0.8))
 
 
 func _pickup(item: String, x: float, z: float) -> void:
@@ -725,23 +843,42 @@ func _pickup(item: String, x: float, z: float) -> void:
 	pickups.append(p)
 
 
+## A tall tuft that stands out of the thick grass: long blades that bow over, and a stalk or two gone to seed.
 func _grass_tuft() -> ArrayMesh:
-	# There are thousands of these, so each blade is as simple as it can be.
-	var blade := CylinderMesh.new()
-	blade.top_radius = 0.0
-	blade.bottom_radius = 0.05
-	blade.height = 0.34
-	blade.radial_segments = 4
-	blade.rings = 0
-	blade.cap_top = false
-	blade.cap_bottom = false
-	var tuft := SurfaceTool.new()
-	tuft.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in 5:
-		var a := i * TAU / 5.0
-		var lean := Basis(Vector3(cos(a), 0, sin(a)), 0.4)
-		tuft.append_from(blade, 0, Transform3D(lean, lean * Vector3(0, 0.15, 0)))
-	return tuft.commit()
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	for i in 9:
+		var a := i * 2.4
+		var stalk := i >= 7
+		var out := Vector3(cos(a), 0, sin(a))
+		var side := Vector3(-sin(a), 0, cos(a)) * (0.004 if stalk else 0.013)
+		var long := 0.46 if stalk else 0.27 + 0.13 * fposmod(i * 0.618, 1.0)
+		var bow := 0.05 if stalk else 0.12 + 0.05 * (i % 3)
+		var steps: Array = [[0.0, 1.0, Color(0.62, 0.66, 0.50)], [0.4, 0.95, Color(1.05, 1.08, 0.90)], [0.75, 0.7, Color(1.30, 1.28, 1.10)], [1.0, 0.1, Color(1.55, 1.40, 1.15)]]
+		if stalk:  # the ear of seeds at the top
+			steps = [[0.0, 1.0, Color(0.5, 0.5, 0.4)], [0.68, 1.0, Color(1.3, 1.0, 0.9)], [0.78, 4.2, Color(2.0, 1.12, 1.35)], [1.0, 0.5, Color(2.1, 1.2, 1.5)]]
+		var first := verts.size()
+		for step: Array in steps:
+			var up: float = step[0]
+			var at := out * (0.03 + bow * up * up) + Vector3.UP * long * (up - 0.18 * up * up)
+			for way: float in [-1.0, 1.0]:
+				verts.append(at + side * way * float(step[1]))
+				normals.append((Vector3.UP + out * 0.5 * up).normalized())
+				colors.append(step[2])
+		for k in 3:
+			var c := first + k * 2
+			indices.append_array([c, c + 1, c + 2, c + 1, c + 3, c + 2])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
 
 
 ## Grass for the outer woods, in squares so the ones out of sight cost nothing to draw.

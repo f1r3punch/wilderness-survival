@@ -205,10 +205,10 @@ func bend(who: Camper, pose: Dictionary, delta: float, speed: float, blink: bool
 	elif who.swimming:
 		under = 0.86
 	elif who.sitting:  # on a log
-		under = 0.60
+		under = who.seat_high
 	elif speed > 0.0:  # in the middle of a stride both feet can be off the ground
 		under = maxf(under, who.hips)
-	_hips_y = lerpf(_hips_y, under, 1.0 - exp(-(9.0 if who.sitting else 70.0) * delta))
+	_hips_y = lerpf(_hips_y, under, 1.0 - exp(-70.0 * delta))
 
 	var hips := Vector3(roll * 0.25 * (1.0 - speed) + float(pose["x"]), _hips_y, float(pose["z"]) - sin(maxf(lean, 0.0)) * 0.10 * (1.0 - speed))
 	_at["hips"] = hips
@@ -240,6 +240,10 @@ func bend(who: Camper, pose: Dictionary, delta: float, speed: float, blink: bool
 		arm = Basis(Quaternion(arm).slerp(Quaternion(reach[0]), drawn))
 		fore = Basis(Quaternion(fore).slerp(Quaternion(reach[1]), drawn))
 		wrist = Basis(Quaternion(wrist).slerp(Quaternion(reach[2]), drawn))
+	var lent := _lend("r", who, arm, fore, wrist)
+	arm = lent[0]
+	fore = lent[1]
+	wrist = lent[2]
 	_face("arm_r", arm)
 	_face("elbow_r", fore)
 	_face("hand_r", wrist)
@@ -296,6 +300,10 @@ func bend(who: Camper, pose: Dictionary, delta: float, speed: float, blink: bool
 		arm = Basis(Quaternion(arm).slerp(Quaternion(reach[0]), drawn))
 		fore = Basis(Quaternion(fore).slerp(Quaternion(reach[1]), drawn))
 		palm = Basis(Quaternion(palm).slerp(Quaternion(reach[2]), drawn))
+	lent = _lend("l", who, arm, fore, palm)
+	arm = lent[0]
+	fore = lent[1]
+	palm = lent[2]
 	_face("arm_l", arm)
 	_face("elbow_l", fore)
 	_face("hand_l", palm)
@@ -308,12 +316,60 @@ func bend(who: Camper, pose: Dictionary, delta: float, speed: float, blink: bool
 	_fist["r"] = lerpf(_fist["r"], 1.0 if tool_ else 0.12 if drawn > 0.3 and takes["hand"] == "r" else 0.40 + 0.35 * speed, ease_)
 	_fist["l"] = lerpf(_fist["l"], 1.0 if wants else 0.32 if _palm_up > 0.5 else 0.40 + 0.35 * speed, ease_)
 	for k: String in ["r", "l"]:
+		var idle: Dictionary = who.pastimes.hand(k)
+		if not idle.is_empty():
+			_fist[k] = lerpf(_fist[k], idle["fist"], idle["much"])
 		var way := 1.0 if k == "r" else -1.0
 		var base: Basis = _now["hand_" + k]
 		_face("knuckle_" + k, base * _turn(0, 0, way * _fist[k] * 1.25))
 		_face("finger_" + k, base * _turn(0, 0, way * _fist[k] * 2.85))
 
 	_swing_tail(delta, speed, lean)
+	who.pastimes.props(self)
+
+
+## The middle of a fist, as she is now.
+func fist(side: String) -> Vector3:
+	return (_at["hand_" + side] as Vector3) + (_now["hand_" + side] as Basis) * Vector3(GRIP.x if side == "r" else -GRIP.x, GRIP.y, 0)
+
+
+## Lends an arm to whatever she's fiddling with (see Pastimes). Gives the upper arm, forearm and hand.
+func _lend(side: String, who: Camper, arm: Basis, fore: Basis, hand: Basis) -> Array:
+	var goes: Dictionary = who.pastimes.hand(side)
+	if goes.is_empty() or float(goes["much"]) <= 0.0:
+		return [arm, fore, hand]
+	var where: Vector3 = goes["at"]
+	if goes["bone"] != "":
+		where = spot(goes["bone"], where)
+	var out := -1.0 if side == "r" else 1.0
+	var elbow: Vector3 = goes.get("elbow", Vector3(out * 0.7, -1.0, -0.15))
+	var chest: Basis = _now["chest"]
+	var reach: Array
+	if goes.has("fingers"):  # a flat hand, turned at the wrist
+		var on: Basis = Basis.IDENTITY if goes["bone"] == "" else _now[goes["bone"]]
+		var y: Vector3 = -(on * (goes["fingers"] as Vector3))
+		var x: Vector3 = on * (goes["palm"] as Vector3) * -out
+		x = (x - y * x.dot(y)).normalized()
+		var palm := Basis(x, y, x.cross(y))
+		var shoulder: Vector3 = _at["chest"] + chest * (_rest["arm_" + side] - _rest["chest"])
+		var to := where - palm * Vector3(-out * GRIP.x, GRIP.y, 0) - shoulder
+		var lower := LOWER + GRIP.y
+		var far := clampf(to.length(), 0.10, UPPER + lower - 0.004)
+		to = to.normalized()
+		var bend_ := acos(clampf((UPPER * UPPER + far * far - lower * lower) / (2.0 * UPPER * far), -1.0, 1.0))
+		var down := chest * elbow
+		down = (down - to * down.dot(to)).normalized()
+		var a := to * cos(bend_) + down * sin(bend_)
+		var f := (to * far - a * UPPER).normalized()
+		var z := (f - a * f.dot(a)).normalized()
+		var across := (-a).cross(z)
+		reach = [Basis(across, -a, z), Basis(across, -f, across.cross(-f)), palm]
+	else:
+		reach = _reach(where, (goes.get("shaft", Vector3(0, 0.3, 1.0)) as Vector3).normalized(), side, elbow)
+	var much := smoothstep(0.0, 1.0, goes["much"])
+	return [Basis(Quaternion(arm.orthonormalized()).slerp(Quaternion((reach[0] as Basis).orthonormalized()), much)),
+			Basis(Quaternion(fore.orthonormalized()).slerp(Quaternion((reach[1] as Basis).orthonormalized()), much)),
+			Basis(Quaternion(hand.orthonormalized()).slerp(Quaternion((reach[2] as Basis).orthonormalized()), much))]
 
 
 ## Points an arm so its fist closes round `hold`, on something running along `shaft`.

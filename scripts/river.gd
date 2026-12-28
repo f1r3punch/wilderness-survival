@@ -117,8 +117,8 @@ func _waterfall() -> void:
 
 
 func _cliff_rocks() -> void:
-	var mats: Array[Material] = [Make.mat(Color(0.47, 0.46, 0.50)), Make.mat(Color(0.55, 0.49, 0.45)),
-			Make.mat(Color(0.40, 0.42, 0.44))]
+	var mats: Array[Material] = [Make.stone(Color(0.47, 0.46, 0.50)), Make.stone(Color(0.55, 0.49, 0.45)),
+			Make.stone(Color(0.40, 0.42, 0.44))]
 	# Stacked down both sides of the falls, thinning out toward the ends of the cliff.
 	for i in 34:
 		var side := -1.0 if i % 2 == 0 else 1.0

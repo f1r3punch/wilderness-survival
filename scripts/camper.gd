@@ -173,6 +173,10 @@ var biting := false
 var airborne := false
 var swimming := false
 var sitting := false
+var seated := 0.0  # how far down onto the log she is, 0 to 1; set by Player
+var rises := false  # and whether she's on her way up again
+var seat_high := 0.60  # her hips above the ground while she sits, or is about to
+var pastimes := Pastimes.new()
 var sleepy := false  # head and shoulders hang
 var _wet := 0.0  # how far into swimming she is, 0 to 1
 var _prone := 0.0  # how flat she lies in the water
@@ -336,7 +340,9 @@ func animate(delta: float, speed: float, running: bool, yaw: float) -> void:
 	_surge = lerpf(_surge, clampf((speed - _going) / maxf(delta, 0.001), -6.0, 6.0), 1.0 - exp(-9.0 * delta))
 	_going = speed
 
+	pastimes.think(self, delta, model == null and speed < 0.05 and _action == "" and (seated >= 1.0 or not sitting) and not (fishing or airborne or swimming or holding_food or _wet > 0.0))
 	var target := _moving_pose(delta, speed, running)
+	pastimes.shape(target, _time)
 	var snap := 15.0
 	if _action != "":
 		var before := _progress
@@ -354,8 +360,9 @@ func animate(delta: float, speed: float, running: bool, yaw: float) -> void:
 	var ease_ := 1.0 - exp(-snap * delta)
 	# Easing would iron the bend out of quick steps, so moving legs follow at once.
 	var quick := 1.0 - exp(-lerpf(snap, 160.0, clampf(speed * 2.0, 0.0, 1.0)) * delta)
+	var feet := 1.0 - exp(-60.0 * delta)  # sitting down, they stay put
 	for joint: String in _pose:
-		_pose[joint] = lerpf(_pose[joint], target[joint], quick if joint in LEG_JOINTS and not (airborne or swimming or sitting) else ease_)
+		_pose[joint] = lerpf(_pose[joint], target[joint], quick if joint in LEG_JOINTS and not (airborne or swimming or sitting) else feet if sitting and joint in LEG_JOINTS else ease_)
 	_blink -= delta
 	if _blink < -0.13:
 		_blink = randf_range(1.8, 4.5)
@@ -441,14 +448,29 @@ func _swim_pose(p: Dictionary, delta: float, speed: float) -> void:
 		p[joint] = lerpf(p[joint], 0.0, _wet)
 
 
-## On a log by the fire: elbows on her knees, and now and then her hands held out to the warmth.
+## On a log by the fire. On the way down she leans forward, puts a hand behind her for the log and lets herself down
+## onto it; on the way up she pushes off her knees. Her feet stay where they are all the while (see Player.sit).
 func _sit_pose(p: Dictionary) -> void:
-	var warm := smoothstep(0.1, 0.6, sin(_time * 0.42))
+	var t := seated
 	var breath := sin(_time * 1.9)
-	p.merge({"hr": -1.42, "hl": -1.36, "kr": 1.40, "kl": 1.22, "fr": 0.0, "fl": 0.0, "sink": 0.0, "x": 0.0, "in": -0.07, "toes": 0.0, "twist": 0.0,
-			"lean": 0.24 + breath * 0.012 - warm * 0.06, "nod": 0.06 + breath * 0.01,
-			"ar": lerpf(-0.62, -1.12, warm), "al": lerpf(-0.58, -1.16, warm), "er": lerpf(-0.75, -0.42, warm) + breath * 0.02, "el": lerpf(-0.80, -0.40, warm) - breath * 0.02,
-			"or": 0.10, "ol": 0.10, "yr": lerpf(0.30, 0.16, warm), "yl": lerpf(-0.30, -0.16, warm)}, true)
+	var warm := smoothstep(0.1, 0.6, sin(_time * 0.42)) * (1.0 if pastimes.fire else 0.0) * float(pastimes.now == "")
+	var down := smoothstep(0.12, 0.86, t)
+	var back := smoothstep(0.02, 0.80, t)
+	var over := 0.0  # how far she tips forward to keep her balance
+	if rises:
+		over = sin(PI * smoothstep(1.02, 0.10, t))
+	else:
+		over = sin(PI * smoothstep(0.0, 1.0, t)) * 0.85
+	var settle := 0.0 if rises else 0.018 * sin(smoothstep(0.80, 1.0, t) * PI)
+	seat_high = lerpf(STANDS + 0.088, 0.585, down) - settle
+	var legs := {"r": bent(0.44 * back, seat_high - 0.080), "l": bent(0.38 * back + 0.05, seat_high - 0.080)}
+	var arms := smoothstep(0.55, 1.0, t)
+	p.merge({"hr": legs["r"].x, "hl": legs["l"].x, "kr": legs["r"].y, "kl": legs["l"].y, "fr": 0.0, "fl": 0.0, "sink": 0.0, "x": 0.0, "in": -0.07 * down, "toes": 0.0, "twist": 0.0, "y": 0.0,
+			"lean": 0.24 * down + 0.46 * over + breath * 0.012 - warm * 0.06, "nod": 0.06 + breath * 0.01 - 0.20 * over,
+			"ar": lerpf(-0.10, lerpf(-0.62, -1.12, warm), arms), "al": lerpf(-0.10, lerpf(-0.58, -1.16, warm), arms), "er": lerpf(-0.35, lerpf(-0.75, -0.42, warm) + breath * 0.02, arms), "el": lerpf(-0.35, lerpf(-0.80, -0.40, warm) - breath * 0.02, arms),
+			"or": 0.10, "ol": 0.10, "yr": lerpf(0.30, 0.16, warm) * arms, "yl": lerpf(-0.30, -0.16, warm) * arms}, true)
+	if t < 1.0:
+		pastimes.lean_on(t, rises)
 
 
 ## The pose with some give in it: knees, back, arms and head soak up each step and landing, and bounce back.
