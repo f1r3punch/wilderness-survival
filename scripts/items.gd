@@ -5,7 +5,7 @@ const INFO := {
 	"stick": {"name": "Stick"},
 	"stone": {"name": "Stone"},
 	"wood": {"name": "Wood"},
-	"berries": {"name": "Berries", "food": 6},
+	"berries": {"name": "Berries", "food": 6, "water": 4},
 	"fish": {"name": "Raw fish", "food": 8},
 	"cooked_fish": {"name": "Cooked fish", "food": 45},
 	"roast_berries": {"name": "Roasted berries", "food": 40},
@@ -130,7 +130,7 @@ const CRAFT: Array[Dictionary] = [
 	{"makes": "candle", "category": "House", "needs": {"wood": 1, "stick": 1, "fur": 1}, "or": {"fur": "cotton"}, "count": 2},
 	{"makes": "hoe", "category": "Tools", "needs": {"stick": 4, "stone": 2}},
 	{"makes": "scarecrow", "category": "Structures", "needs": {"stick": 5, "wood": 2, "fur": 2}},
-	{"makes": "bandage", "category": "Medicine", "needs": {"herb": 2}, "count": 2},
+	{"makes": "bandage", "category": "Medicine", "needs": {"herb": 3}},
 ]
 
 const TABLE_CATEGORIES: Array[String] = ["Camp and garden", "Backpacks", "Linen clothes", "Leather clothes", "Iron tools"]

@@ -13,7 +13,7 @@ const UNKNOWN := Color(0.36, 0.27, 0.17)
 
 var game: Node3D  # main.gd
 var explored := PackedByteArray()  # one byte for each square of fog
-var _wide := int(SPAN * 2.0 / FOG)
+var _wide := 0  # squares of fog each way: worked out once the land is laid, which decides SPAN
 var _land: ImageTexture
 var _fog_image: Image
 var _fog: ImageTexture
@@ -23,6 +23,7 @@ var _check := 0.0
 
 
 func _ready() -> void:
+	_wide = int(SPAN * 2.0 / FOG)
 	explored.resize(_wide * _wide)
 	_land = ImageTexture.create_from_image(_paint_land())
 	_fog_image = Image.create_empty(_wide, _wide, false, Image.FORMAT_RGBA8)
@@ -129,8 +130,11 @@ func seen(x: float, z: float) -> bool:
 
 ## Puts back what had been uncovered in a saved game.
 func remember(saved: PackedByteArray) -> void:
-	if saved.size() == explored.size():
-		explored = saved.duplicate()
+	# Big lands were once kept on a smaller sheet of fog that stopped short of the far side: its squares are the first ones of this.
+	var was := roundi(sqrt(saved.size()))
+	if was > 0 and was <= _wide and was * was == saved.size():
+		for i in saved.size():
+			explored[(i / was) * _wide + i % was] = saved[i]
 		for i in explored.size():
 			_fog_image.set_pixel(i % _wide, i / _wide, Color(UNKNOWN, 0.0) if explored[i] else UNKNOWN)
 		_fog.update(_fog_image)

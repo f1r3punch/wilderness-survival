@@ -116,6 +116,72 @@ func _tap(name_: String, finger := 0) -> void:
 	await _finger(finger, all[name_]["at"], false)
 
 
+func _wheel(at: Vector2, down: bool) -> void:
+	for pressed in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_WHEEL_DOWN if down else MOUSE_BUTTON_WHEEL_UP
+		e.position = at
+		e.pressed = pressed
+		root.push_input(e, true)
+	await _wait(0.6)
+
+
+## The map uncovers all the way to the far side, the wheel only zooms when nothing is open, and berries quench a little.
+func _small_fixes(inv) -> void:
+	var map: WorldMap = _game.map
+	_check(map._wide * WorldMap.FOG >= WorldMap.SPAN * 2.0 - WorldMap.FOG, "the fog covers the whole land (%d squares for %.0f m)" % [map._wide, WorldMap.SPAN * 2.0])
+	var bad := 0
+	for x: float in [-105.0, -60.0, 60.0, 80.0, 105.0]:
+		for z: float in [-105.0, 0.0, 70.0, 105.0]:
+			_game.player.position = Vector3(x, 0, z)  # only looking: nothing else gets to run
+			map._look_around()
+			var square := Vector2i(map._square(x), map._square(z))
+			if not map.seen(x, z) or map._fog_image.get_pixelv(square).a > 0.0 or absf((square.x + 0.5) * WorldMap.FOG - WorldMap.SPAN - x) > WorldMap.FOG:
+				bad += 1
+	_check(bad == 0, "every corner of it gets uncovered")
+	_game.player.position = Vector3(1.0, 0.2, 2.0)
+	await _wait(0.4)
+	_game.hud.toggle_map()
+	await _wait(0.3)
+	await _shot("small_map.png")
+	_game.hud.close_menus()
+	# A map saved before this was put right: 60 squares a side.
+	map.explored.fill(0)
+	var old := PackedByteArray()
+	old.resize(3600)
+	old[50 * 60 + 40] = 1
+	map.remember(old)
+	_check(map.seen(40.5 * 3.0 - WorldMap.SPAN, 50.5 * 3.0 - WorldMap.SPAN) and not map.seen(90.0, 90.0), "an older map keeps what it had uncovered, in the right place")
+
+	var zoom: float = _game._zoom
+	_game.hud.toggle_crafting()
+	await _wait(0.4)
+	var book: Book = _game.hud.open_book()
+	var over := book.get_global_rect().get_center() + Vector2(120, 0)
+	await _wheel(over, true)
+	_check(book.spread == 1 and _game._zoom == zoom, "the wheel turns the page and leaves the view alone")
+	await _wheel(Vector2(12, root.get_visible_rect().size.y / 2.0), true)
+	_check(_game._zoom == zoom, "nor does it zoom beside the open book")
+	_game.hud.close_menus()
+	await _wait(0.3)
+	await _wheel(Vector2(root.get_visible_rect().size) / 2.0, true)
+	_check(_game._zoom > zoom, "with nothing open it still zooms")
+	_game._zoom = zoom
+
+	inv.add("berries", 2)
+	_game.hunger = 50.0
+	_game.thirst = 50.0
+	_game.eat("berries")
+	_check(_game.thirst > 52.0 and _game.thirst < 57.0, "berries quench a little thirst (%.1f)" % _game.thirst)
+	inv.remove("berries", inv.count("berries"))
+	inv.add("herb", 2)
+	var bandage: Dictionary = Items.CRAFT.filter(func(r): return r["makes"] == "bandage")[0]
+	_check(not inv.can_make(bandage), "two herbs are not enough for a bandage")
+	inv.add("herb", 1)
+	inv.make(bandage)
+	_check(inv.count("bandage") == 1 and inv.count("herb") == 0, "three make one")
+
+
 ## The iPad controls. Run with --touch after the part name.
 func _touching(inv) -> void:
 	var touch = _game.touch
@@ -534,6 +600,8 @@ func _run() -> void:
 			inv.add(item[0], item[1])
 	if part in ["all", "gather"]:
 		await _gathering(inv)
+	if part in ["all", "small"]:
+		await _small_fixes(inv)
 	if part in ["all", "book"]:
 		await _journal(inv)
 	if part in ["all", "camp"]:
@@ -4432,7 +4500,8 @@ func _healing(inv) -> void:
 	await _shot("h2_medicine.png")
 	await _click_recipe("bandage")
 	await _press(KEY_C)
-	_check(inv.count("bandage") == 2 and inv.count("herb") == 1, "2 herbs make 2 bandages")
+	_check(inv.count("bandage") == 1 and inv.count("herb") == 0, "3 herbs make 1 bandage")
+	inv.add("bandage", 1)
 	_check(not hud._recipe_buttons.any(func(e): return e["recipe"]["makes"] == "potion" and not e.has("kind") and e["button"].is_visible_in_tree()) and not Items.CRAFT.any(func(r): return r["makes"] == "potion"), "potions aren't made by hand any more")
 	inv.add("potion", 1)
 

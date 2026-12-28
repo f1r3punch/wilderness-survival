@@ -2243,10 +2243,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		# On the iPad a tap on the world does nothing; the buttons do the work.
 		if touch and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
 			return
-		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_zoom = maxf(_zoom - 0.08, 0.55)
-		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_zoom = minf(_zoom + 0.08, 1.45)
+		if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			if not hud.menu_open():  # there it turns pages and scrolls lists
+				_zoom = clampf(_zoom + (-0.08 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 0.08), 0.55, 1.45)
 		elif event.button_index == MOUSE_BUTTON_LEFT and not hud.menu_open():
 			use_held()
 		elif event.button_index == MOUSE_BUTTON_RIGHT and not hud.menu_open() and held_kind() == "spear":
