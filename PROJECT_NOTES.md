@@ -57,7 +57,7 @@ The game opens on the main menu: Continue, Worlds, Sound, Controls and Quit, ove
 
 18. The trader's stall is out in the woods; a faint dirt road leads there from camp. The trader buys only: rabbit and turkey meat 1 coin, steak 2, venison 3, fur 1, wolf pelt 3, hide 4, fish 1, carrots and potatoes 2, pumpkins 3. He sells any seeds for 5 and iron ore for 15. He no longer sells logs, sticks or stone. "All" sells every full lot at once.
 19. Farming: make a hoe (4 sticks, 2 stones) and, at a crafting table, a watering can (3 wood, 1 stone). Hold the hoe and press F to plow soil nearly anywhere; the ground levels itself. New squares click onto the sides of a field with no gaps. The first square lines up with a nearby house, and R turns it. At empty soil, a row of seed packets lets you choose what to plant; then press F. Fill the can at the pond or river (10 waterings), hold it and press F to water. A plant takes 10 minutes to grow and needs water twice; a blue drop above it means it's thirsty. Dry plants wait, they never die. Picking a plant also gives 1 to 3 of its seeds back, by chance. X removes empty soil; with the hoe in hand it digs up a plant too and gives the seeds back.
-20. Vegetables can be eaten raw, sold, or cooked (baked potato, roast pumpkin, vegetable stew).
+20. Vegetables can be eaten raw, sold, or cooked: a potato bakes at the campfire, and the stove makes the rest (see 58).
 21. Crows come for vegetables that are well grown. You have about 12 seconds to run at one before it eats the plant. A scarecrow (5 sticks, 2 wood, 2 fur, under Structures) keeps them 9 metres away.
 22. Wild turkeys live in small flocks. They take 2 hits, leave meat and feathers, and fly off when frightened.
 23. Three packs of 2 or 3 wolves roam far out in the wilderness and move around, so you meet them by chance. Three more pairs guard the iron and stay beside it. They never come within 40 metres of the campfire or 26 metres of anything you've built. They growl first: run toward home. They wade through rivers after you, a bit slower than on land, but go round the lake. A bite takes 25 health. Eight hits bring a wolf down (2 steaks, a wolf pelt and a hide) and the others run away. If they knock you out, your things wait in a sack where you fell.
@@ -79,7 +79,7 @@ The game saves by itself every 10 seconds and when it is closed. Menu, then Star
 31. The forest has eleven kinds of tree: firs, pines, oaks, a maple, birches, willows by the water and a few dead ones. All give the same wood.
 
 32. Torch: 2 sticks and 1 fur or cotton. It lights the dark for 4 minutes, in your hand or stood in the ground, and wolves are afraid of it (the bear isn't).
-33. A bite sometimes makes you bleed (35 in 100): health drains for about 30 seconds and then it stops by itself. A bandage (2 herbs make 2) stops it at once. Under a quarter of your health the screen goes red at the edges and beats like a heart.
+33. A bite sometimes makes you bleed (35 in 100): health drains for about 30 seconds and then it stops by itself. A bandage (3 herbs make 1) stops it at once. Under a quarter of your health the screen goes red at the edges and beats like a heart.
 34. Healing herbs are the pink flowers in the woods. 3 herbs and 2 berries make a potion in a cauldron, which gives back 50 health. A bandage only stops bleeding. The trader sells bandages for 15 and potions for 20.
 35. Cotton grows from seeds like the vegetables. The loom (6 wood, 6 sticks, under Workshop) turns 2 cotton into 1 linen. The crafting table makes linen into a shirt (3), trousers (3) and shoes (2).
 36. Everyone starts in an old T-shirt and shorts, barefoot. The backpack shows you and what you wear. Full linen makes bites hurt 20% less, bleeding 40% less likely, and keeps you much warmer. Clothes wear out after about 12 bites; the repair bench mends them.
@@ -104,6 +104,12 @@ The game saves by itself every 10 seconds and when it is closed. Menu, then Star
 55. You step up and over the logs around the campfire. F beside one still sits you down. Bears wade through rivers too, like the wolves.
 56. Left standing, she looks about, scratches, stretches, plays with her ponytail or hitches up her pack. Sitting by a lit fire she toasts a marshmallow and makes a s'more; in winter she holds her hands to the flames, rubs them and blows on them. It's only for show and stops as soon as you do something.
 57. The "Grass" slider in the main menu's settings makes the grass thinner or thicker (0 to 150%). It starts at 100%, or 40% with the iPad controls.
+58. The stove (16 stone, 3 iron bars, 4 wood, under Workshop) burns wood like the campfire and cooks the big meals: rabbit pie (rabbit, carrot, potato), baked fish supper (2 fish, potato, carrot), berry venison (venison, 3 berries, carrot), turkey dinner (turkey, pumpkin, 3 berries), stuffed pumpkin (pumpkin, bear steak, 3 berries), vegetable stew and roast pumpkin. They fill 50 to 95 of the food bar and give 10 to 28 energy. The campfire only cooks single things (fish, meats, potato, berries), which fill less and give little energy.
+59. Put the stove in a house and its chimney grows up through the roof, whatever shape the roof has, and the smoke comes out on top. You already see it while you choose the spot.
+60. Herb tea (3 herbs, on the stove) gives water, energy and warmth. Eating berries quenches a little thirst.
+61. Food spoils: raw meat and fish after about 2 days, fruit and vegetables after 4, cooked meals after 5. A bar on the food shows how fresh it is. The larder (8 wood, 6 stone, 4 sticks, under Structures) keeps food three times as long.
+62. The compost bin (5 wood, 4 sticks, under Structures) turns any food, spoiled or not, into compost: two foods make one. It smells while something is inside. Hold compost at plowed soil and press F: plants there grow twice as fast.
+63. Ice skates (2 iron bars, 3 leather, 2 linen, at the crafting table) go on her feet. When the lake is frozen she skates: Shift goes fast, letting go keeps gliding, and pushing the other way brakes her to a full stop before she sets off again. Space (or Jump on the iPad) is a jump with a half turn: she lands skating backwards, and another jump turns her forwards. On land skates are slow to walk in.
 
 ## Direction
 
@@ -118,6 +124,11 @@ Look to aim for: the "Split-Level Lives" concept set, https://opengame.io/gui?se
 Birds, wind, waterfall, river, pond, campfire, faint crickets, footsteps for each kind of ground, and every action. One quiet clarinet piece plays now and then, with long gaps, and fades away in danger. Volumes are in the F1 menu. The recordings are free ones from OpenGameArt; `sounds/CREDITS.md` lists them. The waterfall one legally needs its credit if the game is ever shared.
 
 ## Next
+
+**Stove, spoiling food, compost, ice skates (2026-12-28).** A list from the user, all built and tested in a new big land with the PC and the iPad controls, not yet played by the user and not tried on a real iPad. Saved on this PC only, not on GitHub (nor are the lake water fix and the self-shaping roofs before it). The user chose: potato and berries stay on the campfire, a jump turns her round on skates, food spoils gently. Also done: the map no longer stops uncovering far out, and the wheel over an open menu no longer zooms the game.
+- Ask the user: is skating fast enough ("Ice skating speed" under F1)? Does food spoil at the right pace? Do the skating sounds fit? They are cut from the user's own `IceSkate_1.wav` and `IceSkate_2.wav`.
+- How it works: `skater.gd` (how she moves and her poses on the ice), `ice_marks.gd` (lines, spray, sounds), `stove_works.gd`, `flue.gd` (the chimney through the roof; `Builder._reach_roof` measures the roof), `compost_works.gd`. All the models come from `tools/blender/make_kitchen.py`. Test parts: `kitchen`, `skate`, `chimney`.
+- Known: opening a saved world can write a harmless error about `_new_roofs` in `save_game.gd` to the log. Not fixed yet.
 
 **Water on dry land, fixed (2026-12-28).** Most new maps had patches of water with straight edges near the lake: the lake's water is one flat square, and it showed in hollows in the ground. `natural_height()` in `terrain.gd` now keeps the ground under the square above the water. 235 of 242 maps checked had the fault, none after. Saved worlds are fixed too when opened (except under anything already built in such a hollow). Not on GitHub yet.
 
