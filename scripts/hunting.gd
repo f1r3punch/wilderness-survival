@@ -189,11 +189,12 @@ func ground(x: float, z: float) -> Vector3:
 	return Vector3(x, terrain.height(x, z), z)
 
 
-func can_stand(x: float, z: float, room := 0.3) -> bool:
+## `wades`: rivers are no obstacle to it.
+func can_stand(x: float, z: float, room := 0.3, wades := false) -> bool:
 	var p := Vector2(x, z)
 	if p.length() > Player.LIMIT - 2.0 or p.distance_to(Vector2(campfire.position.x, campfire.position.z)) < 1.8:
 		return false
-	if terrain.pond_distance(x, z) < Terrain.POND_RADIUS + 0.5 or terrain.in_river(x, z, 0.3):
+	if terrain.pond_distance(x, z) < Terrain.POND_RADIUS + 0.5 or (not wades and terrain.in_river(x, z, 0.3)):
 		return false
 	if p.distance_to(Terrain.FALLS) < 6.0:
 		return false  # keep off the cliff
@@ -218,12 +219,13 @@ func _blocked(p: Vector2, room: float) -> bool:
 
 ## How far inside something this spot is, 0 when it's clear. An animal that has ended up in there (a tree
 ## grew back on top of it, or a chest was put down beside it) uses this to find the way out.
-func how_deep(x: float, z: float, room := 0.3) -> float:
+func how_deep(x: float, z: float, room := 0.3, wades := false) -> float:
 	var p := Vector2(x, z)
 	var deep := maxf(p.length() - Player.LIMIT + 2.0, 1.8 - p.distance_to(Vector2(campfire.position.x, campfire.position.z)))
 	deep = maxf(deep, Terrain.POND_RADIUS + 0.5 - terrain.pond_distance(x, z))
-	var r := terrain.river_at(x, z)
-	deep = maxf(deep, r.z + 0.3 - r.x)
+	if not wades:
+		var r := terrain.river_at(x, z)
+		deep = maxf(deep, r.z + 0.3 - r.x)
 	deep = maxf(deep, 6.0 - p.distance_to(Terrain.FALLS))
 	deep = maxf(deep, maxf(3.4 + room - p.distance_to(Scenery.DEN), 3.6 + room - p.distance_to(Trader.SPOT)))
 	for h in scenery.near(x, z):

@@ -33,6 +33,7 @@ If the game is ever shared, this credit has to go with it.
 - Footsteps on dirt, stone, sand, wood and in water, chopping, mining, falling tree, breaking rock, digging, doors, eating, picking berries, bow, spear landing, collapsing, float landing, fish pulled out, wings, waterfall, furnace, arrow hits, being bitten, crafting, hammering, owl, night crickets, and the steps of bunnies, deer, turkeys, wolves and the bear: cut by `tools/sounds/eleven.py`.
 - Music (`music_1`), rain, winter wind, torch, loom, tanning rack, cauldron, jumping fish, backpack, snow steps, bandage, potion, herb, torch going out, clothes, clothes tearing and heartbeat: cut by `tools/sounds/wild.py`.
 - Opening the camp journal, turning its pages and shutting it (`book_open`, `page_turn`, `book_close`): cut by `tools/sounds/book.py`. Lighting a wall candle (`candle`): cut by `tools/sounds/gear.py`.
+- Pushing through a berry bush (`bush`): cut by `tools/sounds/bush.py`.
 
 ## From the user's own sound folder
 

@@ -12,7 +12,7 @@ import more
 from hits import GAME, HERE, OUT, RATE, add, as_wav, band
 import breaks
 
-PICKED = ""  # "A" or "B", once the user has chosen
+PICKED = "A"  # chosen by the user on 2026-12-27
 WAYS = {"A": ("Soft leaves", "Leaves brushing past, gentle.", "bush_1"), "B": ("Leaves and twigs", "Crisper, with little twigs snapping.", "bush_2")}
 LONG, MANY, LOUD = .75, 5, .85  # seconds each, how many, how loud beside a footstep
 

@@ -549,6 +549,8 @@ func _run() -> void:
 		await _bear(inv)
 	if part in ["all", "house"]:
 		await _house(inv)
+	if part in ["all", "wade"]:
+		await _wolves_wade()
 	if part in ["all", "bush"]:
 		await _bush_walk()
 	if part in ["all", "roof"]:
@@ -2171,6 +2173,66 @@ func _house(inv) -> void:
 	_game._aim_override = Vector3.INF
 
 
+## Wolves come after her through a river, and go home through it again.
+func _wolves_wade() -> void:
+	var hunt = _game.hunting
+	var player = _game.player
+	var land = hunt.terrain
+	hunt.bear._calm = 900.0
+	# A straight bit of river far out, clear on both banks.
+	var mid := Vector2.INF
+	var over := Vector2.ZERO
+	for path in [land.outflow, land.inflow]:
+		for i in range(1, path.size() - 1):
+			var p: Vector2 = path[i]
+			var side: Vector2 = (path[i + 1] - path[i - 1]).normalized().orthogonal()
+			if mid != Vector2.INF or not hunt.is_wild(p, 12.0) or p.length() > Player.LIMIT - 14.0:
+				continue
+			var clear := true
+			for k in range(-14, 15):
+				var q := p + side * k * 0.5
+				if not hunt.can_stand(q.x, q.y, 0.4, true):
+					clear = false
+			if clear:
+				mid = p
+				over = side
+	_check(mid != Vector2.INF, "there's a clear bit of river in the wild")
+	if mid == Vector2.INF:
+		return
+	var pack = hunt.packs[1]
+	for other in hunt.packs:
+		if other != pack:
+			other._leave()
+	pack.settle(mid + over * 6.0)
+	pack.calm = 60.0
+	_game.health = 100.0
+	var me := mid - over * 5.0
+	await _go(_ground(me.x, me.y))
+	pack.anger()
+	var wet := {}
+	var shot := false
+	var stuck := 0.0
+	var t := 0.0
+	while t < 12.0 and _game.health >= 100.0:
+		await _wait(0.05)
+		t += 0.05
+		for w in pack.wolves:
+			if w.in_water():
+				wet[w] = true
+				stuck = maxf(stuck, land.river_at(w.position.x, w.position.z).y - w.position.y)
+				if not shot:
+					shot = true
+					await _shot("wade.png")
+	_check(wet.size() == pack.wolves.size(), "the whole pack wades the river (%d of %d)" % [wet.size(), pack.wolves.size()])
+	_check(stuck < 0.6, "it's no deeper than their legs (%.2f m)" % stuck)
+	_check(_game.health < 100.0, "and gets her on the other side (after %.1f s)" % t)
+	pack.give_up(60.0)
+	await _wait(9.0)
+	_check(pack.wolves.all(func(w): return (w.flat() - mid).dot(over) > 1.0 and not w.in_water()), "they wade home again and don't stay in the water")
+	var lake: Vector2 = Terrain.POND
+	_check(not hunt.can_stand(lake.x, lake.y, 0.4, true), "the lake still stops them")
+
+
 ## Straight through a berry bush: it gives way, slows her a little and springs back.
 func _bush_walk() -> void:
 	var player = _game.player
@@ -2995,7 +3057,7 @@ func _birds(inv) -> void:
 func _wolves() -> void:
 	var hunt = _game.hunting
 	var player = _game.player
-	_check(hunt.packs.size() == 6 and hunt.wolves.size() == 14, "three packs that roam, and three that guard the iron")
+	_check(hunt.packs.size() == 3 + Scenery.MINES.size() and hunt.wolves.size() == 8 + 2 * Scenery.MINES.size(), "three packs that roam, and one at each iron mine")
 	var wild := true
 	for i in 40:
 		for pack in hunt.packs:

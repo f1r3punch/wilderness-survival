@@ -4,6 +4,7 @@ extends Node3D
 
 var hunting: Hunting
 var alive := true
+var wades := false  # crosses rivers instead of stopping at the bank
 var girth := 0.0  # how much further out than a rabbit it can be hit
 var tall := 1.0
 var loot := {}  # left behind when it's caught: item -> how many
@@ -112,10 +113,10 @@ func walk(heading: float, pace: float, delta: float, room: float) -> bool:
 		var turn := ceilf(i / 2.0) * 0.45 * _round * (1.0 if i % 2 == 1 else -1.0)
 		var dir := Vector3(sin(heading + turn), 0, cos(heading + turn))
 		var ahead := position + dir * stride
-		if not hunting.can_stand(ahead.x, ahead.z, room):
+		if not hunting.can_stand(ahead.x, ahead.z, room, wades):
 			if deep < 0.0:
-				deep = hunting.how_deep(position.x, position.z, room)
-			if deep <= 0.0 or hunting.how_deep(ahead.x, ahead.z, room) > deep - stride * 0.4:
+				deep = hunting.how_deep(position.x, position.z, room, wades)
+			if deep <= 0.0 or hunting.how_deep(ahead.x, ahead.z, room, wades) > deep - stride * 0.4:
 				continue
 		if i > 0 and absf(turn) < 2.0:
 			_round = signf(turn)
@@ -159,7 +160,7 @@ func _clearest(room: float) -> float:
 		var way := from + i * TAU / 10.0
 		var far := 0.0
 		for k in range(1, 7):
-			if not hunting.can_stand(position.x + sin(way) * k * 0.5, position.z + cos(way) * k * 0.5, room):
+			if not hunting.can_stand(position.x + sin(way) * k * 0.5, position.z + cos(way) * k * 0.5, room, wades):
 				break
 			far = k * 0.5 + randf() * 0.4
 		if far > furthest:

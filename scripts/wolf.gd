@@ -9,6 +9,7 @@ enum State { ROAM, WARN, CHASE, BITE, REST, HOME, SCARED }
 
 const TOUGH := 8
 const SPEED := 5.3
+const WADING := 0.6  # how much of its speed is left in a river
 
 static var _shapes := {}
 
@@ -32,6 +33,7 @@ var _legs: Array[Node3D] = []  # front left, back left, front right, back right
 
 func _ready() -> void:
 	girth = 0.4
+	wades = true
 	tall = 1.4
 	loot = {"steak": 2, "pelt": 1, "hide": 1}
 	set_tough(TOUGH)
@@ -148,6 +150,8 @@ func _process(delta: float) -> void:
 			if back.length() < 4.0 and _clock > 1.0:
 				set_state(State.ROAM)
 	if pace > 0.0:
+		if in_water():
+			pace *= WADING
 		var next := flat() + Vector2(sin(_heading), cos(_heading)) * 0.6
 		# Never a step closer to somebody's home.
 		if hunting.is_wild(flat()) and not hunting.is_wild(next):
@@ -161,6 +165,10 @@ func _process(delta: float) -> void:
 	_pose(delta, pace)
 
 
+func in_water() -> bool:
+	return hunting.terrain.in_river(position.x, position.z, 0.0)
+
+
 func _wander(delta: float) -> float:
 	_wait -= delta
 	if _wait < -4.0:
@@ -169,7 +177,7 @@ func _wander(delta: float) -> float:
 		var back := pack.home - flat()
 		if back.length() > 6.0:
 			_heading = atan2(back.x, back.y) + randf_range(-0.4, 0.4)
-	return 1.3 if _wait < 0.0 else 0.0
+	return 1.3 if _wait < 0.0 or in_water() else 0.0  # it doesn't stand about in a river
 
 
 func _pose(delta: float, pace: float) -> void:
@@ -178,7 +186,7 @@ func _pose(delta: float, pace: float) -> void:
 	var before := _stride
 	_stride += delta * lerpf(_speed * 4.4, 15.0, run)
 	if _speed > 0.3 and floorf(before / PI) != floorf(_stride / PI):
-		hunting.step("step_wolf", position, lerpf(-15.0, -10.0, run))
+		hunting.step("step_water" if in_water() else "step_wolf", position, lerpf(-15.0, -10.0, run))
 	var ease_ := 1.0 - exp(-10.0 * delta)
 	var growling := state == State.WARN
 	var lunge := state == State.BITE and _clock < 0.45
