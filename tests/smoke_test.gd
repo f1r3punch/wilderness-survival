@@ -2233,12 +2233,12 @@ func _house(inv) -> void:
 
 	var row := Vector3(f.position.x, 0, f.position.z)
 	await _hillside()
-	# Every roof shape, side by side.
+	# A flat roof and a sloped one on their own, side by side.
 	for s in b.structures.duplicate():
 		b.pack_up(s)
-	var kinds := ["roof_flat", "roof_slope", "roof_corner", "roof_inner", "roof_peak", "roof_point"]
+	var kinds := ["roof_flat", "roof_slope"]
 	for i in kinds.size():
-		var at := row + Vector3(i * 3.4 - 8.5, 0, -2.0)
+		var at := row + Vector3(i * 3.4 - 1.7, 0, -2.0)
 		at.y = _ground(at.x, at.z).y + 0.4
 		b._add("floor", at, 0.0)
 		b._add("wall", at + Vector3(0, 0, 1.25), 0.0)
@@ -2445,7 +2445,7 @@ func _bush_walk() -> void:
 	_check(_game.inventory.count("berries") == had + 3, "berries can be picked from inside it")
 
 
-## A big house whose slopes all climb to the middle: the gap at the top can be closed, up where they meet.
+## Roofs shape themselves to the house: flat on top where it's wide, sealed all round, pointed or sloped at the ends.
 func _roof_gap() -> void:
 	var b = _game.builder
 	for s in b.structures.duplicate():
@@ -2468,62 +2468,68 @@ func _roof_gap() -> void:
 		var turn := i * PI / 2.0
 		for k in [-1, 0, 1]:
 			b._add("window" if k == 0 else "wall", at + Vector3(k * c, 0, c * 1.5).rotated(Vector3.UP, turn), turn)
-		b._add("roof_slope", at + Vector3(0, 0, c).rotated(Vector3.UP, turn), turn)
-		b._add("roof_corner", at + Vector3(c, 0, c).rotated(Vector3.UP, turn), turn)
+	for x in [-1, 0, 1]:
+		for z in [-1, 0, 1]:
+			if x != 0 or z != 0:
+				b._add("roof_slope", at + Vector3(x, 0, z) * c, 0.0)
 	_game._yaw = 0.0
 	_game._zoom = 1.3
 	await _go(_ground(at.x - 2.5, at.z + 5.2) + Vector3(0, 0.2, 0))
 	await _wait(0.8)
 	await _shot("r_gap.png")
-	# Point at the gap itself with the mouse, from outside.
-	var top := at + Vector3(0, Structure.WALL + Structure.RISE, 0)
-	var ray: Vector3 = (top - _game._camera.position).normalized()
-	var on_ground: Vector3 = _game._camera.position + ray * ((_game._camera.position.y - at.y) / -ray.y)
-	var above: Vector3 = _game._camera.position - on_ground
-	b.sight = Vector3(above.x, 0, above.z) / above.y
-	for kind in ["roof_flat", "roof_point", "roof_peak"]:
-		b.preview(kind, on_ground)
-		_check(b.problem == "" and b._ghost.position.distance_to(at + Vector3(0, Structure.RISE, 0)) < 0.02, "pointing at the gap puts a %s up in it (%s %s)" % [kind, b._ghost.position - at, b.problem])
-	b.preview("roof_flat", on_ground)
+	_check(await _build("roof_slope", at), "the last square goes in the middle")
+	_game.inventory.remove("roof_slope", 9)
+	_game._aim_override = Vector3.INF
+	await _wait(0.4)
+	var middle: Structure = b._at("roof", at)
+	_check(middle != null and middle.roof["high"].all(func(h: float) -> bool: return h == 1.0), "a wide house is flat on top")
+	var south: Structure = b._at("roof", at + Vector3(0, 0, c))
+	var corner: Structure = b._at("roof", at + Vector3(c, 0, c))
+	_check(south.roof["high"] == [1.0, 1.0, 1.0, 0.5, 0.5, 0.5, 0.0, 0.0, 0.0], "its sides slope down to the walls")
+	_check(corner.roof["high"] == [1.0, 0.5, 0.0, 0.5, 0.5, 0.0, 0.0, 0.0, 0.0], "and the corners come down both ways")
+	await _shot("r_hip.png")
+	b.switch_end(south, 0)
+	_check([-1, 0, 1].all(func(x: int) -> bool: return b._at("roof", at + Vector3(x * c, 0, c)).roof["gable"] == 1), "an end changes all the way across")
+	_check(south.roof["high"] == [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0], "and runs straight out to it")
+	await _wait(0.4)
+	await _shot("r_pointed.png")
+	b.switch_end(south, 0)
+	_check(south.ends == 0 and south.roof["gable"] == 0, "and changes back")
+	# Holding a roof and pointing at the end of one, R changes that end.
+	var spot := south.position + Vector3(0, 0, 0.9)
+	b.sight = Vector3.ZERO
+	b.preview("roof_slope", spot)
+	_check(b._edit == south and b._edit_side == 0 and "pointed" in b.problem, "pointing at an end offers to change it (%s)" % b.problem)
 	b.turn()
-	b.preview("roof_flat", on_ground)
-	_check(absf(b._ghost.position.y - at.y) < 0.02, "R brings it down to the walls")
-	b.turn()
-	b.preview("roof_flat", on_ground)
-	_check(absf(b._ghost.position.y - at.y - Structure.RISE) < 0.02, "and up again")
+	_check(south.roof["gable"] == 1, "R makes it pointed")
 	b.preview("", Vector3.ZERO)
-	for kind in ["roof_flat", "roof_point"]:
-		_check(await _build(kind, at), "a %s closes the gap" % kind)
-		_game.inventory.remove(kind, 9)
-		_game._aim_override = Vector3.INF
-		await _wait(0.6)
-		await _shot("r_%s.png" % kind)
-		var lid = b._at("roof", at)
-		_check(lid != null and absf(lid.position.y - at.y - Structure.RISE) < 0.02, "it sits where the slopes meet")
-		if kind == "roof_point":
-			_check(b.indoors(at), "it keeps the rain out")
-			SaveGame.path = _folder.path_join("test_save.dat")
-			_game.save_game()
-			var saved: Array = SaveGame._read(SaveGame.path)["built"].filter(func(s): return s[0] == "roof_point")
-			_check(saved.size() == 1 and absf(saved[0][1].y - lid.position.y) < 0.02, "and is saved at that height")
-		b.pack_up(lid)
-	# A roof on the walls still goes on the walls: the other half of a small house.
+	_game.save_game()
+	var saved: Array = SaveGame._read(SaveGame.path)["built"].filter(func(s): return s[3].get("ends", 0) == 1)
+	_check(saved.size() == 3, "pointed ends are saved (%d)" % saved.size())
+	# Taking one square off the roof: the ones round it come down to the hole.
+	b.pack_up(middle)
+	await _wait(0.2)
+	_check(b._at("roof", at + Vector3(c, 0, 0)).roof["high"] == [0.0, 0.5, 0.0, 0.0, 0.5, 0.0, 0.0, 0.5, 0.0], "a missing square leaves eaves round it, and no logs indoors")
+	# A flat roof stays flat, and the slopes come down to meet it.
+	_check(await _build("roof_flat", at), "a flat roof goes in the hole")
+	_game.inventory.remove("roof_flat", 9)
+	_game._aim_override = Vector3.INF
+	await _wait(0.4)
+	_check(b._at("roof", at + Vector3(c, 0, 0)).roof["flat"] == 8, "the roof beside knows it's flat there")
+	# Roofs of the old sorts, some built higher up, take the new shape.
 	for s in b.structures.duplicate():
 		b.pack_up(s)
 	await _wait(0.1)
-	for x in [0, 1]:
-		b._add("floor", at + Vector3(0, 0, x * c), 0.0)
-		for side in [-1, 1]:
-			b._add("wall", at + Vector3(side * c / 2, 0, x * c), PI / 2)
-	b._add("wall", at + Vector3(0, 0, -c / 2), 0.0)
-	b._add("wall", at + Vector3(0, 0, c * 1.5), 0.0)
-	b._add("roof_slope", at, PI)
-	for kind in ["roof_slope", "roof_flat", "roof_point"]:
-		b.preview(kind, at + Vector3(0, 0, c))
-		_check(b.problem == "" and absf(b._ghost.position.y - at.y) < 0.02, "beside one slope, a %s still sits on the walls" % kind)
-	b.preview("roof_slope", at + Vector3(0, 0, c))
-	_check(absf(angle_difference(b._ghost.rotation.y, 0.0)) < 0.05, "and the slope turns to make a ridge")
-	b.preview("", Vector3.ZERO)
+	b.restore("floor", at, 0.0, {})
+	b.restore("floor", at + Vector3(c, 0, 0), 0.0, {})
+	b.restore("roof_peak", at + Vector3(0, Structure.RISE, 0), PI / 2.0, {})
+	b.restore("roof_corner", at + Vector3(c, 0, 0), PI, {})
+	await _wait(0.2)
+	var old: Array = b.structures.filter(func(s): return s.slot() == "roof")
+	_check(old.size() == 2 and old.all(func(s): return s.kind == "roof_slope" and absf(s.position.y - at.y) < 0.02), "old roofs become the new one, on the walls")
+	var bag := {"slots": [{"id": "roof_inner", "count": 3}], "dropped": [["roof_point", 1]]}
+	SaveGame._new_roofs(bag)
+	_check(bag["slots"][0]["id"] == "roof_slope" and bag["dropped"][0][0] == "roof_slope", "and so do ones still carried")
 	_game._aim_override = Vector3.INF
 
 
@@ -2544,11 +2550,12 @@ func _l_house(at: Vector3) -> void:
 			[Vector3(c * 1.5, 0, c), PI / 2], [Vector3(c, 0, c * 1.5), 0.0], [Vector3(0, 0, c / 2), 0.0], [Vector3(c / 2, 0, c), PI / 2]]:
 		b._add("wall", at + w[0], w[1])
 	b._add("roof_slope", a.position, 0.0)
-	b._add("roof_slope", wing.position, -PI / 2)
+	b._add("roof_slope", wing.position, 0.0)
 	await _go(at + Vector3(-1.0, 0.2, 4.6))
-	_check(await _build("roof_inner", corner.position), "an inside corner roof goes on")
+	_check(await _build("roof_slope", corner.position), "the corner's roof goes on")
+	await _wait(0.2)
 	var valley = b._at("roof", corner.position)
-	_check(valley != null and valley.kind == "roof_inner" and absf(angle_difference(valley.rotation.y, 0.0)) < 0.05, "and turns itself to fit the corner")
+	_check(valley != null and valley.roof["around"] & 9 == 9 and valley.roof["high"][4] == 0.5, "and fits itself to the roofs beside it")
 	_game._zoom = 1.0
 	await _wait(0.8)
 	await _shot("h_l_roof.png")

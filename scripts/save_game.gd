@@ -68,7 +68,7 @@ static func write(game: Node3D) -> void:
 			"slots": game.inventory.slots.duplicate(true), "selected": game.hud.selected, "spear_slot": game._spear_slot}
 	var built: Array = []
 	for s: Structure in game.builder.structures:
-		built.append([s.kind, s.position, s.rotation.y, {"open": s.open, "items": s.items.duplicate(true),
+		built.append([s.kind, s.position, s.rotation.y, {"ends": s.ends, "open": s.open, "items": s.items.duplicate(true),
 				"pot": s.pot.save() if s.pot else {}, "fuel": s.fuel}])
 	data["built"] = built
 	var gone := {}
@@ -136,6 +136,7 @@ static func _read(from: String) -> Dictionary:
 	if not data is Dictionary or data.get("version", 0) != VERSION:
 		return {}
 	_keep_season(data)
+	_new_roofs(data)
 	return data
 
 
@@ -153,6 +154,21 @@ static func _keep_season(data: Dictionary) -> void:
 	weather["days"] = to
 	weather["each"] = now
 	data["began"] = int(data.get("began", 0)) + to - days
+
+
+## The five kinds of sloped roof became one that shapes itself: whatever is left of the others, built, carried
+## or put away, is that one now.
+static func _new_roofs(data: Variant) -> void:
+	if data is Dictionary:
+		if data.get("id") in Structure.OLD_ROOFS:
+			data["id"] = "roof_slope"
+		for value: Variant in data.values():
+			_new_roofs(value)
+	elif data is Array:
+		if not data.is_empty() and data[0] is String and data[0] in Structure.OLD_ROOFS:
+			data[0] = "roof_slope"
+		for value: Variant in data:
+			_new_roofs(value)
 
 
 ## Tools may have become less hardy since the game was saved: leaves a few uses rather than none.

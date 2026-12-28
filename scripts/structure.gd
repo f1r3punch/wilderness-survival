@@ -32,12 +32,13 @@ const KINDS := {
 	"window": {"slot": "edge", "footprint": 1.3},
 	"door": {"slot": "edge", "footprint": 1.3},
 	"roof_slope": {"slot": "roof", "footprint": 1.6},
-	"roof_corner": {"slot": "roof", "footprint": 1.6},
-	"roof_inner": {"slot": "roof", "footprint": 1.6},
-	"roof_peak": {"slot": "roof", "footprint": 1.6},
-	"roof_point": {"slot": "roof", "footprint": 1.6},
 	"roof_flat": {"slot": "roof", "footprint": 1.6},
 }
+
+# Roofs of one sort or another, from before they shaped themselves to the house.
+const OLD_ROOFS: Array[String] = ["roof_corner", "roof_inner", "roof_peak", "roof_point"]
+# A roof with nothing round it: low all round, to a point in the middle.
+const LONE_ROOF := {"high": [0.0, 0.0, 0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 0.0], "around": 0, "gable": 0, "flat": 0}
 
 const POTS: Array[String] = ["furnace", "loom", "tanning_rack", "cauldron"]  # these take a while and hold what's ready
 const STATIONS: Array[String] = ["worktable", "furnace", "bench", "loom", "tanning_rack", "cauldron"]  # these open a panel
@@ -56,6 +57,8 @@ var fuel := 0.0  # cauldrons: the wood under it, 0 to 100, just like the campfir
 var pot: Cooker  # furnaces and looms: what's being made
 var faded := false
 var hidden := false  # taken out of view so you can see inside
+var ends := 0  # roofs: the sides that end in a triangle of logs instead of sloping down, a bit for each of Builder.SIDES
+var roof := {}  # sloped roofs: the shape that fits the roofs round it (see Roofs)
 var _stub: MeshInstance3D
 var _tints: Array[StandardMaterial3D] = []
 var _body: MeshInstance3D
@@ -76,6 +79,8 @@ static func slot_of(what: String) -> String:
 
 
 static func create(new_kind: String, as_ghost := false) -> Structure:
+	if new_kind in OLD_ROOFS:
+		new_kind = "roof_slope"
 	var s := Structure.new()
 	s.kind = new_kind
 	s.ghost = as_ghost
@@ -118,21 +123,22 @@ func front() -> Vector3:
 	return position + basis.z * (footprint + 0.6)
 
 
-## How high a roof's boards are over a spot on it, above the tops of the walls it was made for.
+## How high a roof's boards are over a spot on it, above the tops of the walls.
 func roof_height(p: Vector3) -> float:
-	var at := inside(p) / (CELL / 2.0)
-	match kind:
-		"roof_slope":
-			return RISE * (1.0 - at.y) / 2.0
-		"roof_corner":
-			return RISE * minf(1.0 - at.y, 1.0 - at.x) / 2.0
-		"roof_inner":
-			return RISE * maxf(1.0 - at.y, 1.0 + at.x) / 2.0
-		"roof_peak":
-			return RISE * (1.0 - absf(at.y))
-		"roof_point":
-			return RISE * (1.0 - maxf(absf(at.x), absf(at.y)))
-	return 0.0
+	return Roofs.height(roof, inside(p) / (CELL / 2.0)) if kind == "roof_slope" and not roof.is_empty() else 0.0
+
+
+## Gives a sloped roof the shape that fits the roofs round it.
+func reshape(shape: Dictionary) -> void:
+	if shape == roof:
+		return
+	roof = shape
+	if _body == null:
+		return
+	var was := faded
+	fade(false)
+	_body.mesh = Roofs.mesh(roof)
+	fade(was)
 
 
 ## A spot on the ground, seen from this piece: x across it, y along it.
@@ -323,10 +329,13 @@ func _simmer(delta: float) -> void:
 
 
 func _build() -> void:
-	if not _shapes.has(kind):
-		_shapes[kind] = HeldTool.mesh(kind) if kind in SCULPTED else Make.merged(_pieces())
 	_body = MeshInstance3D.new()
-	_body.mesh = _shapes[kind]
+	if kind == "roof_slope":  # every one has its own shape
+		_body.mesh = Roofs.mesh(roof if not roof.is_empty() else LONE_ROOF)
+	else:
+		if not _shapes.has(kind):
+			_shapes[kind] = HeldTool.mesh(kind) if kind in SCULPTED else Make.merged(_pieces())
+		_body.mesh = _shapes[kind]
 	add_child(_body)
 	if kind == "door":
 		if _leaf == null:
@@ -490,69 +499,13 @@ func _door_pieces() -> Array:
 
 ## Rows of boards climbing a slope. The low edge is at +Z before turning by `yaw`; `span` gives how far
 ## a row reaches left and right, from the bottom (0) to the top (1).
-func _shingles(out: Array, tones: Array[Material], yaw: float, run: float, rise: float, span: Callable) -> void:
-	var rows := 6 if run > 2.0 else 4
-	var tilt := atan2(rise, run)
-	var uphill := Vector3(0, sin(tilt), -cos(tilt))
-	var along := Vector3.RIGHT
-	var turn := Basis(Vector3.UP, yaw)
-	var deep := Vector2(run, rise).length() / rows
-	for k in range(-1, rows):
-		var t := (k + 0.5) / rows
-		if k < 0:
-			t = -0.25 / rows  # the eaves, sticking out a little
-		var reach: Vector2 = span.call(clampf(t, 0.0, 1.0))
-		var length := reach.y - reach.x
-		if length < 0.06:
-			continue
-		var at := Vector3((reach.x + reach.y) / 2.0, WALL + 0.06 + rise * t, CELL / 2.0 - run * t)
-		# Each row is tipped up a touch so it overlaps the one below.
-		var facing := turn * Basis(uphill, along.cross(uphill), along) * Basis(Vector3(0, 0, 1), -0.07)
-		out.append([Make.box(Vector3(deep * 1.18, 0.07, length)), tones[(k + 1) % tones.size()], turn * at, facing])
-
-
+## A flat roof's boards. Sloped roofs are shaped by Roofs.
 func _roof_pieces() -> Array:
 	var tones: Array[Material] = [Make.wood(Color(0.70, 0.31, 0.19)), Make.wood(Color(0.61, 0.25, 0.16)), Make.wood(Color(0.75, 0.36, 0.22))]
-	var logs := Make.wood(Color(0.66, 0.44, 0.25))
-	var half := CELL / 2.0
-	var full := func(_t: float) -> Vector2: return Vector2(-half - 0.06, half + 0.06)
 	var out: Array = []
-	match kind:
-		"roof_slope":
-			_shingles(out, tones, 0.0, CELL, RISE, full)
-			for side in [-1.0, 1.0]:
-				for i in 4:  # logs filling the triangle at each end
-					var y := 0.14 + i * 0.27
-					var length := CELL * (1.0 - (y + 0.12) / RISE)
-					if length > 0.15:
-						out.append([Make.cylinder(0.12, 0.12, length, 8), logs, Vector3(side * half, WALL + y, -half + length / 2.0), Vector3(PI / 2.0, 0, 0)])
-		"roof_corner":
-			_shingles(out, tones, 0.0, CELL, RISE, func(t: float) -> Vector2: return Vector2(-half - 0.06, half - CELL * t + 0.05))
-			_shingles(out, tones, PI / 2.0, CELL, RISE, func(t: float) -> Vector2: return Vector2(CELL * t - half - 0.05, half + 0.06))
-		"roof_inner":
-			# Where two sloped roofs meet round the inside corner of a house: a valley, low at the corner (-X, +Z).
-			# The rows run on a little past the valley, tucked under the other slope, so there are no gaps.
-			var under := CELL / 12.0 + 0.05
-			_shingles(out, tones, 0.0, CELL, RISE, func(t: float) -> Vector2: return Vector2(-half - 0.06, minf(CELL * t - half + under, half + 0.06)))
-			_shingles(out, tones, -PI / 2.0, CELL, RISE, func(t: float) -> Vector2: return Vector2(maxf(half - CELL * t - under, -half - 0.06), half + 0.06))
-		"roof_peak":
-			for yaw in [0.0, PI]:
-				_shingles(out, tones, yaw, half, RISE, full)
-			for side in [-1.0, 1.0]:
-				for i in 4:
-					var y := 0.14 + i * 0.27
-					var length := CELL * (1.0 - (y + 0.12) / RISE)
-					if length > 0.15:
-						out.append([Make.cylinder(0.12, 0.12, length, 8), logs, Vector3(side * half, WALL + y, 0), Vector3(PI / 2.0, 0, 0)])
-			out.append([Make.cylinder(0.08, 0.08, CELL + 0.2, 8), logs, Vector3(0, WALL + RISE + 0.1, 0), Vector3(0, 0, PI / 2.0)])
-		"roof_point":
-			for i in 4:
-				_shingles(out, tones, i * PI / 2.0, half, RISE, func(t: float) -> Vector2: return Vector2(-half * (1.0 - t) - 0.05, half * (1.0 - t) + 0.05))
-			out.append([Make.sphere(0.13, 8), logs, Vector3(0, WALL + RISE + 0.12, 0)])
-		"roof_flat":
-			for i in 6:
-				var wide := CELL / 6.0
-				out.append([Make.box(Vector3(wide - 0.02, 0.1, CELL + 0.1)), tones[i % 3], Vector3(-half + wide * (i + 0.5), WALL + 0.07, 0)])
+	for i in 6:
+		var wide := CELL / 6.0
+		out.append([Make.box(Vector3(wide - 0.02, 0.1, CELL + 0.1)), tones[i % 3], Vector3(-CELL / 2.0 + wide * (i + 0.5), WALL + 0.07, 0)])
 	return out
 
 
