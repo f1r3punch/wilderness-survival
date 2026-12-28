@@ -83,16 +83,13 @@ var _split_icon: Control
 var _split_yes: Button
 var _split_from := -1
 var _split_id := ""
-var _dry_note: Label  # how the drying rack is getting on
 var _craft: Book
 var _tabs := {}  # category name -> its bookmark in the Make menu
 var _cook: PanelContainer
 var _pot: Cooker  # what the open campfire or furnace has in it
 var _pot_rows: Array[Control] = []
 var can_water: Callable  # how much is in the watering can; set by the game
-var stations := {}  # "worktable", "furnace" and "bench" -> their panels
-var _station_hints: Array[Label] = []
-var _repairs: VBoxContainer
+var stations := {}  # "worktable", "furnace", "bench" and so on -> their books
 var _repairs_shown := ""
 var repair_buttons: Array[Button] = []
 var _trade: PanelContainer
@@ -100,8 +97,6 @@ var _trade_coins: Label
 var _trade_hint: Label
 var _offers: Array[Dictionary] = []  # {"button", "all" (or null), "offer", "selling"}
 var _fire := {}  # the campfire's wood: its "label", "bar" and "button"
-var _brew_fire := {}  # and the cauldron's
-var _stove_fire := {}  # and the stove's
 var _map := Control.new()  # the big map's panel; WorldMap fills it in
 var minimap: Control  # set by WorldMap
 var _seeds: PanelContainer
@@ -184,9 +179,8 @@ func apply_controls() -> void:
 	_trade_hint.text = "Tap Close when done" if touch else "F or Esc to close"
 	_cook_hint.text = "Tap Close when done" if touch else "F or Esc to close"
 	_craft.hint = "Tap Close when done" if touch else "%s or Esc to close" % SettingsMenu.key_name("craft")
-	stations["worktable"].hint = "Tap Close when done" if touch else "%s or Esc to close" % SettingsMenu.key_name("interact")
-	for hint in _station_hints:
-		hint.text = _cook_hint.text
+	for kind: String in stations:
+		stations[kind].hint = "Tap Close when done" if touch else "%s or Esc to close" % SettingsMenu.key_name("interact")
 	refresh()
 
 
@@ -835,14 +829,15 @@ func _build_crafting() -> void:
 	_tabs = _craft.tabs
 
 
-func _book(title: String, words: String, picture: String, chapters: Dictionary, info := {}) -> Book:
+func _book(title: String, words: String, picture: String, chapters: Dictionary, info := {}, about := {}) -> Book:
 	var book := Book.new()
 	_root.add_child(book)
-	book.set_up(title, words, picture, chapters, inventory, info)
+	book.set_up(title, words, picture, chapters, inventory, info, about)
 	book.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_KEEP_SIZE)
 	book.position += Vector2(12, -26)  # clear of the bars on the left and the hotbar below
 	book.visible = false
-	book.picked.connect(func(recipe: Dictionary) -> void: craft_pressed.emit(recipe))
+	if about.is_empty():
+		book.picked.connect(func(recipe: Dictionary) -> void: craft_pressed.emit(recipe))
 	book.turned.connect(func() -> void: page_turned.emit())
 	_recipe_buttons.append_array(book.cards)
 	return book
@@ -850,7 +845,7 @@ func _book(title: String, words: String, picture: String, chapters: Dictionary, 
 
 ## The journal being read, or null.
 func open_book() -> Book:
-	for book: Book in [_craft, stations["worktable"]]:
+	for book: Book in [_craft] + stations.values():
 		if book.visible:
 			return book
 	return null
@@ -893,49 +888,33 @@ func _build_stations() -> void:
 	for category in Items.TABLE_CATEGORIES:
 		chapters[category] = Items.TABLE.filter(func(r: Dictionary) -> bool: return r["category"] == category)
 	stations["worktable"] = _book("Crafting table", "Iron tools are twice as strong as stone ones. Things in your nearby chests count too.", "worktable", chapters)
-	var words := {"furnace": ["Furnace", "Melts iron ore into bars. Look for ore where the wolves and the bear live."],
-			"bench": ["Repair bench", "Mend tools and clothes before they fall apart. It costs half of what making them did."],
-			"loom": ["Loom", "Weave cotton into linen. Sew it into clothes and a backpack at a crafting table."],
-			"tanning_rack": ["Tanning rack", "Turn hides into leather. Sew it into warm clothes and the biggest backpack at a crafting table."],
-			"cauldron": ["Cauldron", "Brew healing potions from herbs and berries. It needs a wood fire under it."],
-			"drying_rack": ["Drying rack", "Hang up herbs for tea and raw meat for the road. Dried things never spoil."],
-			"stove": ["Stove", "Big meals from meat, fruit and vegetables. They fill you up and give you energy."]}
-	var uses := {"furnace": Items.SMELT, "loom": Items.WEAVE, "tanning_rack": Items.TAN, "cauldron": Items.BREW, "stove": Items.STOVE, "drying_rack": Items.HANG}
-	for kind: String in words:
-		var panel := _bubble(Control.PRESET_CENTER, Vector2(0, -10))
-		var column := _column(panel, 12)
-		_label(column, words[kind][0], 30)
-		_label(column, words[kind][1], 18)
-		stations[kind] = panel
-		match kind:
-			"furnace", "loom", "tanning_rack", "cauldron", "stove", "drying_rack":
-				if kind == "cauldron":
-					_brew_fire = _fuel_rows(column, brew_fuel_pressed)
-				if kind == "stove":
-					_stove_fire = _fuel_rows(column, stove_fuel_pressed)
-				var grid := _card_grid(column, 2 if kind in ["stove", "drying_rack"] else 1)
-				for recipe: Dictionary in uses[kind]:
-					_recipe_with_all(grid, recipe, smelt_pressed)
-				_pot_row(column, {"furnace": "In the furnace", "loom": "On the loom", "tanning_rack": "On the rack", "cauldron": "In the cauldron", "stove": "On the stove", "drying_rack": "On the rack"}[kind])
-				if kind == "drying_rack":
-					_dry_note = _label(column, "", 18)
-			"bench":
-				var scroll := ScrollContainer.new()
-				scroll.custom_minimum_size = Vector2(620, 310)
-				scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-				column.add_child(scroll)
-				_repairs = _column(scroll, 10)
-		_station_hints.append(_label(column, "", 17))
-		panel.visible = false
-
-
-func _card_grid(parent: Node, columns: int) -> GridContainer:
-	var grid := GridContainer.new()
-	grid.columns = columns
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 10)
-	parent.add_child(grid)
-	return grid
+	# The rest are books too: chapters, what they do, and what their left page shows.
+	var some := func(list: Array, names: Array) -> Array: return list.filter(func(r: Dictionary) -> bool: return r["makes"] in names)
+	var pages := {
+		"furnace": {"Iron": Items.SMELT}, "loom": {"Linen": Items.WEAVE}, "tanning_rack": {"Leather": Items.TAN}, "cauldron": {"Potions": Items.BREW},
+		"stove": {"Tea and soup": some.call(Items.STOVE, ["herb_tea", "stew"]), "Oven": some.call(Items.STOVE, ["roast_pumpkin", "pot_pie", "fish_bake"]),
+				"Feasts": some.call(Items.STOVE, ["berry_venison", "turkey_roast", "stuffed_pumpkin"])},
+		"drying_rack": {"Herbs": some.call(Items.HANG, ["dried_herb"]), "Meat": some.call(Items.HANG, ["dried_meat"])},
+		"bench": {"Mending": []},
+	}
+	var words := {"furnace": ["Melts iron ore into bars, for tools that last.", "Melt", "In the furnace"],
+			"bench": ["Mend tools and clothes before they fall apart, for half of what making them cost.", "Mend", ""],
+			"loom": ["Weaves cotton into linen, for clothes and a backpack.", "Weave", "On the loom"],
+			"tanning_rack": ["Turns hides into leather, for warm clothes and the biggest backpack.", "Tan", "On the rack"],
+			"cauldron": ["Brews healing potions over a wood fire.", "Brew", "In the cauldron"],
+			"drying_rack": ["Hang up herbs for tea and raw meat for the road. Dried things never spoil.", "Hang", "On the rack"],
+			"stove": ["Big meals that fill you up and give you energy.", "Cook", "On the stove"]}
+	for kind: String in pages:
+		var about := {"title": Items.title(kind), "words": words[kind][0], "picture": kind, "verb": words[kind][1], "pot": words[kind][2],
+				"fire": kind in ["cauldron", "stove"], "none": "Nothing needs mending. Everything is like new."}
+		var book := _book(about["title"], "", kind, pages[kind], {}, about)
+		stations[kind] = book
+		if kind == "bench":
+			book.wanted.connect(func(recipe: Dictionary, _all: bool) -> void: repair_pressed.emit(recipe["slot"]))
+		else:
+			book.wanted.connect(func(recipe: Dictionary, all: bool) -> void: smelt_pressed.emit(recipe, all))
+	stations["cauldron"].fuel_pressed.connect(func() -> void: brew_fuel_pressed.emit())
+	stations["stove"].fuel_pressed.connect(func() -> void: stove_fuel_pressed.emit())
 
 
 ## Which of them is open, or "".
@@ -961,45 +940,17 @@ func _list_repairs() -> void:
 	var now := str(worn.map(func(i: int) -> Dictionary: return inventory.slots[i]), worn)
 	if now != _repairs_shown:
 		_repairs_shown = now
-		for child in _repairs.get_children():
-			_repairs.remove_child(child)
-			child.queue_free()
 		repair_buttons.clear()
-		if worn.is_empty():
-			_label(_repairs, "Nothing needs mending. Everything is like new.", 20)
-		for i in worn:
-			_repair_card(i)
+		var list: Array = worn.map(func(i: int) -> Dictionary:
+			return {"makes": inventory.id_at(i), "needs": Items.repair_cost(inventory.id_at(i)), "slot": i, "left": Inventory.left_in(inventory.slots[i])})
+		var book: Book = stations["bench"]
+		book.rewrite({"Mending": list})
+		for card in book.cards:
+			card["button"].set_meta("slot", card["recipe"]["slot"])
+			repair_buttons.append(card["button"])
 	for button in repair_buttons:
 		button.disabled = not inventory.can_make({"needs": Items.repair_cost(inventory.id_at(button.get_meta("slot")))})
 		button.queue_redraw()
-
-
-func _repair_card(index: int) -> void:
-	var stack_ := inventory.slots[index]
-	var id: String = stack_["id"]
-	var left := Inventory.left_in(stack_)
-	var button := Button.new()
-	button.focus_mode = Control.FOCUS_NONE
-	button.custom_minimum_size = Vector2(600, 74)
-	button.set_meta("slot", index)
-	Look.button(button, Look.MOSS, Look.MOSS_HOVER)
-	button.draw.connect(func() -> void:
-		var font := button.get_theme_default_font()
-		var fade := Color(Look.CREAM, 0.6) if button.disabled else Look.CREAM
-		Items.draw_icon(button, id, Vector2(40, 37), 50)
-		button.draw_string(font, Vector2(80, 30), Items.title(id), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, fade)
-		ItemSlot.draw_wear(button, Rect2(82, 46, 190, 12), left)
-		var x := 300.0
-		button.draw_string(font, Vector2(x, 28), "Mend it for:", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, fade)
-		var cost := Items.repair_cost(id)
-		for what: String in cost:
-			var have := inventory.in_reach(what)
-			var text := "%s %d/%d" % [Items.title(what), have, cost[what]]
-			button.draw_string(font, Vector2(x, 54), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.90, 0.98, 0.74) if have >= cost[what] else Look.SHORT)
-			x += font.get_string_size(text + "    ", HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x)
-	button.pressed.connect(func() -> void: repair_pressed.emit(index))
-	_repairs.add_child(button)
-	repair_buttons.append(button)
 
 
 ## The trader's stall: what you can sell on the left, what you can buy on the right.
@@ -1315,8 +1266,8 @@ func set_cooking(open: bool) -> void:
 ## Shows what's in the open campfire or furnace.
 func show_pot(pot: Cooker) -> void:
 	_pot = pot
-	if pot is Dryer:
-		_dry_note.text = (pot as Dryer).say()
+	if station_open() in Structure.POTS:
+		stations[station_open()].show_pot(pot, (pot as Dryer).say() if pot is Dryer else "")
 	for row in _pot_rows:
 		if row.is_visible_in_tree():
 			row.queue_redraw()
@@ -1330,12 +1281,18 @@ func set_fuel(value: float) -> void:
 
 func set_brew_fuel(value: float) -> void:
 	if station_open() in ["cauldron", "stove"]:
-		_show_fuel(_brew_fire if station_open() == "cauldron" else _stove_fire, value)
+		var wood := inventory.count("wood")
+		var stored := inventory.in_reach("wood") - wood
+		stations[station_open()].show_fuel(value, _fuel_words(value), "Add wood (%d%s)" % [wood, " + %d stored" % stored if stored > 0 else ""], wood + stored == 0)
+
+
+func _fuel_words(value: float) -> String:
+	return "Out! Add wood to light it." if value <= 0.0 else "Burning low" if value < 25.0 else "Burning well"
 
 
 func _show_fuel(rows: Dictionary, value: float) -> void:
 	rows["bar"].value = value
-	rows["label"].text = "Out! Add wood to light it." if value <= 0.0 else "Burning low" if value < 25.0 else "Burning well"
+	rows["label"].text = _fuel_words(value)
 	var wood := inventory.count("wood")
 	var stored := inventory.in_reach("wood") - wood
 	rows["button"].text = "Add wood  (you have %d%s)" % [wood, ", %d in chests" % stored if stored > 0 else ""]

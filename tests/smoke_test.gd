@@ -235,7 +235,7 @@ func _kitchen(inv) -> void:
 	_check(stove.pot.is_empty() and inv.count("meat") == 2, "a cold stove cooks nothing")
 	await _shot("k1_menu.png")
 	for i in 3:
-		await _click(hud._stove_fire["button"])
+		await _click(hud.stations["stove"].fuel_button())
 	_check(stove.lit() and inv.count("wood") == 3, "wood goes in")
 	await _click_recipe("pot_pie")
 	_check(stove.pot.waiting.size() == 1 and inv.count("meat") == 1 and inv.count("carrot") == 5, "a pie goes in the oven")
@@ -397,6 +397,80 @@ func _kitchen(inv) -> void:
 	_check(not fed.fed, "it's used up once picked")
 
 
+## Every workshop station opens as a book, like the crafting table.
+func _stations(inv) -> void:
+	var hud = _game.hud
+	_game.hunting.truce = true
+	_game.weather.held = true
+	_game.weather.falling = ""
+	Tuning.values["cook_time"] = 30.0
+	var spot := _open_ground(4.0)
+	var verbs := {"furnace": 1, "loom": 1, "tanning_rack": 1, "cauldron": 1, "stove": 8, "drying_rack": 5, "bench": 0}
+	for kind: String in Structure.STATIONS:
+		for s in _game.builder.structures.duplicate():
+			_game.builder.structures.erase(s)
+			s.queue_free()
+		_empty(inv)
+		inv.slots[inv.BACK] = {"id": "leather_backpack", "count": 1}
+		_game.builder._add(kind, spot, 0.0)
+		var made = _game.builder.structures[-1]
+		await _stand_by(made)
+		for id in ["iron_ore", "wood", "cotton", "hide", "herb", "berries", "dried_herb", "carrot", "potato", "meat", "fish", "iron", "stick", "stone"]:
+			inv.add(id, 12)
+		inv.add("iron_axe", 1, 60)
+		inv.add("spear", 1, 20)
+		inv.add("ice_skates", 1, 5)
+		inv.add("iron_pickaxe", 1, 30)
+		await _use()
+		var book: Book = hud.stations[kind]
+		_check(hud.station_open() == kind and hud.open_book() == book and book is Book, "the %s opens as a book" % kind)
+		if kind == "worktable":
+			hud.close_menus()
+			continue
+		await _wait(0.3)
+		if made.burns():
+			await _click(book.fuel_button())
+			_check(made.lit(), "wood goes on from its page")
+			await _wait(0.1)
+			_check(book._fuel_words != "" and book._fuel > 5.0, "and the page shows the fire")
+		if kind == "bench":
+			_check(book.cards.size() == 4 and book._spreads.size() == 2, "four worn things on two pairs of pages (%d, %d)" % [book.cards.size(), book._spreads.size()])
+			await _shot("w_bench_0.png")
+			var card: Dictionary = book.cards.filter(func(c): return c["recipe"]["makes"] == "iron_axe")[0]
+			await _click(card["button"])
+			await _wait(0.2)
+			_check(book.cards.size() == 3 and book._spreads.size() == 1 and int(inv.slots[inv.best_of("axe")].get("wear", 0)) == 0, "a mended one leaves the book")
+			await _shot("w_bench_1.png")
+			hud.close_menus()
+			_empty(inv)
+			await _use()
+			await _wait(0.3)
+			await _shot("w_bench_2.png")
+			_check(book.cards.is_empty(), "with nothing worn it says so")
+			hud.close_menus()
+			continue
+		_check(book.cards.size() == verbs[kind], "with a card for everything it makes (%d)" % book.cards.size())
+		var first: Dictionary = book.cards[0]
+		await _click(first["button"])
+		_check(made.pot.waiting.size() == 1, "a press on the card puts one on %s" % [made.pot.waiting])
+		await _click(first["all"])
+		var full: int = made.pot.waiting.size()
+		_check(full > 2 or (kind == "drying_rack" and full == 10), "and All as many as there are things for (%d)" % full)
+		if book.tabs.size() > 1:
+			await _click(book.tabs.values()[1])
+			await _wait(0.6)
+			_check(book.spread == 1, "a bookmark turns the page")
+			if made.burns():
+				_check(book.fuel_button().is_visible_in_tree(), "the fire is on this page too")
+		for i in book._spreads.size():
+			book.go(i)
+			book._settle()
+			await _wait(0.15)
+			await _shot("w_%s_%d.png" % [kind, i])
+		book.go(0)
+		hud.close_menus()
+
+
 ## Splits a stack: Shift and a click, or a finger held on it.
 func _ask_split(slot) -> void:
 	if _game.touch:
@@ -520,7 +594,10 @@ func _drying(inv) -> void:
 	_check(hud.station_open() == "drying_rack", "its panel opens")
 	await _shot("d1_menu.png")
 	for entry in hud._recipe_buttons:
-		if entry["recipe"] in Items.HANG and entry["button"].is_visible_in_tree():
+		if entry["recipe"] in Items.HANG:
+			entry["book"].go(entry["spread"])
+			entry["book"]._settle()
+			await _wait(0.1)
 			await _click(entry["all"])
 	_check(rack.pot.waiting.size() == 10 and inv.count("herb") + inv.count("meat") + inv.count("venison") + inv.count("steak") == 0, "everything is hung up: %s" % [rack.pot.waiting])
 	await _wait(0.3)
@@ -580,7 +657,7 @@ func _drying(inv) -> void:
 	await _stand_by(rack)
 	await _use()
 	await _wait(0.2)
-	_check("wet" in hud._dry_note.text, "the panel says why: %s" % hud._dry_note.text)
+	_check("wet" in hud.stations["drying_rack"]._note, "the page says why: %s" % hud.stations["drying_rack"]._note)
 	await _shot("d8_rain.png")
 	hud.close_menus()
 	_game.weather.falling = ""
@@ -1429,6 +1506,8 @@ func _run() -> void:
 		await _skating(inv)
 	if part in ["all", "chimney"]:
 		await _chimney()
+	if part in ["all", "stations"]:
+		await _stations(_game.inventory)
 	if part in ["all", "split"]:
 		await _splitting(_game.inventory)
 	if part in ["all", "dry"]:
@@ -1510,7 +1589,11 @@ func _run() -> void:
 		await _saving(inv)  # last: it swaps in a fresh game
 	if part == "touch":
 		await _touching(inv)
-	print("FPS ", Engine.get_frames_per_second())
+	await _wait(1.0)  # let the last pictures be saved first
+	var frames := Engine.get_process_frames()
+	var since := Time.get_ticks_usec()
+	await _wait(3.0)
+	print("FPS ", snappedf((Engine.get_process_frames() - frames) * 1000000.0 / (Time.get_ticks_usec() - since), 0.1))
 	print("RESULT: ", "OK" if _failures == 0 else "%d failures" % _failures)
 	quit(_failures)
 
@@ -5144,7 +5227,7 @@ func _packs(inv) -> void:
 	var nearby: Callable = inv.nearby
 	inv.nearby = func() -> Array: return [stored]
 	await _wait(0.2)
-	await _click(hud._brew_fire["button"])
+	await _click(hud.stations["cauldron"].fuel_button())
 	_check(pot.lit() and pot.fuel > 20.0 and stored[0]["count"] == 1, "wood from a chest nearby lights it")
 	inv.nearby = nearby
 	await _click_recipe("potion")

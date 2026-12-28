@@ -1,10 +1,13 @@
 class_name Book
 extends Control
-## The camp journal: a leather book with a bookmark for each chapter, used by the Make menu and the crafting table.
+## The camp journal: a leather book with a bookmark for each chapter, used by the Make menu, the crafting table and every
+## other workshop station. A station's left page shows the station itself, its fire and what is on it; the right one has cards.
 ## Its pictures come from tools/blender/make_book.py.
 
 signal turned  # a page went over
 signal picked(recipe: Dictionary)
+signal wanted(recipe: Dictionary, all: bool)  # stations: put one on, or as many as fit
+signal fuel_pressed
 
 const COVER := Vector2(1172, 651)  # the open book
 const PAGE := Vector2(535, 586)
@@ -48,6 +51,26 @@ const CHAPTERS := {
 		"tip": "Grow cotton in the garden, then weave it into linen on a loom."},
 	"Leather clothes": {"color": Color(0.52, 0.30, 0.16), "icon": "leather_jacket", "line": "Warm enough for the snow", "plant": "leaf",
 		"tip": "A tanning rack turns a hide and some wood into leather. When the lake freezes, put your skates on and off you go!"},
+	"Iron": {"color": Color(0.40, 0.44, 0.50), "icon": "iron", "line": "From rock to shining metal", "plant": "fern",
+		"tip": "Iron ore lies far out in the wild, where wolves keep watch. The trader sells it too."},
+	"Linen": {"color": Color(0.25, 0.42, 0.62), "icon": "linen", "line": "Thread by thread", "plant": "daisy",
+		"tip": "Sew linen into clothes and a backpack at a crafting table."},
+	"Leather": {"color": Color(0.52, 0.30, 0.16), "icon": "leather", "line": "Tough, warm and made to last", "plant": "leaf",
+		"tip": "Hides come from deer. Leather makes the warmest clothes and the biggest backpack."},
+	"Potions": {"color": Color(0.70, 0.30, 0.42), "icon": "potion", "line": "For when a bite was a bad one", "plant": "daisy",
+		"tip": "The pink flowers in the woods are healing herbs. Pick them fresh for potions."},
+	"Tea and soup": {"color": Color(0.38, 0.52, 0.20), "icon": "herb_tea", "line": "Something warm in a bowl", "plant": "leaf",
+		"tip": "Tea needs dried herbs. Hang fresh ones on a drying rack for two days."},
+	"Oven": {"color": Color(0.80, 0.45, 0.12), "icon": "pot_pie", "line": "Golden and crusty", "plant": "daisy",
+		"tip": "Meals from the stove fill you up and give you energy too."},
+	"Feasts": {"color": Color(0.64, 0.17, 0.14), "icon": "turkey_roast", "line": "Worth a long day's hunt", "plant": "fern",
+		"tip": "A larder keeps cooked meals good for much longer."},
+	"Herbs": {"color": Color(0.38, 0.52, 0.20), "icon": "dried_herb", "line": "Hung up by their stems", "plant": "daisy",
+		"tip": "Three bunches of dried herbs make a cup of tea on the stove."},
+	"Meat": {"color": Color(0.64, 0.17, 0.14), "icon": "dried_meat", "line": "For long walks", "plant": "fern",
+		"tip": "Dried meat never spoils. Take some water along: it makes you thirsty."},
+	"Mending": {"color": Color(0.74, 0.54, 0.16), "icon": "bench", "line": "As good as new", "plant": "fern",
+		"tip": "Mending costs half of what making it did. Do it before the bar runs out!"},
 	"Iron tools": {"color": Color(0.40, 0.44, 0.50), "icon": "iron_pickaxe", "line": "Twice as strong as stone", "plant": "fern",
 		"tip": "Iron ore hides far out in the wild, where wolves keep watch. Melt it in a furnace."},
 }
@@ -75,11 +98,19 @@ var _back: Button
 var _next: Button
 var _going: Tween
 var _bold := FontVariation.new()
+var _about := {}  # stations: "title", "words", "picture", "verb", "pot" (a line over what's on it, or ""), "fire", "none"
+var _status: Array[Control] = []  # stations: what changes on their left pages
+var _pot: Cooker
+var _note := ""
+var _fuel := 0.0
+var _fuel_words := ""
+var _fuel_buttons: Array[Button] = []
 var _paper: Texture2D = load("res://icons/book/book.png")
 
 
 ## `chapters` is chapter name -> its recipes; `info` has the chapters that are only for reading, and where those things are made.
-func set_up(title: String, words: String, picture: String, chapters: Dictionary, inventory: Inventory, info := {}) -> void:
+func set_up(title: String, words: String, picture: String, chapters: Dictionary, inventory: Inventory, info := {}, about := {}) -> void:
+	_about = about
 	_inventory = inventory
 	_bold.base_font = ThemeDB.fallback_font
 	_bold.variation_embolden = 0.55
@@ -89,8 +120,8 @@ func set_up(title: String, words: String, picture: String, chapters: Dictionary,
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
-	var names: Array = ["Contents"] + chapters.keys()
-	var gap := minf((COVER.x - 150.0 - TAB.x) / (names.size() - 1), TAB.x + 14.0)
+	var names: Array = chapters.keys() if not about.is_empty() else ["Contents"] + chapters.keys()
+	var gap := minf((COVER.x - 150.0 - TAB.x) / maxi(names.size() - 1, 1), TAB.x + 14.0)
 	for i in names.size():
 		_tab(names[i], 75.0 + i * gap)
 
@@ -106,12 +137,15 @@ func set_up(title: String, words: String, picture: String, chapters: Dictionary,
 	_under.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_under)
 
-	_contents(title, words, picture, chapters.keys(), info)
-	for name_: String in chapters:
-		_first[name_] = _spreads.size()
-		var list: Array = chapters[name_]
-		for from in range(0, list.size(), ON_PAGE * 2):
-			_chapter(name_, list.slice(from, from + ON_PAGE * 2), from == 0, info.has(name_))
+	if not about.is_empty():
+		_station_pages(chapters)
+	else:
+		_contents(title, words, picture, chapters.keys(), info)
+		for name_: String in chapters:
+			_first[name_] = _spreads.size()
+			var list: Array = chapters[name_]
+			for from in range(0, list.size(), ON_PAGE * 2):
+				_chapter(name_, list.slice(from, from + ON_PAGE * 2), from == 0, info.has(name_))
 
 	_foot.position = _under.position
 	_foot.size = Vector2(PAGE.x * 2.0, PAGE.y)
@@ -125,6 +159,148 @@ func set_up(title: String, words: String, picture: String, chapters: Dictionary,
 		each["right"].visible = false
 	_show(0)
 	visibility_changed.connect(_opened)
+
+
+## Writes the pages again, for the repair bench: what needs mending changes.
+func rewrite(chapters: Dictionary) -> void:
+	if _going:
+		_going.kill()
+		_going = null
+	for each in _spreads:
+		for page: Node in [each["left"], each["right"]]:
+			_under.remove_child(page)
+			page.queue_free()
+	_spreads.clear()
+	_status.clear()
+	_fuel_buttons.clear()
+	cards.clear()
+	_station_pages(chapters)
+	_show(mini(spread, _spreads.size() - 1))
+
+
+func _station_pages(chapters: Dictionary) -> void:
+	for name_: String in chapters:
+		_first[name_] = _spreads.size()
+		var list: Array = chapters[name_]
+		for from in range(0, maxi(list.size(), 1), ON_PAGE):
+			_station_spread(name_, list.slice(from, from + ON_PAGE), from == 0)
+
+
+## The station on the left, and up to three cards on the right.
+func _station_spread(name_: String, list: Array, first: bool) -> void:
+	var here := _spreads.size()
+	var both := _spread(name_)
+	var about: Dictionary = CHAPTERS[name_]
+	var left := both[0]
+	var x := _margin(left)
+	var busy: bool = _about["pot"] != ""
+	var drawing: Texture2D = load("res://icons/book/ink_%s.png" % _about["picture"])
+	var big := 196.0 if _about["fire"] else 250.0 if busy else 330.0
+	_drawing(left, Rect2(Vector2.ZERO, PAGE), func(on: Control) -> void:
+		_fit(on, _about["title"], Vector2(x, 54), CARD.x, 38, INK)
+		_scribble(on, Vector2(x + 80, 70), Vector2(x + CARD.x - 80, 70), Color(INK, 0.7), 2.0)
+		on.draw_texture_rect(drawing, Rect2(x + (CARD.x - big) / 2.0, 76, big, big), false))
+	_write(left, _about["words"], Rect2(x + 26, 78 + big, CARD.x - 52, 62))
+	if _about["fire"]:
+		_fire_strip(left, Vector2(x, 342))
+	if busy:
+		_pot_strip(left, Vector2(x, 436))
+
+	var right := both[1]
+	_drawing(right, Rect2(_margin(right), 16, CARD.x, 48), func(on: Control) -> void:
+		_brush(on, Rect2(Vector2.ZERO, on.size), about["color"])
+		var name_width := _bold.get_string_size(name_ + ("" if first else ", continued"), HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
+		_fit(on, name_ if first else name_ + ", continued", Vector2(20, 34), 420, 28, Look.CREAM, true, HORIZONTAL_ALIGNMENT_LEFT)
+		_fit(on, about["line"], Vector2(name_width + 40, 32), CARD.x - name_width - 60, 17, Color(Look.CREAM, 0.9), true, HORIZONTAL_ALIGNMENT_RIGHT))
+	for i in list.size():
+		_card(right, _place(right, i), list[i], false, here)
+	if list.size() < ON_PAGE:
+		_tip(right, _about["none"] if list.is_empty() else about["tip"], about["plant"], list.size())
+
+
+## How the fire under it is doing, and a button for more wood.
+func _fire_strip(sheet: Control, at: Vector2) -> void:
+	_status.append(_drawing(sheet, Rect2(at, Vector2(CARD.x, 88)), func(on: Control) -> void:
+		_fit(on, "The fire:  " + _fuel_words, Vector2(4, 22), 300, 18, MISSING if _fuel <= 0.0 else INK, false, HORIZONTAL_ALIGNMENT_LEFT)
+		var bar := Rect2(4, 34, 214, 24)
+		on.draw_rect(bar, Color(0.99, 0.96, 0.86, 0.95))
+		on.draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(_fuel / 100.0, 0.0, 1.0), bar.size.y)), Color(0.88, 0.48, 0.14))
+		_frame(on, bar, Color(INK, 0.8))))
+	var button := Button.new()
+	button.focus_mode = Control.FOCUS_NONE
+	button.position = at + Vector2(236, 22)
+	button.size = Vector2(CARD.x - 236, 48)
+	button.add_theme_font_size_override("font_size", 18)
+	button.clip_text = true
+	_stamp(button)
+	button.pressed.connect(func() -> void: fuel_pressed.emit())
+	button.gui_input.connect(_wheel)
+	sheet.add_child(button)
+	_fuel_buttons.append(button)
+
+
+## Ten places for what is being made and what is ready, and a line under them.
+func _pot_strip(sheet: Control, at: Vector2) -> void:
+	_status.append(_drawing(sheet, Rect2(at, Vector2(CARD.x, 104)), func(on: Control) -> void:
+		var all: Array[String] = []
+		if _pot:
+			for id: String in _pot.ready:
+				for i in int(_pot.ready[id]):
+					all.append(id)
+		var done := all.size()
+		if _pot:
+			all.append_array(_pot.waiting)
+		_fit(on, _about["pot"] + ":  walk away if you like, it waits for you", Vector2(0, 14), CARD.x, 16, FAINT)
+		for i in Cooker.MOST:
+			var box := Rect2(i * 47.3 + 1.0, 22, 44, 44)
+			on.draw_rect(box, Color(0.99, 0.96, 0.86, 0.95))
+			if i < done:
+				on.draw_rect(box, Color(0.58, 0.74, 0.36, 0.85))
+			elif i < all.size():
+				var high := box.size.y * _pot.part(i - done)
+				on.draw_rect(Rect2(box.position + Vector2(0, box.size.y - high), Vector2(box.size.x, high)), Color(0.93, 0.62, 0.26, 0.85))
+			on.draw_rect(box, Color(INK, 0.55), false, 1.6)
+			if i < all.size():
+				Items.draw_icon(on, all[i], box.get_center(), 36)
+		_fit(on, _note, Vector2(0, 88), CARD.x, 17, INK)))
+
+
+## Looks like the green Make stamp.
+func _stamp(button: Button) -> void:
+	for state: Array in [["normal", Look.MOSS], ["hover", Look.MOSS_HOVER], ["pressed", Look.MOSS.darkened(0.2)], ["hover_pressed", Look.MOSS.darkened(0.2)]]:
+		button.add_theme_stylebox_override(state[0], Look.box(state[1], Color(0.20, 0.30, 0.10), 2, 9))
+	button.add_theme_stylebox_override("disabled", Look.box(Color(0.80, 0.72, 0.56, 0.6), Color(INK, 0.3), 2, 9))
+	button.add_theme_font_override("font", _bold)
+	for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+		button.add_theme_color_override(state, Look.CREAM)
+	button.add_theme_color_override("font_disabled_color", FAINT)
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+
+
+func show_pot(pot: Cooker, note := "") -> void:
+	_pot = pot
+	_note = note
+	_redraw_status()
+
+
+func show_fuel(value: float, words: String, more: String, none: bool) -> void:
+	_fuel = value
+	_fuel_words = words
+	for button in _fuel_buttons:
+		button.text = more
+		button.disabled = none
+	_redraw_status()
+
+
+## The button for more wood on the open page.
+func fuel_button() -> Button:
+	return _fuel_buttons[spread]
+
+
+func _redraw_status() -> void:
+	for each in _status:
+		if each.is_visible_in_tree():
+			each.queue_redraw()
 
 
 ## Opens at a chapter, turning the pages if the book is being read.
@@ -463,22 +639,45 @@ func _card(sheet: Control, at: Vector2, recipe: Dictionary, info: bool, here: in
 		if can:
 			button.draw_rect(box, Color(1.0, 0.86, 0.45, 0.42) if button.is_hovered() else Color(1.0, 0.97, 0.86, 0.50))
 		_frame(button, box, Color(INK, 0.85 if can else 0.30), 2.0 if can else 1.4)
+		var station := not _about.is_empty()
 		var title := Items.title(id) + ("  x%d" % recipe["count"] if recipe.has("count") else "")
-		_fit(button, title, Vector2(16, 31), 300, 23, INK if ready_ else FAINT, false, HORIZONTAL_ALIGNMENT_LEFT)
-		var middle := Vector2(CARD.x - 76, 74)
-		var big := 134.0 * (0.95 if held else 1.0)
+		_fit(button, title, Vector2(16, 31), 188 if recipe.has("left") else 300, 23, INK if ready_ else FAINT, false, HORIZONTAL_ALIGNMENT_LEFT)
+		var middle := Vector2(CARD.x - 76, 74) if not station else Vector2(CARD.x - 72, 54)
+		var big := (134.0 if not station else 100.0) * (0.95 if held else 1.0)
 		button.draw_texture_rect(drawing, Rect2(middle - Vector2.ONE * big / 2.0, Vector2.ONE * big), false, Color(1, 1, 1, 1.0 if ready_ else 0.50))
 		var x := 14.0
 		for need: String in recipe["needs"]:
 			_slip(button, Rect2(x, 42, 98, 94), recipe, need)
 			x += 105.0
-		if can:
+		if recipe.has("left"):  # how worn it is
+			ItemSlot.draw_wear(button, Rect2(212, 18, 108, 11), recipe["left"])
+		if can or station:
 			var stamp := Rect2(CARD.x - 82, CARD.y - 37, 70, 27)
+			if station:
+				stamp = Rect2(CARD.x - 74, CARD.y - 48, 64, 38) if not recipe.has("slot") else Rect2(CARD.x - 138, CARD.y - 48, 128, 38)
+			if not can:
+				button.draw_style_box(Look.box(Color(0.80, 0.72, 0.56, 0.6), Color(INK, 0.3), 2, 9), stamp)
+				_fit(button, _about["verb"], stamp.position + Vector2(0, 26), stamp.size.x, 17, FAINT)
+				return
 			button.draw_style_box(Look.box(Look.MOSS_HOVER if button.is_hovered() else Look.MOSS, Color(0.20, 0.30, 0.10), 2, 9), stamp)
-			_fit(button, "Make", stamp.position + Vector2(0, 20), stamp.size.x, 17, Look.CREAM, true))
-	button.pressed.connect(func() -> void: picked.emit(recipe))
+			_fit(button, _about.get("verb", "Make"), stamp.position + Vector2(0, 26 if station else 20), stamp.size.x, 17, Look.CREAM, true))
+	button.pressed.connect(func() -> void:
+		picked.emit(recipe)
+		wanted.emit(recipe, false))
 	sheet.add_child(button)
-	cards.append({"button": button, "recipe": recipe, "info": info, "all": null, "book": self, "spread": here})
+	var all: Button = null
+	if not _about.is_empty() and not recipe.has("slot"):  # as many as there's room for
+		all = Button.new()
+		all.text = "All"
+		all.focus_mode = Control.FOCUS_NONE
+		all.position = Vector2(CARD.x - 144, CARD.y - 48)
+		all.size = Vector2(64, 38)
+		all.add_theme_font_size_override("font_size", 17)
+		_stamp(all)
+		all.pressed.connect(func() -> void: wanted.emit(recipe, true))
+		all.gui_input.connect(_wheel)
+		button.add_child(all)
+	cards.append({"button": button, "recipe": recipe, "info": info, "all": all, "book": self, "spread": here})
 
 
 ## A slip of paper with one thing a recipe takes: its picture, its name, and how many you have of how many.
