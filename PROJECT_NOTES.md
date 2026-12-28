@@ -119,7 +119,7 @@ Birds, wind, waterfall, river, pond, campfire, faint crickets, footsteps for eac
 
 ## Next
 
-**Lighter grass samples (2026-12-28, waiting for the user to pick).** The user found the dense grass too heavy. Double-click `Try grass samples.bat`: keys 1 to 3 are the samples (A storybook leaves, B fine meadow, C scattered tufts), 4 the grass now, 5 none. Measured on the PC at 1920x1080, the grass now costs about 2.4 to 3.6 ms of graphics work per picture; A under 0.5, B 1 to 2, C under 1. The game itself is unchanged; the samples are in `tools/grass_samples/`. Once one is picked, put it in `scripts/grass.gd` and `shaders/grass.gdshader` and delete the samples. Not tried on an iPad.
+**Lighter grass (2026-12-28, picked by the user).** The dense grass was too heavy, so the user chose sample A, "storybook leaves", from three. It is in the game: 420 clumps of five broad leaves in each 6 metre square instead of 1250 clumps of six blades, drawn to 31 metres instead of 37, with colour worked out at the leaf corners. In snow the leaves shrink so the ground stays clean. A whole picture on the PC at full HD now takes about 7.5 to 9 ms of graphics work, down from about 10.5. Not tried on an iPad, where the "Grass" slider still starts at 40%. The other two samples are in commit history if wanted.
 
 **Prettier world, idle habits and s'mores (2026-12-27).** The user asked for a richer storybook look: dense ankle-to-shin grass that bends in the wind and round her feet; painted grass, earth, rock, bark and wood surfaces; new Blender models for boulders, stones, iron veins, berry bushes, pier, campfire and logs; a trader's road with wheel ruts, puddles, pebbles, fences, a signpost and lamps lit at night. She also has idle habits, a real sit-down and get-up, and s'mores or hand warming by season. Not tried on a real iPad.
 
@@ -267,7 +267,7 @@ Carved wood and cream, set in `scripts/look.gd`. Health, food and water sit top 
 - `scripts/world_map.gd` is both maps and the fog; the uncovered area is saved.
 - `wades` in `animal.gd` lets an animal cross rivers; wolves and the bear have it. Deer and turkeys still stop at the bank.
 - The ground, rock, bark and wood surfaces come from `tools/blender/make_textures.py` (into `textures/world`), and the stones, iron, logs, bushes, pier and roadside things from `make_world.py` (into `models/world`). `Make.model()`, `Make.surface()` and `Make.stone()` use them.
-- Grass is `scripts/grass.gd` with `shaders/grass.gdshader`. `bare_spots`, floors, soil and the road keep it away; `_short_grass()` in `scenery.gd` trims it round dropped things so they stay easy to spot.
+- Grass is `scripts/grass.gd` with `shaders/grass.gdshader`. It is drawn in great numbers, so keep its leaves few and its per-dot shader work near nothing. `bare_spots`, floors, soil and the road keep it away; `_short_grass()` in `scenery.gd` trims it round dropped things so they stay easy to spot.
 - What she does when idle or resting is `scripts/pastimes.gd`: poses plus places for her hands, which `Woman._lend()` reaches for. Sitting down and getting up are in `player.gd` (`_sit_still`) and `camper.gd` (`_sit_pose`).
 - The logs around the fire have no solid body: `log_top()` in `campfire.gd` lifts her over them.
 - Bushes have no solid body: `_rustle()` in `main.gd` tells each bush when she pushes through it (`brush()` in `berry_bush.gd`) and slows her by `tangled` in `player.gd` (`THICKET` is the speed that's left).

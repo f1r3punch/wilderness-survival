@@ -6,8 +6,8 @@ extends Node3D
 
 const PATCH := 6.0  # the carpet is laid in squares, so the ones out of sight cost nothing
 const ACROSS := 13  # squares along each side of the carpet
-const REACH := 37.0
-const MANY := 1250  # clumps in a square with the slider at 100%
+const REACH := 31.0
+const MANY := 420  # clumps in a square with the slider at 100%
 const CLOSE := 27.0  # further from the camera than this, simpler clumps are enough
 const FINE := 0.25  # how finely the grass can be cut
 const COPIES := 3.0  # metres round something new that are looked at again
@@ -84,28 +84,28 @@ func _ready() -> void:
 	thicken()
 
 
-## A few blades that curve out from one root. They are one unit tall; the shader decides how high they grow.
+## A few broad leaves from one root. They are one unit tall; the shader decides how high they grow.
+## Far off, fewer of them and a single triangle each are enough.
 static func clump(simple := false) -> ArrayMesh:
 	var dice := RandomNumberGenerator.new()
 	dice.seed = 12
 	var verts := PackedVector3Array()
 	var uvs := PackedVector2Array()
 	var indices := PackedInt32Array()
-	for i in 6:
-		var a := i * TAU / 6.0 + dice.randf_range(-0.4, 0.4)
+	var leaves := 3 if simple else 5
+	for i in leaves:
+		var a := i * TAU / leaves + dice.randf_range(-0.4, 0.4)
 		var out := Vector3(cos(a), 0, sin(a))
-		var side := Vector3(-sin(a), 0, cos(a)).rotated(Vector3.UP, dice.randf_range(-0.7, 0.7)) * dice.randf_range(0.016, 0.024) * (1.25 if simple else 1.0)
-		var root := out * dice.randf_range(0.03, 0.12)
+		var side := Vector3(-sin(a), 0, cos(a)).rotated(Vector3.UP, dice.randf_range(-0.7, 0.7)) * 0.085 * dice.randf_range(0.8, 1.15) * (1.35 if simple else 1.0)
+		var root := out * dice.randf_range(0.2, 1.0) * 0.1
 		var long := dice.randf_range(0.62, 1.0)
-		var bow := dice.randf_range(0.06, 0.17)
+		var tip := root + out * 0.3 * dice.randf_range(0.6, 1.2) + Vector3.UP * long * 0.9
+		var belly := root.lerp(tip, 0.45) + Vector3.UP * long * 0.08
 		var first := verts.size()
-		for step: Array in ([[0.0, 1.0], [1.0, 0.0]] if simple else [[0.0, 1.0], [0.5, 0.86], [1.0, 0.0]]):
-			var up: float = step[0]
-			var at := root + out * bow * up * up + Vector3.UP * long * (up - 0.12 * up * up)
-			for way: float in ([-1.0, 1.0] if step[1] > 0.0 else [0.0]):
-				verts.append(at + side * way * float(step[1]))
-				uvs.append(Vector2(way * 0.5 + 0.5, up * long))
-		indices.append_array([first, first + 1, first + 2] if simple else [first, first + 1, first + 2, first + 1, first + 3, first + 2, first + 2, first + 3, first + 4])
+		for corner: Vector3 in ([root - side, root + side, tip] if simple else [root, belly - side, belly + side, tip]):
+			verts.append(corner)
+			uvs.append(Vector2(0.5, corner.y))  # how far up the leaf this corner is
+		indices.append_array([first, first + 1, first + 2] if simple else [first, first + 1, first + 2, first + 1, first + 3, first + 2])
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
@@ -120,7 +120,7 @@ static func clump(simple := false) -> ArrayMesh:
 func thicken() -> void:
 	var much := thickness() / 100.0
 	_clumps.visible_instance_count = clampi(int(MANY * much), 0, MANY * 2)
-	_far_clumps.visible_instance_count = clampi(int(MANY * much * 0.85), 0, MANY * 2)
+	_far_clumps.visible_instance_count = _clumps.visible_instance_count
 	visible = much > 0.0
 
 
@@ -244,6 +244,9 @@ func _process(_delta: float) -> void:
 	var ahead := Vector2(way.x, way.z).normalized() * 5.0
 	lay(look + ahead)
 	_material.set_shader_parameter("middle", Vector4(look.x + ahead.x, look.y + ahead.y, REACH, 0))
+	# Squares of the carpet too far off to show aren't drawn at all.
+	for patch in _patches:
+		patch.visible = Vector2(patch.position.x + PATCH / 2.0, patch.position.z + PATCH / 2.0).distance_to(look + ahead) < REACH + PATCH * 0.71
 	var feet := player.position
 	_material.set_shader_parameter("tread", Vector4(feet.x, feet.y, feet.z, 1.0))
 	if eye.distance_to(_sorted_at) > 1.5:
