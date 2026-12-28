@@ -53,6 +53,7 @@ var _terrain: Terrain
 var day := DayNight.new()
 var fireflies := Fireflies.new()
 var footsteps := Footsteps.new()
+var ice_marks := IceMarks.new()
 var ambience := Ambience.new()
 var weather := Weather.new()
 var torches: Array[Torch] = []  # standing in the ground
@@ -218,6 +219,9 @@ func _ready() -> void:
 	footsteps.terrain = _terrain
 	footsteps.weather = weather
 	add_child(footsteps)
+	ice_marks.player = player
+	ice_marks.sounds = sounds
+	add_child(ice_marks)
 	player.trod.connect(footsteps.step)
 	player.landed.connect(footsteps.land)
 	ambience.player = player

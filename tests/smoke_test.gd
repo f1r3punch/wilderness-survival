@@ -397,6 +397,155 @@ func _kitchen(inv) -> void:
 	_check(not fed.fed, "it's used up once picked")
 
 
+## Holds the way she should go, in the world, with the keys or with a finger on the stick.
+func _steer_to(way: Vector2, fast := false) -> void:
+	for a in ["move_left", "move_right", "move_up", "move_down", "run"]:
+		Input.action_release(a)
+	if way == Vector2.ZERO:
+		return
+	var d := Vector3(way.x, 0, way.y).rotated(Vector3.UP, -_game.player.camera_yaw)
+	if d.x < -0.05: Input.action_press("move_left", minf(-d.x, 1.0))
+	if d.x > 0.05: Input.action_press("move_right", minf(d.x, 1.0))
+	if d.z < -0.05: Input.action_press("move_up", minf(-d.z, 1.0))
+	if d.z > 0.05: Input.action_press("move_down", minf(d.z, 1.0))
+	if fast:
+		Input.action_press("run")
+
+
+func _pace() -> float:
+	return Vector2(_game.player.velocity.x, _game.player.velocity.z).length()
+
+
+## Ice skates on the frozen lake: gliding, going fast, stopping before turning round, jumping backwards and forwards.
+func _skating(inv) -> void:
+	var player = _game.player
+	var skater: Skater = player.skater
+	var w = _game.weather
+	var each: float = Tuning.num("season_days")
+	_game.hunting.truce = true
+	_empty(inv)
+	for need in [["iron", 2], ["leather", 3], ["linen", 2]]:
+		inv.add(need[0], need[1])
+	var recipe: Dictionary = Items.TABLE.filter(func(r): return r["makes"] == "ice_skates")[0]
+	_check(recipe["needs"] == {"iron": 2, "leather": 3, "linen": 2}, "skates cost 2 iron bars, 3 leather and 2 linen")
+	_game.craft(recipe)
+	await _wait(0.2)
+	_check(inv.outfit().get("feet", "") == "ice_skates" and inv.count("iron") == 0, "and go straight on her feet")
+	_game.day.days = int(3 * each + 1)
+	w.ice = 1.0
+	w.snow = 1.0
+	_game.day.set_time(0.35)
+	Tuning.values["cold_drain"] = 0.0
+	_game._zoom = 0.22
+	await _go(_ground(2.0, 6.0))
+	await _wait(0.5)
+	_check(not skater.on, "on land she just walks")
+	await _shot("i0_land.png")
+	var P := Terrain.POND
+	var R := Terrain.POND_RADIUS
+	var start := Vector3(P.x - R * 0.55, Terrain.WATER_LEVEL + 0.1, P.y)
+	await _go(start)
+	await _wait(0.6)
+	_check(w.frozen() and skater.on, "on the ice she skates")
+	await _shot("i1_stand.png")
+	_steer_to(Vector2(1, 0))
+	for i in 8:
+		await _wait(0.16)
+		await _shot("i2_stride_%d.png" % i)
+	_check(_pace() > 3.0 and _pace() < 5.6, "she gets going (%.1f m/s)" % _pace())
+	_steer_to(Vector2.ZERO)
+	var v := _pace()
+	await _wait(0.6)
+	await _shot("i3_glide.png")
+	_check(_pace() > v * 0.7, "and glides on when let go (%.1f, then %.1f)" % [v, _pace()])
+	_check(_game.ice_marks.shown > 8, "leaving lines on the ice (%d)" % _game.ice_marks.shown)
+
+	await _go(start)
+	player.velocity = Vector3.ZERO
+	_steer_to(Vector2(1, 0), true)
+	await _wait(1.9)
+	v = _pace()
+	_check(v > 6.2, "shift is fast (%.1f m/s)" % v)
+	await _shot("i4_fast.png")
+	# Against it: she stops dead before she goes back.
+	var from := player.position.x as float
+	_steer_to(Vector2(-1, 0), true)
+	var stood := false
+	var early := false
+	for i in 130:
+		await physics_frame
+		if i == 14 or i == 26:
+			await _shot("i5_stop_%d.png" % i)
+		if _pace() < 0.05:
+			stood = true
+		if player.velocity.x < -0.05 and not stood:
+			early = true
+		if stood and player.velocity.x < -1.0:
+			break
+	_check(stood and not early and _game.ice_marks.sprayed == 1, "she stops completely first, in %.1f m, with a spray" % (player.position.x - from))
+	_check(player.velocity.x < -0.9, "then sets off the other way (%.1f)" % player.velocity.x)
+	_steer_to(Vector2.ZERO)
+
+	# A jump turns her half round.
+	await _go(start)
+	player.velocity = Vector3.ZERO
+	await _wait(0.4)
+	_steer_to(Vector2(1, 0))
+	await _wait(1.3)
+	var faces := func() -> float: return Vector2(sin(player.body.rotation.y), cos(player.body.rotation.y)).dot(Vector2(player.velocity.x, player.velocity.z).normalized())
+	_check(faces.call() > 0.9 and not skater.back, "she faces the way she goes")
+	var up := 0.0
+	if _game.touch:
+		await _tap("jump")
+	else:
+		var e := InputEventKey.new()
+		e.physical_keycode = KEY_SPACE
+		e.pressed = true
+		Input.parse_input_event(e)
+	for i in 9:
+		await _wait(0.05)
+		up = maxf(up, player.position.y - Terrain.WATER_LEVEL)
+		if i in [2, 4]:
+			await _shot("i6_spin_%d.png" % i)
+	if not _game.touch:
+		await _press(KEY_SPACE) if false else Input.action_release("jump")
+	await _wait(0.4)
+	_check(up > 0.25, "she jumps (%.2f m)" % up)
+	_check(skater.back and faces.call() < -0.9 and _pace() > 2.5, "and lands going backwards (%.2f, %.1f m/s)" % [faces.call(), _pace()])
+	for i in 6:
+		await _wait(0.17)
+		await _shot("i7_back_%d.png" % i)
+	player.jump()
+	await _wait(0.9)
+	_check(not skater.back and faces.call() > 0.9, "another jump and she's forwards again")
+	_steer_to(Vector2.ZERO)
+
+	# A wide bend.
+	await _go(Vector3(P.x - R * 0.4, Terrain.WATER_LEVEL + 0.1, P.y + R * 0.35))
+	player.velocity = Vector3.ZERO
+	_steer_to(Vector2(1, 0), true)
+	await _wait(1.0)
+	for i in 12:
+		_steer_to(Vector2(player.velocity.x, player.velocity.z).normalized().rotated(-0.9), true)
+		await _wait(0.13)
+		if i % 3 == 2:
+			await _shot("i8_bend_%d.png" % (i / 3))
+	_check(absf(skater.bend) > 0.5 and _pace() > 3.0, "she leans through a bend (%.1f rad/s at %.1f m/s)" % [skater.bend, _pace()])
+	_steer_to(Vector2.ZERO)
+	_check(_heard("ice_push") > 5 and _heard("ice_stop") == 1 and _heard("ice_land") == 2, "pushes, the stop and the landings are heard (%d, %d, %d)" % [_heard("ice_push"), _heard("ice_stop"), _heard("ice_land")])
+	_check(_heard("step_stone") == 0, "and no footsteps on the ice")
+	# Off the ice, and in ordinary boots.
+	await _go(_ground(2.0, 6.0))
+	await _wait(0.4)
+	_check(not skater.on and skater.much == 0.0, "back on land she walks")
+	inv.slots[inv.WORN["feet"]] = {}
+	inv.changed.emit()
+	await _go(start)
+	await _wait(0.5)
+	_check(not skater.on, "no skating without skates")
+	Tuning.values.erase("cold_drain")
+
+
 ## The iPad controls. Run with --touch after the part name.
 func _touching(inv) -> void:
 	var touch = _game.touch
@@ -819,6 +968,8 @@ func _run() -> void:
 		await _small_fixes(inv)
 	if part in ["all", "kitchen"]:
 		await _kitchen(inv)
+	if part in ["all", "skate"]:
+		await _skating(inv)
 	if part in ["all", "book"]:
 		await _journal(inv)
 	if part in ["all", "camp"]:

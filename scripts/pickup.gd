@@ -37,6 +37,11 @@ func _ready() -> void:
 		elif item == "cotton":
 			thing.rotation.x = -0.9
 		add_child(thing)
+	elif item == "ice_skates":
+		var pair := HeldTool.build(item)
+		pair.scale = Vector3.ONE * 1.4
+		pair.rotation.y = 0.5
+		add_child(pair)
 	elif Items.clothes_part(item) != "":
 		# Laid out flat on its back.
 		var garment := Woman.garment(item)

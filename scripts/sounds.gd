@@ -55,6 +55,10 @@ func _ready() -> void:
 	loops["furnace"].stream_paused = true
 	_place("torch", Vector3.ZERO, -7.0, 1.2, 9.0, "torch" if ResourceLoader.exists(FOLDER + "torch.ogg") else "campfire")
 	loops["torch"].stream_paused = true
+	if ResourceLoader.exists(FOLDER + "ice_glide.ogg"):
+		_place("ice_glide", Vector3.ZERO, -60.0, 5.0, 30.0)
+		loops["ice_glide"].bus = "Effects"
+		loops["ice_glide"].stream_paused = true
 	for name_: String in ["loom", "tanning_rack", "cauldron"]:
 		if ResourceLoader.exists(FOLDER + name_ + ".ogg"):
 			_place(name_, Vector3.ZERO, -4.0, 2.0, 14.0)
@@ -190,6 +194,16 @@ func working(what: String, at: Vector3) -> void:
 	loops[what].stream_paused = at == Vector3.INF
 	if at != Vector3.INF:
 		loops[what].position = at + Vector3(0, 0.5, 0)
+
+
+## Blades running over the ice: `much` is 0 for standing still and 1 for flat out.
+func glide(at: Vector3, much: float) -> void:
+	if not loops.has("ice_glide"):
+		return
+	loops["ice_glide"].stream_paused = much < 0.02
+	loops["ice_glide"].position = at
+	loops["ice_glide"].volume_db = -6.0 + linear_to_db(maxf(pow(much, 1.3), 0.0001))
+	loops["ice_glide"].pitch_scale = lerpf(0.86, 1.10, much)
 
 
 ## A bird somewhere in the trees nearby.

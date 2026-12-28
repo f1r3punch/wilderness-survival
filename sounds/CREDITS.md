@@ -39,6 +39,7 @@ If the game is ever shared, this credit has to go with it.
 
 - Swinging gear, taking a tool in hand and the backpack's zip: `Equipment_foley_1.wav`, `_2`, `_3` and `Backpack_zipper_1.wav`, cut by `tools/sounds/foley.py`.
 - Alligators hissing, growling and snapping: `Alligator_1.mp3` and `Alligator_2.mp3`. An empty stomach: `Stomach_growl_1.wav`. A dry mouth: `Thrist_1.wav`. Swimming, treading water and falling in: `Swimming_1.wav` and `Swimming_1.mp3`. All cut by `tools/sounds/foley.py`.
+- Ice skates pushing, gliding, stopping and landing (`ice_push`, `ice_glide`, `ice_stop`, `ice_land`): `IceSkate_1.wav` and `IceSkate_2.wav`, cut by `tools/sounds/foley.py`.
 - Starting to bleed: `Hurt_woman_3.wav`. Reeling in: `fishing_pole_reel.mp3`. Where they first came from is not known here, so check before sharing or selling the game.
 
 Check ElevenLabs' current terms before sharing or selling the game: free plan sounds normally need a credit and are not for commercial use.

@@ -65,6 +65,8 @@ var _on_log := false
 var _on_ice := false  # out on the frozen pond
 var ice := false  # the pond is hard enough to walk on; set by Weather
 var _splash: GPUParticles3D
+var skater := Skater.new()
+const CLUMSY := 0.7  # walking on blades where there is no ice
 
 
 func _ready() -> void:
@@ -78,6 +80,7 @@ func _ready() -> void:
 	floor_snap_length = 0.4
 	floor_max_angle = deg_to_rad(55.0)
 	add_to_group("camper")
+	body.skater = skater
 	add_child(body)
 	body.footstep.connect(_on_footstep)
 	body.stroked.connect(stroked.emit)
@@ -132,14 +135,26 @@ func _physics_process(delta: float) -> void:
 		body.swimming = false
 		pace *= lerpf(1.0, 0.5, clampf(deep / DEEP, 0.0, 1.0))  # wading
 		pace *= lerpf(1.0, THICKET, tangled)
-	velocity.x = move_toward(velocity.x, dir.x * pace, grip)
-	velocity.z = move_toward(velocity.z, dir.z * pace, grip)
 	var grounded := is_on_floor() or _on_boards
+	var wears: bool = body.outfit.get("feet", "") == "ice_skates"
+	skater.on = wears and _on_ice and not swimming and (position.y < Terrain.WATER_LEVEL + 0.2 or (skater.on and not grounded))
+	if skater.on:
+		var over := skater.move(Vector2(velocity.x, velocity.z), Vector2(dir.x, dir.z), running, delta, speed_scale, grounded)
+		velocity.x = over.x
+		velocity.z = over.y
+	else:
+		if wears:
+			pace *= CLUMSY
+		velocity.x = move_toward(velocity.x, dir.x * pace, grip)
+		velocity.z = move_toward(velocity.z, dir.z * pace, grip)
 	if swimming:
 		grounded = false
 		_air = 0.0
 	if grounded and (_leapt or _air > 0.25) and velocity.y <= 0.0:
-		landed.emit(ground_kind())
+		if skater.on:
+			skater.touch_down()
+		else:
+			landed.emit(ground_kind())
 		body.land(1.0 if _leapt else 0.6)
 		_leapt = false
 	_air = 0.0 if grounded or swimming else _air + delta
@@ -152,7 +167,9 @@ func _physics_process(delta: float) -> void:
 	if _wants_jump > 0.0 and not swimming and _air < 0.1 and not _leapt and not frozen:
 		_wants_jump = 0.0
 		_leapt = true
-		velocity.y = JUMP
+		velocity.y = Skater.LEAP if skater.on else JUMP
+		if skater.on:
+			skater.leap()
 		body.land(0.35)  # a quick dip to push off from
 		jumped.emit()
 	body.rising = velocity.y
@@ -180,7 +197,9 @@ func _physics_process(delta: float) -> void:
 			position.y = move_toward(position.y, boards, (2.4 if position.y < Terrain.WATER_LEVEL and not _on_ice else 7.0) * delta)  # up out of the water takes a moment
 			velocity.y = 0.0
 
-	if dir.length() > 0.1:
+	if skater.on:
+		body.rotation.y = skater.face(body.rotation.y, Vector2(velocity.x, velocity.z), Vector2(dir.x, dir.z), delta)
+	elif dir.length() > 0.1:
 		body.rotation.y = lerp_angle(body.rotation.y, atan2(dir.x, dir.z), 12.0 * delta)
 	body.animate(delta, Vector2(velocity.x, velocity.z).length() / SPEED, running, body.rotation.y)
 	if terrain and (swimming or body._was_wet or _foamless):

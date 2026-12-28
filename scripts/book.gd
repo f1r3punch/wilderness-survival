@@ -47,7 +47,7 @@ const CHAPTERS := {
 	"Linen clothes": {"color": Color(0.25, 0.42, 0.62), "icon": "linen_shirt", "line": "Light, soft and good for summer", "plant": "fern",
 		"tip": "Grow cotton in the garden, then weave it into linen on a loom."},
 	"Leather clothes": {"color": Color(0.52, 0.30, 0.16), "icon": "leather_jacket", "line": "Warm enough for the snow", "plant": "leaf",
-		"tip": "A tanning rack turns a hide and some wood into leather."},
+		"tip": "A tanning rack turns a hide and some wood into leather. When the lake freezes, put your skates on and off you go!"},
 	"Iron tools": {"color": Color(0.40, 0.44, 0.50), "icon": "iron_pickaxe", "line": "Twice as strong as stone", "plant": "fern",
 		"tip": "Iron ore hides far out in the wild, where wolves keep watch. Melt it in a furnace."},
 }

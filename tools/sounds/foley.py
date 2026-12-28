@@ -1,5 +1,5 @@
 """Cuts the user's own recordings of moving equipment and a backpack zip into short sounds for the game.
-     blender -b --factory-startup -P tools/sounds/foley.py -- [voices] <folder with the recordings>       (then import)
+     blender -b --factory-startup -P tools/sounds/foley.py -- [voices | skates] <folder with the recordings>       (then import)
 Each cut is one real moment of a recording: the background hiss is taken down, the sharpest highs are softened and the
 loudness is evened out. Nothing is layered; the game does the mixing, from how she moves."""
 import os, sys
@@ -109,7 +109,26 @@ def voices():
     put("swim_in", [cut(water, 8.66, 9.45, .004, .6), cut(water, 14.78, 15.5, .004, .6)], 1.5, 7500, 60)
 
 
+def skates():
+    """Ice skates: single pushes, a hard stop, coming down from a jump, and the hiss of a long glide that goes round."""
+    one, two = load("IceSkate_1"), load("IceSkate_2")
+    put("ice_push", [cut(one, a, b, .05, .45) for a, b in ((.12, .95), (1.55, 2.12), (3.10, 4.05), (4.68, 5.45))], .8, 11000, 120)
+    put("ice_stop", [cut(one, 5.93, 6.64, .02, .35), cut(one, 2.05, 2.85, .03, .45)], 1.7, 12000, 100)
+    put("ice_land", [cut(two, 1.86, 2.20, .008, .6), cut(two, 2.38, 2.72, .008, .6)], 1.2, 9000, 80)
+    y = band(two[int(2.8 * RATE):int(7.2 * RATE)], 150, 9000)
+    m = int(.6 * RATE)
+    t = np.linspace(0, np.pi / 2, m)
+    y[:m] = y[:m] * np.sin(t) + y[-m:] * np.cos(t)
+    y = y[:-m]
+    y *= .16 / np.sqrt((y ** 2).mean())
+    aud.Sound.buffer(np.clip(y, -.95, .95).astype(np.float32).reshape(-1, 1), RATE).write(os.path.abspath(os.path.join(GAME, "ice_glide.ogg")), RATE, 1, aud.FORMAT_FLOAT32, aud.CONTAINER_OGG, aud.CODEC_VORBIS, 128000)
+    print("MADE ice_glide  %.2f s" % (len(y) / RATE))
+
+
 if __name__ == "__main__":
+    if "skates" in sys.argv:
+        skates()
+        sys.exit()
     if "voices" in sys.argv:
         voices()
         sys.exit()

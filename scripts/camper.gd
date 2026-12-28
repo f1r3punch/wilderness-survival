@@ -12,11 +12,12 @@ signal rattled(what: String, hard: float)  # something she carries knocked again
 ## Joint angles in radians. Forward is negative for arms and hips; knees and lean bend positive.
 ## ar/al = arm lift, er/el = elbow, or/ol = arm out to the side, yr/yl = arm across the body,
 ## hr/hl = hip, kr/kl = knee, lean/twist/roll = torso, nod/look = head, y = height, fr/fl = how far ahead a planted foot is,
+## wr/wl = a leg out to its side and tr/tl = its toes turned out (skating),
 ## sink = how far she bends down over them, z/x = her weight going forward or to the left over planted feet, tool = which way the held tool points (0 = up, 1.57 = straight
 ## ahead), edge = the blade turned to her left, slide = the right hand up the handle, along = where the left hand holds it.
 const REST := {"ar": 0.0, "al": 0.0, "er": -0.15, "el": -0.15, "or": 0.0, "ol": 0.0, "yr": 0.0, "yl": 0.0,
 		"hr": 0.0, "hl": 0.0, "kr": 0.0, "kl": 0.0, "fr": 0.0, "fl": 0.0, "sink": 0.0, "lean": 0.0, "twist": 0.0, "roll": 0.0,
-		"nod": 0.0, "look": 0.0, "in": 0.0, "toes": 0.0, "y": 0.0, "z": 0.0, "x": 0.0, "tool": 0.3, "edge": 0.0, "slide": 0.0, "along": -0.15}
+		"nod": 0.0, "look": 0.0, "in": 0.0, "toes": 0.0, "y": 0.0, "z": 0.0, "x": 0.0, "wr": 0.0, "wl": 0.0, "tr": 0.0, "tl": 0.0, "tool": 0.3, "edge": 0.0, "slide": 0.0, "along": -0.15}
 
 ## Each action: how long it takes, and poses at points through it (0 to 1). The pose marked "hit" is the
 ## moment it lands: she speeds up into it and stops dead, and passes smoothly through all the others.
@@ -157,7 +158,7 @@ const ROLLS := 0.13  # how much further a foot covers by rolling from heel to to
 ## The body leads and the tool follows: how far ahead of the arms each part is, as a share of the action.
 const LEADS := {"z": 0.055, "fr": 0.05, "fl": 0.05, "sink": 0.03, "twist": 0.035, "lean": 0.02, "roll": 0.03, "ar": 0.012, "al": 0.012}
 
-const LEG_JOINTS: Array[String] = ["hr", "hl", "kr", "kl", "fr", "fl", "sink", "z"]
+const LEG_JOINTS: Array[String] = ["hr", "hl", "kr", "kl", "fr", "fl", "sink", "z", "wr", "wl", "tr", "tl"]
 
 var model: PackedScene  # another body with the same bones, instead of the woman
 var outfit := {}  # what she's wearing: part of the body -> item
@@ -177,6 +178,7 @@ var seated := 0.0  # how far down onto the log she is, 0 to 1; set by Player
 var rises := false  # and whether she's on her way up again
 var seat_high := 0.60  # her hips above the ground while she sits, or is about to
 var pastimes := Pastimes.new()
+var skater: Skater  # set by Player
 var sleepy := false  # head and shoulders hang
 var _wet := 0.0  # how far into swimming she is, 0 to 1
 var _prone := 0.0  # how flat she lies in the water
@@ -340,7 +342,7 @@ func animate(delta: float, speed: float, running: bool, yaw: float) -> void:
 	_surge = lerpf(_surge, clampf((speed - _going) / maxf(delta, 0.001), -6.0, 6.0), 1.0 - exp(-9.0 * delta))
 	_going = speed
 
-	pastimes.think(self, delta, model == null and speed < 0.05 and _action == "" and (seated >= 1.0 or not sitting) and not (fishing or airborne or swimming or holding_food or _wet > 0.0))
+	pastimes.think(self, delta, model == null and speed < 0.05 and _action == "" and (seated >= 1.0 or not sitting) and not (fishing or _skates() or airborne or swimming or holding_food or _wet > 0.0))
 	var target := _moving_pose(delta, speed, running)
 	pastimes.shape(target, _time)
 	var snap := 15.0
@@ -368,10 +370,18 @@ func animate(delta: float, speed: float, running: bool, yaw: float) -> void:
 		_blink = randf_range(1.8, 4.5)
 	# Her whole body leans into a turn, into setting off and back against stopping.
 	var tilt := Vector3(clampf(_surge * 0.030, -0.13, 0.15), 0.0, clampf(_turn * 0.038 * minf(speed, 1.4), -0.30, 0.30))
+	if skater:
+		skater.much = move_toward(skater.much, 1.0 if skater.on else 0.0, delta * 5.0)
+		tilt.z = lerpf(tilt.z, skater.lean(), skater.much)
 	if not _afloat(delta, speed, running):
+		_woman.position.y = move_toward(_woman.position.y, Skater.BLADE if outfit.get("feet", "") == "ice_skates" else 0.0, delta * 0.5)
 		_woman.rotation = _woman.rotation.lerp(tilt * (0.4 if airborne else 1.0), 1.0 - exp(-10.0 * delta))
 	_woman.bend(self, _springy(delta, speed), delta, clampf(speed, 0.0, 1.0), _blink < 0.0)
 	gear.swing(delta)
+
+
+func _skates() -> bool:
+	return skater != null and skater.much > 0.0
 
 
 ## Lays her on the water, chest at the surface. False when she's out of it.
@@ -488,7 +498,7 @@ func _springy(delta: float, speed: float) -> Dictionary:
 	var bend := maxf(_give, 0.0) + minf(_give, 0.0) * 0.4
 	hips -= bend * 0.30
 	# Standing, both feet stay where they are on the ground whatever the rest of her does.
-	var stands := 0.0 if airborne or swimming or sitting else 1.0 - smoothstep(0.0, 0.3, speed)
+	var stands := 0.0 if airborne or swimming or sitting or _skates() else 1.0 - smoothstep(0.0, 0.3, speed)
 	var height: float = STANDS - p["sink"] - bend * 0.30
 	for k: String in ["r", "l"]:
 		var z: float = p["f" + k] - p["z"]
@@ -618,7 +628,7 @@ func _moving_pose(delta: float, speed: float, running: bool) -> Dictionary:
 	var before := _stride
 	if speed > 0.03:
 		_stride += TAU * delta / float(g["time"])
-	if go > 0.5 and not airborne and not swimming and floorf(before / PI + 0.5) != floorf(_stride / PI + 0.5):
+	if go > 0.5 and not airborne and not swimming and not _skates() and floorf(before / PI + 0.5) != floorf(_stride / PI + 0.5):
 		landed_on = "r" if posmod(floori(_stride / PI + 0.5), 2) == 1 else "l"
 		footstep.emit(running)
 		gear.step(running)
@@ -678,6 +688,9 @@ func _moving_pose(delta: float, speed: float, running: bool) -> Dictionary:
 		p["look"] *= 0.4
 	if airborne:
 		_air_pose(p)
+	if _skates():
+		skater.shape(p, self)
+		hips *= 1.0 - skater.much
 	if sitting:
 		_sit_pose(p)
 	if _wet > 0.0:

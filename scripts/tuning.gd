@@ -39,6 +39,7 @@ const SLIDERS: Array[Array] = [
 	["fire_burn", "Campfire burns wood", 0.0, 1.0, 0.1, "x", 0.2],
 	["torch_life", "A torch burns for", 10.0, 1200.0, 10.0, "s", 240.0],
 	["walk_speed", "Walking speed", 0.3, 4.0, 0.1, "x", 1.0],
+	["skate_speed", "Ice skating speed", 0.3, 3.0, 0.1, "x", 1.0],
 	["run_speed", "Running speed", 1.0, 4.0, 0.1, "x", 1.7],
 	["swim_speed", "Swimming speed", 0.5, 8.0, 0.1, "", 2.0],
 	["game_speed", "Whole game speed", 0.2, 5.0, 0.1, "x", 1.0],

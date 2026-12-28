@@ -32,6 +32,7 @@ var _tail_speed := Vector2.ZERO
 var _hips_y := 0.93
 var _thighs := {"r": 0.0, "l": 0.0}
 var outfit := {}
+var _blades: Array[MeshInstance3D] = []  # of her ice skates
 
 
 func _ready() -> void:
@@ -109,12 +110,32 @@ func wear(clothes: Dictionary) -> void:
 		shown.append("arms")
 	if legs == "shorts":
 		shown.append("legs")
+	if feet == "ice_skates":  # her boots, with blades under them
+		shown.append("leather_boots")
+		_fix_blades()
 	if feet == "linen_shoes":  # they're low
 		shown.append("ankles")
 	if outfit.has("back"):  # the straps lie closely over whatever is under them
 		shown.append_array([outfit["back"], STRAPS[body]])
 	for mesh: Node3D in _bones.find_children("*", "MeshInstance3D", true, false):
 		mesh.visible = String(mesh.name) in shown
+	for each in _blades:
+		each.visible = feet == "ice_skates"
+
+
+func _fix_blades() -> void:
+	if not _blades.is_empty():
+		return
+	for k: String in ["r", "l"]:
+		var under := BoneAttachment3D.new()
+		_bones.add_child(under)
+		under.bone_name = "foot_" + k
+		var blade := MeshInstance3D.new()
+		blade.mesh = HeldTool.mesh("skate_blade")
+		var bone := _bones.get_bone_global_rest(_index["foot_" + k])
+		blade.transform = bone.affine_inverse() * Transform3D(Basis(Vector3.UP, 0.10 * (1.0 if k == "l" else -1.0)), Vector3(bone.origin.x, 0.004, bone.origin.z + 0.035))
+		under.add_child(blade)
+		_blades.append(blade)
 
 
 static var _garments := {}
@@ -181,7 +202,7 @@ func bend(who: Camper, pose: Dictionary, delta: float, speed: float, blink: bool
 	var tall := {}
 	for k: String in ["r", "l"]:
 		var side := -1.0 if k == "r" else 1.0
-		var open := _turn(0, side * 0.10, side * (0.025 - float(pose["in"])) - float(pose["x"]) / 0.845)
+		var open := _turn(0, side * (0.10 + float(pose["t" + k])), side * (0.025 - float(pose["in"]) + float(pose["w" + k])) - float(pose["x"]) / 0.845)
 		var thigh := open * _turn(pose["h" + k])
 		var shin := open * _turn(pose["h" + k] + pose["k" + k])
 		legs[k] = [thigh, shin, open]
