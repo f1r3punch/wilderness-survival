@@ -117,6 +117,8 @@ Birds, wind, waterfall, river, pond, campfire, faint crickets, footsteps for eac
 
 ## Next
 
+**New backpacks, waiting for the user's yes (2026-12-27).** `tools/blender/make_packs.py -- packs.blend` makes a new hide pack and linen pack, both as big as the leather one, and nine little trinkets (three for each pack; each is its own object, hung from its origin, with the pack's name in `pack`). The user was shown pictures; nothing is in the game yet. After the yes: put them in `models/camper.glb` in place of the old two, give the trinkets a swing in `gear.gd`, set `DEEP` for both packs there, and make their menu pictures again. Check the speed too: each pack is about 20,000 triangles, against 3,000 for the old ones.
+
 **The camp journal (2026-12-27).** The user asked for the crafting menu to look like the book in The Forest and chose: a big book on the screen, a handmade camp journal, for the Make menu and the crafting table only, with the game still running. It replaced the old list with its All button. Its sounds are ElevenLabs recordings the user picked from samples (`tools/sounds/book.py`), and so is lighting a wall candle (`gear.py`). Built and tested, not yet played by the user, not on GitHub and not tried on an iPad. Ask the user: do the pages turn at the right speed, and would they like a handwritten font (a free one would have to be downloaded)?
 
 **New balance (2026-12-27).** The user picked new numbers from the F1 menu: longer days (10 minutes) and seasons (10 days), slower hunger and thirst, more water per drink, and everything grows or comes back more slowly. Energy runs down half as fast as before, so a full bar still lasts three of the longer days, as the user chose. Not on GitHub yet.
