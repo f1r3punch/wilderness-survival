@@ -1,6 +1,6 @@
 class_name DayNight
 extends Node3D
-## The sky, the sun and the moon. A whole day takes 5 minutes: three and a half of daylight and one and a half of night.
+## The sky, the sun and the moon. A whole day takes 10 minutes: seven of daylight and three of night.
 ## One light does both jobs: it fades out at dusk and comes back up as the moon.
 
 signal night_fell

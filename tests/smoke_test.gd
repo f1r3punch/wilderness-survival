@@ -523,7 +523,7 @@ func _run() -> void:
 	Tuning.values["bleed_chance"] = 0.0  # chance has no place in a test; the healing part turns it on
 	Tuning.values["cold_drain"] = 0.0  # the same for the cold, and the weather below
 	# The rest of the test was written round these, whatever the game itself starts with.
-	Tuning.values.merge({"hits": 3.0, "drop_life": 600.0, "bear_speed": 6.0, "day_length": 1200.0, "bleed_drain": 20.0}, true)
+	Tuning.values.merge({"hits": 3.0, "cook_time": 2.0, "drop_life": 600.0, "bear_speed": 6.0, "day_length": 1200.0, "bleed_drain": 20.0}, true)
 	if part in ["camp", "moves"]:
 		# Start with what the gathering half would have collected.
 		for item in [["berries", 6], ["axe", 1], ["pickaxe", 1], ["stick", 6], ["stone", 6], ["wood", 4]]:
@@ -1167,7 +1167,7 @@ func _world() -> void:
 	await create_timer(1.6, true, false, true).timeout
 	_check(tree.alive, "regrow time and game speed sliders work")
 	_game.debug.reset()
-	_check(Tuning.num("food_drain") == 0.4 and Engine.time_scale == 1.0, "Reset puts everything back to normal")
+	_check(Tuning.num("food_drain") == Tuning.defaults()["food_drain"] and Engine.time_scale == 1.0, "Reset puts everything back to normal")
 	await _press(KEY_F1)
 
 
@@ -1689,6 +1689,11 @@ func _new_land() -> void:
 	_game.hunting.frozen = func() -> bool: return true
 	await _wait(0.3)
 	_check(not _game.hunting.gators.any(func(a: Gator) -> bool: return a.visible), "under the ice they sleep")
+	# A world from when seasons were 5 days: day 3 of a game begun in winter, late in the evening.
+	var old := {"time": 0.9, "began": 15, "weather": {"days": 17}}
+	SaveGame._keep_season(old)
+	var at: float = (old["weather"]["days"] + 0.9) / Tuning.num("season_days")
+	_check(int(at) == 3 and absf(at - 3.58) < 0.11 and old["weather"]["days"] - old["began"] == 2, "a world from when seasons were shorter keeps its season and its day")
 	# A world from before there were many lands.
 	var data := SaveGame._read(SaveGame.path)
 	data.erase("land")

@@ -288,7 +288,7 @@ func _still(mi: MeshInstance3D) -> bool:
 
 
 func save() -> Dictionary:
-	return {"days": day.days, "falling": falling, "strength": strength, "most": _most, "left": _left, "last": _last, "snow": snow, "wet": wet, "ice": ice}
+	return {"days": day.days, "each": Tuning.num("season_days"), "falling": falling, "strength": strength, "most": _most, "left": _left, "last": _last, "snow": snow, "wet": wet, "ice": ice}
 
 
 func restore(from: Dictionary) -> void:

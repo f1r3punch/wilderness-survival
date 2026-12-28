@@ -133,7 +133,26 @@ static func _read(from: String) -> Dictionary:
 	if file == null or file.get_length() < 8:
 		return {}
 	var data: Variant = file.get_var()
-	return data if data is Dictionary and data.get("version", 0) == VERSION else {}
+	if not data is Dictionary or data.get("version", 0) != VERSION:
+		return {}
+	_keep_season(data)
+	return data
+
+
+## Seasons may have become longer or shorter since the game was saved: moves the calendar so the world is just as far
+## through the same season, and still on the same day of its own. Seasons were 5 days before saves said how long.
+static func _keep_season(data: Dictionary) -> void:
+	var weather: Dictionary = data.get("weather", {})
+	var each: float = weather.get("each", 5.0)
+	var now := Tuning.num("season_days")
+	if weather.is_empty() or each == now:
+		return
+	var days: int = weather.get("days", 0)
+	var time := float(data.get("time", 0.0))
+	var to := roundi((days + time) / each * now - time)
+	weather["days"] = to
+	weather["each"] = now
+	data["began"] = int(data.get("began", 0)) + to - days
 
 
 ## Tools may have become less hardy since the game was saved: leaves a few uses rather than none.
