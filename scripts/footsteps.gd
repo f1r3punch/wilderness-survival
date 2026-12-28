@@ -148,6 +148,16 @@ func _burst(sort: String, at: Vector3, much := 1.0, way := Vector3.UP) -> void:
 	last = sort
 
 
+## Splashes and rings round her as she swims: one stroke, or `hard` 1 for falling in.
+func swim(hard: float) -> void:
+	_turn += 1
+	var way := Vector3(sin(player.body.rotation.y), 0, cos(player.body.rotation.y))
+	var at := Vector3(player.position.x, Terrain.WATER_LEVEL, player.position.z) + way * (0.0 if hard > 0.9 else 0.35)
+	if hard > 0.3:
+		_burst("drops", at + Vector3(0, 0.04, 0), hard)
+	_burst("ring", at + Vector3(0, 0.03, 0))
+
+
 ## One foot comes down. `ground` is from Player.ground_kind().
 func step(ground: String, running: bool, side: String) -> void:
 	_turn += 1

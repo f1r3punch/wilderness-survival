@@ -12,6 +12,8 @@ A cosy forest survival game made in Godot 4.8.
 | --- | --- |
 | W A S D / arrows | Walk |
 | Shift | Run (uses food and water 1.5x as fast) |
+| (walk into deep water) | Swim; hold Shift for a front crawl, let go of the keys to stay afloat |
+| F at a log by the campfire | Sit down and rest; F, or walking off, gets her up |
 | Space, or the Jump button on the iPad | Jump over logs, stumps and small rocks, or up onto low things |
 | F | Pick up (hold to keep gathering), harvest, chop, mine, fish, cook, drink, dig, plant, water, trade, use the crafting table, furnace and repair bench |
 | 1 to 8 | Hold a hotbar item |
@@ -38,13 +40,13 @@ The game opens on the main menu: Continue, Worlds, Sound, Controls and Quit, ove
 1. Pick up loose sticks and stones near camp.
 2. Press C and make a stone axe (3 sticks, 2 stones) and a pickaxe (3 sticks, 3 stones).
 3. Chop trees, then pick the logs and sticks up off the ground. Mine boulders and pick up their stones the same way. Everything (trees, boulders, loose sticks and stones) comes back after 10 minutes.
-4. Make a fishing pole (4 sticks, 1 wood), stand by the pond, press F to cast, and press F again when the "!" appears.
+4. Make a fishing pole (4 sticks, 1 wood) at a crafting table, stand by the pond, press F to cast, and press F again when the "!" appears.
 5. Cook at the campfire: 1 raw fish, or 5 berries. Put on up to 10 things at once (the All button fills it). You can walk away: finished food waits by the fire, never burns, and F picks it all up. Stay by the open panel and it goes straight into your backpack. If the fire goes out, cooking pauses.
 6. Eat to keep your food bar up, and drink with F to keep your water bar up. If either is empty you walk slowly and lose health. With both over 40% you slowly heal.
 7. At zero health you collapse and wake at your newest tent (or the campfire). You keep tools and packed tents, but your food and materials stay in a sack where you fell. It's marked on the map for 2 minutes, then it's gone.
-8. Make a tent (6 sticks, 8 wood), hold it, point with the mouse and press F. Green means it fits.
+8. Make a tent (6 sticks, 8 wood) at a crafting table, hold it, point with the mouse and press F. Green means it fits.
 9. Hunt bunnies with the spear (2 hits; every animal shows a health bar once struck). Running scares them; walking straight up leaves just enough time to stab, or throw from further away. Cook the meat.
-10. The campfire burns wood: a full fire lasts 8 minutes and each log adds 2. If it goes out you can't cook until you add wood (F at the fire, or F with wood in hand).
+10. The campfire burns wood: a full fire lasts 8 minutes and each log adds 2. If it goes out you can't cook until you add wood (F at the fire, or F with wood in hand). Wood in a chest within 15 metres counts too.
 11. Make a bow (5 sticks, 1 wood) and arrows (2 sticks, 1 stone and 1 feather make 4). Each arrow works once. The number on the bow is how many are left.
 12. Deer live in the outer woods, most of them in a flower meadow (south-east of camp in the first land). They hear you from far away. It takes 4 hits to get a deer, which leaves 3 venison and a hide.
 13. A bear lives in a rock cave (north-east of camp in the first land). Come close and it stands up and roars: run! A bite takes 50 health. If you shoot it, it gets angry and chases you anywhere until you're far away, at camp or under your own roof; shoot again and it comes back. Eight hits kill it (a bar shows how it's doing) and it leaves 4 steaks and 2 hides. Another moves in after 10 minutes. If it knocks you out, your things wait in a sack where you fell.
@@ -54,7 +56,7 @@ The game opens on the main menu: Continue, Worlds, Sound, Controls and Quit, ove
 17. Crafting and cooking also use what is in any chest within 15 metres (about six floor pieces). Your backpack is used first, then the nearest chest.
 
 18. The trader's stall is out in the woods; a faint dirt road leads there from camp. The trader buys only: rabbit and turkey meat 1 coin, steak 2, venison 3, fur 1, wolf pelt 3, hide 4, fish 1, carrots and potatoes 2, pumpkins 3. He sells any seeds for 5 and iron ore for 15. He no longer sells logs, sticks or stone. "All" sells every full lot at once.
-19. Farming: make a hoe (4 sticks, 2 stones) and a watering can (3 wood, 1 stone). Hold the hoe and press F to plow soil nearly anywhere; the ground levels itself. New squares click onto the sides of a field with no gaps. The first square lines up with a nearby house, and R turns it. At empty soil, a row of seed packets lets you choose what to plant; then press F. Fill the can at the pond or river (10 waterings), hold it and press F to water. A plant takes 5 minutes to grow and needs water twice; a blue drop above it means it's thirsty. Dry plants wait, they never die. Picking a plant also gives 1 to 3 of its seeds back, by chance. X removes empty soil; with the hoe in hand it digs up a plant too and gives the seeds back.
+19. Farming: make a hoe (4 sticks, 2 stones) and, at a crafting table, a watering can (3 wood, 1 stone). Hold the hoe and press F to plow soil nearly anywhere; the ground levels itself. New squares click onto the sides of a field with no gaps. The first square lines up with a nearby house, and R turns it. At empty soil, a row of seed packets lets you choose what to plant; then press F. Fill the can at the pond or river (10 waterings), hold it and press F to water. A plant takes 5 minutes to grow and needs water twice; a blue drop above it means it's thirsty. Dry plants wait, they never die. Picking a plant also gives 1 to 3 of its seeds back, by chance. X removes empty soil; with the hoe in hand it digs up a plant too and gives the seeds back.
 20. Vegetables can be eaten raw, sold, or cooked (baked potato, roast pumpkin, vegetable stew).
 21. Crows come for vegetables that are well grown. You have about 12 seconds to run at one before it eats the plant. A scarecrow (5 sticks, 2 wood, 2 fur, under Structures) keeps them 9 metres away.
 22. Wild turkeys live in small flocks. They take 2 hits, leave meat and feathers, and fly off when frightened.
@@ -77,22 +79,26 @@ The game saves by itself every 10 seconds and when it is closed. Menu, then Star
 31. The forest has eleven kinds of tree: firs, pines, oaks, a maple, birches, willows by the water and a few dead ones. All give the same wood.
 
 32. Torch: 2 sticks and 1 fur or cotton. It lights the dark for 4 minutes, in your hand or stood in the ground, and wolves are afraid of it (the bear isn't).
-33. A bite sometimes makes you bleed (35 in 100): health drains for about 30 seconds and then it stops by itself. A bandage (1 linen makes 2) stops it at once. Under a quarter of your health the screen goes red at the edges and beats like a heart.
+33. A bite sometimes makes you bleed (35 in 100): health drains for about 30 seconds and then it stops by itself. A bandage (2 herbs make 2) stops it at once. Under a quarter of your health the screen goes red at the edges and beats like a heart.
 34. Healing herbs are the pink flowers in the woods. 3 herbs and 2 berries make a potion in a cauldron, which gives back 50 health. A bandage only stops bleeding. The trader sells bandages for 15 and potions for 20.
-35. Cotton grows from seeds like the vegetables. The loom (6 wood, 6 sticks, under Workshop) turns 2 cotton into 1 linen, and sews linen into a shirt (3), trousers (3) and shoes (2).
+35. Cotton grows from seeds like the vegetables. The loom (6 wood, 6 sticks, under Workshop) turns 2 cotton into 1 linen. The crafting table makes linen into a shirt (3), trousers (3) and shoes (2).
 36. Everyone starts in an old T-shirt and shorts, barefoot. The backpack shows you and what you wear. Full linen makes bites hurt 20% less, bleeding 40% less likely, and keeps you much warmer. Clothes wear out after about 12 bites; the repair bench mends them.
 37. Seasons: spring, summer, autumn, winter, 5 days each, shown beside the bars. It rains in the first three (rain waters your crops) and snows in winter. The fourth bar is warmth. Cold nights, rain, snow and winter drain it; the campfire, linen clothes, a roof and a torch help. At zero you slow down and lose health.
 38. In winter the pond freezes: you can walk on it, but not fish or drink there. The river still runs. Berries and vegetables don't grow until spring.
-39. You start without a backpack, with only the eight places at the bottom. A small backpack (2 hide and 2 sticks, in the Make menu) adds 12, a linen one (4 linen, at the loom) adds 18, and a leather one (tanning rack) adds 24. Backpacks never wear out, and only come off when everything fits without them.
-40. The tanning rack (6 sticks, 4 wood) turns a hide and a wood into leather, and sews a jacket (3 leather, 1 linen), trousers (3 and 1), boots (2 and 1) and the leather backpack (4 and 2). Leather is warmer and tougher than linen.
-41. The cauldron (2 iron, 6 stone, 3 sticks) brews potions. More recipes can go there later.
-42. The cozy carpet (4 linen) lies on a wooden floor, and furniture can stand on it.
+39. You start without a backpack, with only the eight places at the bottom. A small backpack (2 hide and 2 sticks) adds 12, a linen one (4 linen) adds 18, and a leather one (4 leather, 2 linen) adds 24. All three are made at the crafting table. Backpacks never wear out, and only come off when everything fits without them.
+40. The tanning rack (6 sticks, 4 wood) turns a hide and a wood into leather. The crafting table makes it into a jacket (3 leather, 1 linen), trousers (3 and 1) and boots (2 and 1). Leather is warmer and tougher than linen.
+41. The cauldron (2 iron, 6 stone, 3 sticks) brews potions. It has its own fire that burns wood, like the campfire, and takes it from chests too. More recipes can go there later.
+42. The cozy carpet (4 linen, at the crafting table) lies on a wooden floor, and furniture can stand on it.
 43. Wall candles (1 log, 1 stick and 1 fur or cotton make two; under House) hang on any wall of a house, on the side you're standing. They light the room at night.
 44. The tools in your hotbar show on you: spear and bow crossed on your back, axe and pickaxe at your hips. The one in your hand leaves its place.
 45. Fish jump in the pond and under the waterfall now and then.
-46. Every new game makes a new land: the lake, river, waterfall, trader, bear's cave, iron and meadows are somewhere else each time. It has twice the ground of the first one, and a lake with four times the water. Games saved before this keep the first land and its pond.
+46. Every new game makes a new land: the lake, river, waterfall, trader, bear's cave, iron and meadows are somewhere else each time. It has twice the ground of the first one, and a big lake with a pier. Lands from before 2026-12-27 keep their smaller lake without one. Games saved before this keep the first land and its pond.
 47. Three alligators live in the lake of every new land. They float with their eyes and back showing, and sometimes lie in the sun on the bank. Come close and one opens its jaws and hisses: step back a few steps and it lets you be. Stay, and it lunges for 30 health. Six hits with a spear or arrows beat it, for 2 steaks and 2 hides, which wash up at the water's edge. Another moves in after 10 minutes. In winter they sleep under the ice.
 48. When you change tools, she puts the old one back on her back or belt and reaches for the new one. Swinging, throwing or eating right away doesn't wait for it.
+49. The lake of a new game holds twice the water it used to, and a small pier runs out from camp's side. Fish bite sooner there, and alligators can't reach you on it.
+50. You can swim. Tools are put away while you do, and the water chills you. An alligator that spots a swimmer hisses first, then comes after them: head for the shore or the pier right away and you nearly always get out. Dawdling far out gets you bitten.
+51. The fifth bar is energy. It runs down very slowly (about three days from full; running and swimming use more). When it's empty she yawns, walks slower, can't run, and the screen goes dark now and then like heavy eyelids. It never hurts her. Sitting on a log by the campfire fills it in about half a minute, and a night's sleep fills it completely.
+52. Below 35% food her stomach growls, and below 35% water her mouth sounds dry, now and then until she eats or drinks.
 
 ## Direction
 
@@ -110,11 +116,15 @@ Birds, wind, waterfall, river, pond, campfire, faint crickets, footsteps for eac
 
 **Pick the candle sound.** Lighting a wall candle is silent until the user picks one of two on `tools/sounds/samples/more.html` (made by `tools/sounds/gear.py -- samples`; not in Git). Put the pick in `PICKED` in `gear.py`, run it with `-- use`, then import.
 
+**Lake, pier, swimming, energy (2026-12-27).** Built and tested, not yet played by the user, not on GitHub and not tried on an iPad. Ask the user:
+- Does energy run down at the right speed? "Energy drain" and "Energy from sitting" are under F1, in the Energy group; "Energy now" sets the bar. "Swimming speed" is there too.
+- Are the alligators, belly, dry mouth and swimming sounds too loud, too quiet or too often?
+- Is it fair how alligators chase swimmers?
+
 **Gear and zip sounds (2026-12-27).** Cut from four recordings the user gave (`MyCustomSoundPack` in their Downloads) by `tools/sounds/foley.py`: the backpack rustles with each step, belt tools clink when they really knock against her, the spear and bow straps jingle, everything rattles on landing and settles when she stops, and the backpack zips open and shut. All quieter when walking than running. Volume: `gear_volume` under F1. `Sounds.rattle()` plays them. Ask the user: too loud, too quiet or too busy?
 
 **New lands, alligators and drawing tools (2026-12-27).** Built and tested, not yet played by the user, not on GitHub and not tried on an iPad:
 - Ask the user: is the bigger land too far to walk? Are three alligators, and their bite, about right? (Both sliders are under F1: `gator_bite`, `gator_return`.) Is changing tools quick enough?
-- The alligator borrows the bear's growl and a thud. It needs a hiss and a snap of its own (`gator_hiss`, `gator_snap`): make samples with ElevenLabs only after the user says yes to spending the credits.
 
 **A livelier forest (2026-12-27).** Built and tested, not yet played by the user, and not on GitHub or tried on an iPad:
 - Walking is a real stroll at about half the old speed (`WALK` in `player.gd`), copied from a video the user chose: straight front leg, heel first, arms low and loose. Running is as fast as before.
@@ -210,6 +220,8 @@ Carved wood and cream, set in `scripts/look.gd`. Health, food and water sit top 
 ## For Claude
 
 - `scripts/land.gd` lays out the world from one number, saved with the game: the same number must always give the same land. Number 0 is the first, hand-made land, used by old saves and behind the main menu, and must never change. `Land.lay()` sets the places in `Terrain`, `Scenery`, `Trader`, `Player` and `WorldMap` before the ground is made. Changing how `_plan()` rolls its dice moves things in games people have already saved, so add new places at the end. The `land` part of the test checks this and the alligators.
+- Lands with a number over `Land.MIDDLE` get the big lake and the pier (`scripts/pier.gd`: `SPOT`, `WAY`, `Pier.on()`); every other number must stay as it was.
+- Swimming is in `player.gd` (`swimming`, `water_deep()`) and `camper.gd` (`_afloat()` lays her on the water, `_swim_pose()` has the breaststroke, front crawl and treading water). `Terrain.swims_at()` tells the lake where she is, or foam would cover her. Sitting is `sit()`/`stand()` in `player.gd` and `Campfire.SEATS`. Energy is `_tire()` in `main.gd`, the eyelids are `_blink()` in `vitals.gd`. The `lake` part of the test checks all of it.
 - `scripts/gator.gd` is the alligator, built in code. Its skin in the water is drawn just before the water, or foam covers it; on land it wears a solid one, or it has no shadow.
 - Taking tools out and putting them away: `TAKEN` in `gear.gd` (which hand, where it grabs), `TAKES` in `camper.gd` (her movement), `reaching()` and `_reach()` bring the hand to the tool, and `player.gd` (`hold`, `_swaps`) keeps the order. See it with `preview.gd`: `25 take spear bow iron_axe iron_pickaxe`, or `put`.
 - `scripts/gear.gd`: something new to wear, like a charm, is one call to `hang()` with a spot in `SPOTS`. Each thing is a weight on a short string, and the backpack has its own bone (`pack`, added by `woman.gd` as the game loads). `scripts/ambience.gd` switches each effect off when its season, hour or weather isn't on. The house slot `wall` in `structure.gd` is for things that hang on walls. The `effects` part of the test checks all this. When running test parts side by side, give each its own folder, or their saved games clash.
@@ -240,7 +252,7 @@ Carved wood and cream, set in `scripts/look.gd`. Health, food and water sit top 
 - **Keeping it quick:** the slow part is drawing, not the scripts. Every separate piece is drawn again for each shadow, so after building something with `Make.part()`, call `Make.bundle()` on it: it joins the pieces under each joint. Join shapes with `Make.merged()`, never `SurfaceTool.append_from()` or `get_mesh_arrays()` during play: those wait for the graphics card, a whole frame for each shape. Anything new that animals or rocks leave goes in `Pickup.prepare()` if it uses `_heap()`. Two shadow bands instead of four was tried and only made shadows blurry.
 - `scripts/world_map.gd` is both maps and the fog; the uncovered area is saved.
 - Automatic play test (saves screenshots):
-  `godot --path . -s res://tests/smoke_test.gd -- <screenshot folder> [gather|camp|world|moves|sound|survive|discard|wild|bear|house|save|farm|trader|birds|wolves|iron|touch --touch|farmtouch --touch|irontouch --touch|night|torch|heal|cotton|clothes|weather|winter|packs|stuck|effects|land]`  (add `--audio-driver Dummy` before `-s`, not after the `--`, so tests stay silent; run the parts side by side, about four at a time, to save time)
+  `godot --path . -s res://tests/smoke_test.gd -- <screenshot folder> [gather|camp|world|moves|sound|survive|discard|wild|bear|house|save|farm|trader|birds|wolves|iron|touch --touch|farmtouch --touch|irontouch --touch|night|torch|heal|cotton|clothes|weather|winter|packs|stuck|effects|land|lake]`  (add `--audio-driver Dummy` before `-s`, not after the `--`, so tests stay silent; run the parts side by side, about four at a time, to save time)
 
 ## Discarding items (added 2026-12-25)
 - Drag an item out of the hotbar (any time) or the open backpack to drop the whole stack in front of you. F picks it up again.

@@ -88,6 +88,8 @@ func _paint_land() -> Image:
 			var c := terrain._color(x, z)
 			if terrain.pond_distance(x, z) < Terrain.POND_RADIUS or terrain.in_river(x, z, 0.0):
 				c = Color(0.27, 0.55, 0.76)
+				if Pier.on(x, z, 0.4):
+					c = Color(0.56, 0.38, 0.22)
 			elif terrain.road_distance(x, z) < 0.9:
 				c = Color(0.73, 0.57, 0.34)  # a little clearer than on the ground
 			image.set_pixel(i, j, c)

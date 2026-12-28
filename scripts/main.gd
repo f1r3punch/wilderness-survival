@@ -33,6 +33,11 @@ var thirst := 100.0
 var _unzipped := false  # the backpack
 var bleeding := 0.0  # seconds of it left
 var warmth := 100.0
+var energy := 100.0
+var tired := false  # it ran out, and she hasn't rested enough since
+var _yawn_wait := 0.0
+var _belly_wait := 0.0  # seconds until her stomach growls again, while she's hungry
+var _mouth_wait := 0.0
 var _cold_hint := 0.0  # seconds until it may be mentioned again
 var _breath_wait := 2.0
 var _mending := 0.0  # health still on its way from a potion
@@ -54,6 +59,9 @@ const TURN_SPEED := 2.2  # radians a second
 const SLEEP_HUNGER := 12.0  # what a night in bed costs
 const SLEEP_THIRST := 15.0
 const CHEST_RANGE := 15.0  # crafting can use what is in chests this close
+const ENERGY_PER_SECOND := 100.0 / 900.0  # a full bar lasts three days
+const RESTED := 20.0  # energy at which she can run again after being worn out
+const PECKISH := 35.0  # food or water below which she can be heard to need it
 const TORCH_WARMS := 2.5  # how close a torch has to be to feel it
 const TORCH_HEAT := 0.5  # warmth it gives a second
 var _zoom := 1.0
@@ -157,8 +165,6 @@ func _ready() -> void:
 	hunting.torches = _burning_torches
 	hunting.wolf_bit.connect(func(by: Wolf) -> void: _bitten(by, "wolf_bite", "wolves"))
 	hunting.noise.connect(func(what: String, at: Vector3, volume: float, reach: float) -> void:
-		if not sounds.has(what):  # the alligator's own sounds, until some are picked
-			what = {"gator_hiss": "growl", "gator_snap": "thud"}.get(what, what)
 		sounds.play(what, at, volume, 0.08, "Effects", reach))
 	hunting.stepped.connect(func(what: String, at: Vector3, volume: float) -> void:
 		if sounds.has(what):
@@ -167,7 +173,7 @@ func _ready() -> void:
 	hunting.bear.bit.connect(func() -> void: _bitten())
 	hunting.bear.beaten.connect(func() -> void: hud.message("You beat the bear!"))
 	hunting.frozen = weather.frozen
-	hunting.gator_warned.connect(func() -> void: hud.message("An alligator! Step back from the water!"))
+	hunting.gator_warned.connect(func() -> void: hud.message("An alligator! Swim to the shore, quick!" if player.swimming else "An alligator! Step back from the water!"))
 	hunting.gator_bit.connect(func(by: Gator) -> void: _bitten(by, "gator_bite", "alligator"))
 	hunting.gator_beaten.connect(func() -> void: hud.message("You beat the alligator!"))
 	hunting.landed.connect(func(at: Vector3) -> void: sounds.play("thud", at, -5.0))
@@ -220,6 +226,12 @@ func _ready() -> void:
 	player.landed.connect(sounds.landing)
 	player.body.rattled.connect(sounds.rattle)
 	player.drew.connect(func() -> void: sounds.maybe("gear_draw", Vector3.INF, -15.0))
+	player.dove.connect(func() -> void:
+		sounds.play("swim_in", player.position, -5.0)
+		footsteps.swim(1.0))
+	player.stroked.connect(func(kind: String) -> void:
+		sounds.play("tread" if kind == "tread" else "swim", player.position, {"tread": -13.0, "breast": -8.0, "crawl": -6.0}[kind], 0.08)
+		footsteps.swim({"tread": 0.1, "breast": 0.25, "crawl": 0.5}[kind]))
 	player.may_jump = func() -> bool: return not (hud.menu_open() or settings.is_open())
 	fishing.bite.connect(func() -> void: sounds.play("bite", fishing.bobber_position(), -4.0))
 
@@ -359,7 +371,12 @@ func held_item() -> String:
 
 ## What sort of tool is in hand, stone or iron: "axe", "bow" and so on, or "".
 func held_kind() -> String:
-	return Items.kind_of(held_item())
+	return "" if hands_full() else Items.kind_of(held_item())
+
+
+## Swimming or sitting down: whatever she had in her hand is put away.
+func hands_full() -> bool:
+	return player.swimming or player.sitting
 
 
 ## The arrow the bow would shoot now: iron ones first.
@@ -415,14 +432,16 @@ func _process(delta: float) -> void:
 	hud.set_hunger(hunger)
 	thirst = maxf(thirst - THIRST_PER_SECOND * Tuning.num("water_drain") * Tuning.times("needs") * effort * delta, 0.0)
 	hud.set_thirst(thirst)
+	_tire(delta)
+	_body_sounds(delta)
 	_keep_warm(delta)
 	_update_health(delta)
 	if dead:
 		return
-	player.speed_scale = (0.6 if hunger <= 0.0 or thirst <= 0.0 or warmth <= 0.0 else 1.0) * Tuning.num("walk_speed")
-	player.hold(held_item(), inventory.in_hotbar(player._held_id))
+	player.speed_scale = (0.6 if hunger <= 0.0 or thirst <= 0.0 or warmth <= 0.0 else 1.0) * (0.65 if tired else 1.0) * Tuning.num("walk_speed")
+	player.hold("" if hands_full() else held_item(), inventory.in_hotbar(player._held_id))
 	_zip()
-	player.show_gear(inventory.on_show(hud.selected))
+	player.show_gear(inventory.on_show(-1 if hands_full() else hud.selected))
 	hud.set_fuel(campfire.fuel)
 	if hud.station_open() == "cauldron":
 		var brewer := builder.usable(player.position)
@@ -430,7 +449,7 @@ func _process(delta: float) -> void:
 	var pointer := aim_point()
 	var above := _camera.position - pointer
 	builder.sight = Vector3.ZERO if touch or _aim_override != Vector3.INF or above.y < 1.0 else Vector3(above.x, 0, above.z) / above.y
-	builder.preview(held_item() if Items.is_structure(held_item()) and not hud.menu_open() else "", pointer)
+	builder.preview(held_item() if Items.is_structure(held_item()) and not hud.menu_open() and not hands_full() else "", pointer)
 	farm.preview(held_kind() == "hoe" and not hud.menu_open(), aim_point())
 	if held_kind() == "spear" and _spear_hint:
 		_spear_hint = false
@@ -468,6 +487,78 @@ func _process(delta: float) -> void:
 		interact()
 
 
+## Being up and about wears her out, slowly; running and swimming a bit faster. Sitting down brings it back.
+func _tire(delta: float) -> void:
+	if player.sitting:
+		energy = minf(energy + Tuning.num("energy_rest") * delta, 100.0)
+	else:
+		var effort := 1.6 if player.running else 1.0
+		if player.swimming:
+			effort *= 1.5
+		energy = maxf(energy - ENERGY_PER_SECOND * Tuning.num("energy_drain") * Tuning.times("needs") * effort * delta, 0.0)
+	if energy <= 0.0 and not tired:
+		tired = true
+		_yawn_wait = 0.0
+		hud.message("You're worn out! Sit on a log by the campfire, or sleep.")
+	elif tired and energy >= RESTED:
+		tired = false
+		hud.message("That's better. You can run again.")
+	player.tired = tired
+	player.body.sleepy = energy < Vitals.SLEEPY
+	hud.set_energy(energy)
+	if energy < Vitals.SLEEPY:
+		_yawn_wait -= delta
+		if _yawn_wait <= 0.0 and not player.swimming and not player.sitting and not player.running and not player.body.acting() and fishing.state == Fishing.State.IDLE and _busy <= 0.0:
+			_yawn_wait = randf_range(16.0, 28.0)
+			player.play("yawn")
+
+
+## Her stomach growls when she's hungry and her mouth sounds dry when she's thirsty, now and then until she eats or drinks.
+func _body_sounds(delta: float) -> void:
+	if hunger >= PECKISH:
+		_belly_wait = 0.0
+	else:
+		_belly_wait -= delta
+		if _belly_wait <= 0.0:
+			_belly_wait = randf_range(35.0, 55.0) * lerpf(0.6, 1.0, hunger / PECKISH)
+			sounds.play("belly", Vector3.INF, -7.0, 0.08)
+	if thirst >= PECKISH:
+		_mouth_wait = 1.5  # never both at once
+	else:
+		_mouth_wait -= delta
+		if _mouth_wait <= 0.0:
+			_mouth_wait = randf_range(35.0, 55.0) * lerpf(0.6, 1.0, thirst / PECKISH)
+			sounds.play("dry_mouth", Vector3.INF, -7.0, 0.06)
+
+
+func sit_down() -> void:
+	var seat := campfire.seat_near(player.position)
+	if seat.is_empty() or _busy > 0.0:
+		return
+	if hunting.chased():
+		hud.message("You can't rest with danger so close!")
+		return
+	var at: Vector3 = seat[0]
+	at.y = _terrain.height(at.x, at.z)
+	player.sit(at, seat[1])
+	sounds.either("clothes", "pick_berries", player.position, -14.0)
+
+
+## Is she beside a log, and turned to it rather than to the fire?
+func _by_seat(here: Vector3) -> bool:
+	var seat := campfire.seat_near(here)
+	if seat.is_empty():
+		return false
+	var fire := Vector2(campfire.position.x - here.x, campfire.position.z - here.z)
+	var log_ := Vector2(seat[0].x - here.x, seat[0].z - here.z)
+	if fire.length() > Vector2(campfire.position.x - seat[0].x, campfire.position.z - seat[0].z).length() - 0.1:
+		return true  # behind it or at its end
+	if log_.length() > 0.7:  # between the two, it's the fire unless she's right at the log
+		return false
+	var facing := Vector2(sin(player.body.rotation.y), cos(player.body.rotation.y))
+	return facing.dot(log_.normalized()) > facing.dot(fire.normalized())
+
+
 ## Hunger and thirst hurt once their bars are empty; being well fed and watered heals.
 func _update_health(delta: float) -> void:
 	var empty := int(hunger <= 0.0) + int(thirst <= 0.0) + int(warmth <= 0.0)
@@ -491,6 +582,8 @@ func _update_health(delta: float) -> void:
 ## How cold it is for her, from the weather, less her clothes, a roof and a torch. Below 0 is cosy.
 func chill() -> float:
 	var much := weather.cold() - inventory.clothes_give("warm")
+	if player.swimming:
+		much += 22.0
 	if builder.indoors(player.position):
 		much -= 25.0 + weather.strength * 10.0
 	if _by_torch():
@@ -565,6 +658,7 @@ func _bitten(by: Animal = hunting.bear, how_hard := "bear_bite", who := "bear") 
 	hud.flash()
 	hud.close_menus()
 	sounds.play("body_hit", player.position, -1.0)
+	player.off_seat()
 	var away := (player.position - by.position) * Vector3(1, 0, 1)
 	player.velocity += away.normalized() * (11.0 if who == "bear" else 7.0)
 	player.play("hurt")
@@ -673,6 +767,7 @@ func _swap(scene: String, words: String) -> void:
 ## where the camper fell, shown on the map for a couple of minutes.
 func _pass_out(knocked_by := "") -> void:
 	dead = true
+	player.off_seat()
 	player.frozen = true
 	settings.close()
 	player.running = false
@@ -723,6 +818,7 @@ func _pass_out(knocked_by := "") -> void:
 	player.unwrap()
 	hunger = 60.0
 	thirst = 60.0
+	energy = maxf(energy, 60.0)
 	hud.set_health(health)
 	hud.set_hunger(hunger)
 	hud.set_thirst(thirst)
@@ -755,6 +851,7 @@ func _sleep(where: Structure) -> void:
 	day.set_time(DayNight.START * 0.4)
 	bleeding = 0.0
 	warmth = 100.0
+	energy = 100.0
 	hunger = maxf(hunger - SLEEP_HUNGER, minf(hunger, 15.0))
 	thirst = maxf(thirst - SLEEP_THIRST, minf(thirst, 15.0))
 	hud.set_hunger(hunger)
@@ -1382,6 +1479,13 @@ func _find_action() -> void:
 	_target = null
 	_action = ""
 	var here := player.position
+	if player.swimming:
+		hud.show_prompt("")
+		return
+	if player.sitting:
+		_action = "stand"
+		hud.show_prompt("Resting...    F  Get up" if energy < 99.0 else "Well rested!    F  Get up")
+		return
 
 	var near_pond := Vector2(here.x, here.z).distance_to(Terrain.POND) < Terrain.POND_RADIUS + 1.4
 	if fishing.state != Fishing.State.IDLE:
@@ -1430,6 +1534,8 @@ func _find_action() -> void:
 			_action = "sleep"
 	if _action == "" and trader.at_counter(here):
 		_action = "trade"
+	if _action == "" and held_item() != "wood" and _by_seat(here):
+		_action = "sit"
 	if _action == "" and _flat_distance(here, campfire.position) < FIRE_RANGE:
 		_action = "fire"
 	if _action == "" and _torch_here():
@@ -1470,6 +1576,8 @@ func _find_action() -> void:
 	match _action:
 		"trade":
 			hud.show_prompt("F  Trade")
+		"sit":
+			hud.show_prompt("F  Sit down and rest")
 		"take_torch":
 			hud.show_prompt("F  Take the torch")
 		"torch":
@@ -1596,6 +1704,10 @@ func interact() -> void:
 			sounds.play("open", _target.position, -7.0)
 		"hunt":
 			_stab()
+		"sit":
+			sit_down()
+		"stand":
+			player.stand()
 		"fire":
 			if _collect(campfire.pot, campfire.position):
 				return
@@ -1671,12 +1783,15 @@ func _fish() -> void:
 		if _busy > 0.0:
 			return
 		_busy = 0.7
-		player.face(Vector3(Terrain.POND.x, 0, Terrain.POND.y))
+		if not Pier.on(player.position.x, player.position.z, 0.2):
+			player.face(Vector3(Terrain.POND.x, 0, Terrain.POND.y))
+		elif Vector2(sin(player.body.rotation.y), cos(player.body.rotation.y)).dot(Pier.WAY) < -0.2:
+			player.face(player.position + Vector3(Pier.WAY.x, 0, Pier.WAY.y))
 		player.swing()
 		sounds.play_later(0.2, "whoosh", Vector3.INF, -10.0)
 		await get_tree().create_timer(Camper.blow("cast")).timeout
 		if held_kind() == "rod" and not weather.frozen():
-			fishing.cast(player.position, 1.0 / Items.power(held_item()))
+			fishing.cast(player.position, 1.0 / Items.power(held_item()), player.body.rotation.y)
 			_wear(hud.selected, held_item())
 			sounds.play("plop", fishing.bobber_position(), -6.0)
 	elif fishing.reel():
@@ -1965,6 +2080,8 @@ func eat(id: String) -> void:
 ## Left click: eat food in hand, or swing the tool in hand.
 func use_held() -> void:
 	var id := held_item()
+	if hands_full() and Items.food(id) <= 0 and Items.use_of(id) == "":
+		return
 	var kind := held_kind()
 	if Items.food(id) > 0 or Items.use_of(id) != "":
 		consume(id)

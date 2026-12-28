@@ -6,16 +6,19 @@ class_name Land
 ## before a Terrain is made.
 
 const LIMIT := 113.0  # how far from camp a new land goes: twice the ground of the first, which went 80
-const LAKE := 9.2  # and its lake, with four times the water of the pond
+const FIRST_LAKE := 9.2  # and its lake, with four times the water of the pond
+const BIG_LAKE := 13.0  # twice that again, with a pier: every land with a number over MIDDLE. The others keep theirs.
+const MIDDLE := 2000000000
 const BY_CAMP: Array[Vector2] = [Vector2(2.8, 3.6), Vector2(-2.6, 3.0), Vector2(4.6, -0.4), Vector2(0.8, -3.6), Vector2(-3.4, 4.6),
 		Vector2(-1.2, 4.2), Vector2(3.4, 3.4), Vector2(2.6, -4.2)]  # the sticks and stones to start with
 
 static var number := 0
+static var LAKE := FIRST_LAKE  # of the land being laid out
 static var _first := {}
 
 
 static func fresh_number() -> int:
-	return randi_range(1, 2000000000)
+	return MIDDLE + randi_range(1, 2000000000)
 
 
 static func lay(which: int) -> void:
@@ -25,6 +28,7 @@ static func lay(which: int) -> void:
 	if which == 0:
 		_put(_first)
 		return
+	LAKE = BIG_LAKE if which > MIDDLE else FIRST_LAKE
 	var dice := RandomNumberGenerator.new()
 	dice.seed = which
 	for tries in 400:
@@ -56,7 +60,8 @@ static func _now() -> Dictionary:
 	return {"half": Terrain.HALF, "limit": Player.LIMIT, "span": WorldMap.SPAN, "pond": Terrain.POND, "radius": Terrain.POND_RADIUS, "falls": Terrain.FALLS,
 			"inflow": Terrain.INFLOW, "outflow": Terrain.OUTFLOW, "road": Terrain.ROAD, "trader": Trader.SPOT, "trader_way": Trader.FACING,
 			"den": Scenery.DEN, "den_way": Scenery.DEN_WAY, "den_iron": Scenery.DEN_IRON, "meadow": Scenery.MEADOW, "meadows": Scenery.FAR_MEADOWS,
-			"mines": Scenery.MINES, "circle": Scenery.STONE_CIRCLE, "bushes": Scenery.OUTER_BUSHES, "near_bushes": Scenery.BUSHES}
+			"mines": Scenery.MINES, "circle": Scenery.STONE_CIRCLE, "bushes": Scenery.OUTER_BUSHES, "near_bushes": Scenery.BUSHES,
+			"pier": Pier.SPOT, "pier_way": Pier.WAY}
 
 
 static func _put(p: Dictionary) -> void:
@@ -80,13 +85,15 @@ static func _put(p: Dictionary) -> void:
 	Scenery.STONE_CIRCLE = p["circle"]
 	Scenery.OUTER_BUSHES = p["bushes"]
 	Scenery.BUSHES = p["near_bushes"]
+	Pier.SPOT = p["pier"]
+	Pier.WAY = p["pier_way"]
 
 
 ## One try at a land, or nothing if something wouldn't fit.
 static func _plan(dice: RandomNumberGenerator) -> Dictionary:
 	# The lake is a few steps from camp, with the waterfall on its far side.
 	var way := dice.randf() * TAU
-	var lake := Vector2.from_angle(way) * dice.randf_range(17.0, 20.5)
+	var lake := Vector2.from_angle(way) * (dice.randf_range(17.0, 20.5) + (LAKE - FIRST_LAKE) * 1.05)
 	var back := Vector2.from_angle(way + dice.randf_range(-0.9, 0.9))
 	var falls := lake + back * (LAKE + 5.7)
 	var across := back.orthogonal()
@@ -115,6 +122,14 @@ static func _plan(dice: RandomNumberGenerator) -> Dictionary:
 			return {}
 
 	var where := {"lake": lake, "falls": falls, "back": back, "river": river, "road": PackedVector2Array(), "taken": []}
+
+	# The pier starts on camp's side.
+	var pier := Vector2.INF
+	var pier_way := Vector2.RIGHT
+	if LAKE == BIG_LAKE:
+		pier_way = Vector2.from_angle(way + dice.randf_range(-0.45, 0.45))
+		pier = lake - pier_way * (LAKE + 1.5)
+		where["taken"].append(Vector3(pier.x, pier.y, 1.6))
 
 	# The trader, and a road that wanders there without crossing water.
 	var road: Array[Vector2] = []
@@ -175,7 +190,7 @@ static func _plan(dice: RandomNumberGenerator) -> Dictionary:
 		return {}
 	return {"half": 144.5, "limit": LIMIT, "span": 123.0, "pond": lake, "radius": LAKE, "falls": falls, "inflow": inflow, "outflow": outflow, "road": road,
 			"trader": trader, "trader_way": atan2(-trader.x, -trader.y) + 0.1, "den": den, "den_way": den_way, "den_iron": den_iron, "meadow": meadow,
-			"meadows": meadows, "mines": mines, "circle": circle, "bushes": bushes, "near_bushes": near_bushes}
+			"meadows": meadows, "mines": mines, "circle": circle, "bushes": bushes, "near_bushes": near_bushes, "pier": pier, "pier_way": pier_way}
 
 
 ## Clear of the lake, the river and the cliff by this much?

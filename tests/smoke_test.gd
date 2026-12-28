@@ -482,6 +482,8 @@ func _run() -> void:
 		await _effects(inv)
 	if part in ["all", "land"]:
 		await _new_land()
+	if part in ["all", "lake"]:
+		await _big_lake()
 	if part in ["all", "packs"]:
 		await _packs(inv)
 	if part in ["all", "clothes"]:
@@ -1255,6 +1257,227 @@ func _open_land(number: int) -> void:
 	_game.land = number
 	root.add_child(_game)
 	await _wait(1.0)
+
+
+## Holds the walking keys that take her from where she is towards `to`.
+func _head_for(to: Vector2) -> void:
+	_let_go()
+	var d := (to - Vector2(_game.player.position.x, _game.player.position.z)).normalized()
+	var keys := Vector3(d.x, 0, d.y).rotated(Vector3.UP, -_game.player.camera_yaw)
+	if absf(keys.x) > 0.05:
+		Input.action_press("move_right" if keys.x > 0.0 else "move_left", absf(keys.x))
+	if absf(keys.z) > 0.05:
+		Input.action_press("move_down" if keys.z > 0.0 else "move_up", absf(keys.z))
+
+
+func _let_go() -> void:
+	for key in ["move_left", "move_right", "move_up", "move_down", "run"]:
+		Input.action_release(key)
+
+
+## New games: twice the lake, its pier, swimming, sitting by the fire, getting tired, and the sounds that go with them.
+func _big_lake() -> void:
+	SaveGame.erase()
+	await _open_land(4242)
+	var before := Terrain.POND_RADIUS
+	_check(not Pier.built(), "a land from before has its old lake and no pier")
+	_check(Land.fresh_number() > Land.MIDDLE, "new games get the big lake")
+	SaveGame.erase()
+	await _open_land(2000000777)
+	var player = _game.player
+	var inv = _game.inventory
+	var ratio := pow(Terrain.POND_RADIUS / before, 2.0)
+	_check(ratio > 1.9 and ratio < 2.2, "with twice the water (%.2f)" % ratio)
+	_check(Pier.built() and Pier.SPOT.distance_to(Vector2.ZERO) < Terrain.POND.length(), "and a pier on camp's side")
+	_game.day.stopped = true
+	_game.day.set_time(0.4)
+	_game.hunting.bear._calm = 900.0
+	for g: Gator in _game.hunting.gators:
+		g.calm = 900.0
+	_empty(inv)
+	inv.add("rod", 1)
+	await _hold("rod")
+
+	# Walking out along the pier.
+	var start := Pier.SPOT - Pier.WAY * 1.3
+	await _go(_ground(start.x, start.y))
+	var end := Pier.SPOT + Pier.WAY * (Pier.LONG - 0.5)
+	for i in 60:
+		_head_for(end)
+		await _wait(0.1)
+		if Vector2(player.position.x, player.position.z).distance_to(end) < 0.4:
+			break
+	_let_go()
+	await _wait(0.4)
+	_check(absf(player.position.y - Pier.TOP) < 0.06 and player.ground_kind() == "wood" and not player.indoors(), "she walks out along it (height %.2f)" % player.position.y)
+	_check(_game._action == "fish", "and can fish at its end")
+	await _press(KEY_F)
+	await _wait(0.3)
+	_check(_game.fishing.state != Fishing.State.IDLE, "her line is out")
+	await _shot("p1_pier.png")
+	await _press(KEY_F)
+	await _wait(0.8)
+	var gator: Gator = _game.hunting.gators[0]
+	gator.calm = 0.0
+	_check(not gator._minds(end), "alligators can't reach her there")
+	gator.calm = 900.0
+	_game.builder.preview("", Vector3.ZERO)
+
+	# In she goes, off the end.
+	inv.add("spear", 1)
+	await _hold("spear")
+	var out := Pier.SPOT + Pier.WAY * (Pier.LONG + 2.5)
+	for i in 40:
+		_head_for(out)
+		await _wait(0.1)
+		if Vector2(player.position.x, player.position.z).distance_to(out) < 0.6:
+			break
+	_let_go()
+	await _wait(0.6)
+	_check(player.swimming and absf(player.position.y - (Terrain.WATER_LEVEL - Player.FLOATS)) < 0.12, "she swims in deep water (%.2f)" % player.position.y)
+	_check(_heard("swim_in") > 0 and _heard("swim") + _heard("tread") > 0, "and can be heard")
+	_check(_game.held_kind() == "", "with nothing in her hand")
+	var steps := _heard("step_water") + _heard("step_wood")
+	var from: Vector3 = player.position
+	_head_for(Terrain.POND)
+	await _wait(1.6)
+	var slow := from.distance_to(player.position)
+	Input.action_press("run")
+	from = player.position
+	_head_for(Terrain.POND + Pier.WAY * 6.0)
+	Input.action_press("run")
+	await _wait(1.6)
+	var quick := from.distance_to(player.position)
+	_check(slow > 1.2 and quick > slow * 1.2, "a front crawl is quicker (%.1f, %.1f)" % [slow, quick])
+	_check(_heard("step_water") + _heard("step_wood") == steps, "no footsteps while she swims")
+	await _shot("p2_swimming.png")
+	var shore := Terrain.POND + (Pier.WAY.orthogonal() - Pier.WAY).normalized() * (Terrain.POND_RADIUS + 2.0)
+	for i in 160:
+		_head_for(shore)
+		await _wait(0.1)
+		if Vector2(player.position.x, player.position.z).distance_to(Terrain.POND) > Terrain.POND_RADIUS + 0.6:
+			break
+	_let_go()
+	await _wait(0.8)
+	_check(not player.swimming and not player.body.swimming and player.position.y > Terrain.WATER_LEVEL, "and she walks out at the shore")
+	_check(player.body._woman.position.length() < 0.05 and _game.held_kind() == "spear", "upright, with her spear again")
+	# Up onto the pier from the water.
+	var side := Pier.SPOT + Pier.WAY * 5.0 + Pier.WAY.orthogonal() * 2.0
+	await _go(Vector3(side.x, -0.5, side.y))
+	for i in 40:
+		_head_for(Pier.SPOT + Pier.WAY * 5.0)
+		await _wait(0.1)
+		if Pier.on(player.position.x, player.position.z, -0.4):
+			break
+	_let_go()
+	await _wait(0.5)
+	_check(absf(player.position.y - Pier.TOP) < 0.06 and not player.swimming, "she can climb onto the pier (%.2f)" % player.position.y)
+
+	# An alligator hisses at a swimmer, then comes after her.
+	var mid := Terrain.POND + Pier.WAY * 4.0
+	for g: Gator in _game.hunting.gators:
+		g.position = Vector3(Terrain.POND.x, 0, Terrain.POND.y) + Vector3(-Pier.WAY.y, 0, Pier.WAY.x) * 11.0
+	gator.position = Vector3(mid.x, 0, mid.y) + Vector3(Pier.WAY.x, 0, Pier.WAY.y) * 5.0
+	gator._set_state(Gator.State.SWIM)
+	gator.calm = 0.0
+	_game.health = 100.0
+	var hisses := _heard("gator_hiss")
+	var growls := _heard("gator_growl")
+	await _go(Vector3(mid.x, -0.5, mid.y))
+	await _wait(0.4)
+	_check(_heard("gator_hiss") > hisses and _game.health == 100.0, "an alligator hisses at her first")
+	for i in 60:
+		await _wait(0.1)
+		if _game.health < 100.0:
+			break
+	_check(_game.health < 100.0 and _heard("gator_growl") > growls, "then it comes growling and bites")
+	_game.health = 100.0
+	_game.bleeding = 0.0
+
+	# A rest by the fire.
+	var seat: Vector3 = _game.campfire.position + Campfire.SEATS[0][0]
+	var behind: Vector3 = seat + (seat - _game.campfire.position).slide(Vector3.UP).normalized() * 0.7
+	for p in _game.scenery.pickups.duplicate():  # nothing lying about to pick up instead
+		if is_instance_valid(p) and p.position.distance_to(behind) < 3.0:
+			p.position.y -= 50.0
+			p.position.x += 60.0
+	await _wait(0.5)
+	player.velocity = Vector3.ZERO  # still sliding from the bite
+	await _go(_ground(behind.x, behind.z))
+	await _wait(0.5)
+	_check(_game._action == "sit", "there's a log to sit on (%s)" % _game._action)
+	_game.energy = 40.0
+	await _press(KEY_F)
+	await _wait(1.2)
+	_check(player.sitting and _game.held_kind() == "", "she sits down")
+	var had: float = _game.energy
+	await _wait(1.5)
+	_check(_game.energy > had + 2.5, "and gets her energy back (%.1f)" % (_game.energy - had))
+	await _shot("p3_sitting.png")
+	await _press(KEY_F)
+	await _wait(0.9)
+	_check(not player.sitting and _game.held_kind() == "spear", "F gets her up")
+	await _press(KEY_F)
+	await _wait(1.0)
+	if player.sitting:
+		_head_for(Vector2(behind.x, behind.z) * 2.0)
+		await _wait(1.0)
+		_let_go()
+		_check(not player.sitting, "and so does walking off")
+
+	# Worn out.
+	_game.energy = 50.0
+	await _wait(2.0)
+	var spent: float = 50.0 - _game.energy
+	_check(spent > 0.05 and spent < 0.6, "energy goes very slowly (%.2f in 2 s)" % spent)
+	Tuning.values["energy_drain"] = 10.0
+	_game.energy = 50.0
+	await _wait(2.0)
+	_check(50.0 - _game.energy > spent * 6.0, "and the slider changes how fast")
+	Tuning.values["energy_drain"] = 1.0
+	_game.health = 100.0
+	_game.energy = 0.0
+	var dark := 0.0
+	for i in 60:
+		await _wait(0.1)
+		_game.energy = 0.0
+		dark = maxf(dark, _game.hud.vitals.shut)
+	_check(_game.tired and player.tired and dark > 0.9, "worn out, the screen goes dark now and then (%.2f)" % dark)
+	_check(_game.health > 99.0, "but it doesn't hurt her")
+	Input.action_press("move_up")
+	Input.action_press("run")
+	await _wait(0.4)
+	_check(not player.running, "and she can't run")
+	_let_go()
+	_game.energy = 60.0
+	await _wait(0.2)
+	_check(not _game.tired and _game.hud.vitals.shut < 0.95, "rested, she can again")
+
+	# Hungry and thirsty.
+	var belly := _heard("belly")
+	var mouth := _heard("dry_mouth")
+	_game.hunger = 36.0
+	_game.thirst = 36.0
+	await _wait(0.5)
+	_check(_heard("belly") == belly and _heard("dry_mouth") == mouth, "above 35% she's quiet")
+	_game.hunger = 34.0
+	_game.thirst = 34.0
+	await _wait(2.5)
+	_check(_heard("belly") == belly + 1 and _heard("dry_mouth") == mouth + 1, "below it her stomach growls and her mouth is dry")
+	_game.hunger = 100.0
+	_game.thirst = 100.0
+
+	# It's all there again after loading.
+	_game.energy = 42.0
+	_game.save_game()
+	_game._leaving = true
+	_game.free()
+	await _wait(0.2)
+	_game = load("res://main.tscn").instantiate()
+	_game.weather.held = true
+	root.add_child(_game)
+	await _wait(1.0)
+	_check(absf(_game.energy - 42.0) < 1.0 and Pier.built() and Land.number == 2000000777, "energy, the pier and the land are remembered (%.1f)" % _game.energy)
 
 
 ## A new game's own land, its lake and the alligators in it.

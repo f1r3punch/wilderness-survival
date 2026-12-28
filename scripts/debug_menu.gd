@@ -26,7 +26,7 @@ func setup(game: Node3D, hud: Hud) -> void:
 	column.add_child(_scroll)
 	_list = hud._column(_scroll, 6)
 	var now := _group("Right now")
-	for level: Array in [["health", "Health now"], ["hunger", "Food level now"], ["thirst", "Water level now"], ["warmth", "Warmth now"]]:
+	for level: Array in [["health", "Health now"], ["hunger", "Food level now"], ["thirst", "Water level now"], ["warmth", "Warmth now"], ["energy", "Energy now"]]:
 		var key: String = level[0]
 		var slider := _slider(now, level[1], 0.0, 100.0, 1.0, "")
 		slider.value_changed.connect(func(v: float) -> void: _game.set(key, v))

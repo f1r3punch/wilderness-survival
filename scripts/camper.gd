@@ -6,6 +6,7 @@ extends Node3D
 ## bones), and the trader is the man from make_trader.py, moved the same way.
 
 signal footstep(running: bool)
+signal stroked(kind: String)  # swimming: "breast", "crawl" or "tread"
 signal rattled(what: String, hard: float)  # something she carries knocked against her
 
 ## Joint angles in radians. Forward is negative for arms and hips; knees and lean bend positive.
@@ -81,6 +82,11 @@ const ACTIONS := {
 		[0.25, {"ar": -0.8, "er": -0.1, "al": -0.8, "el": -0.1, "yr": 0.5, "yl": -0.5, "lean": 0.8, "nod": 0.15, "fr": 0.10, "fl": 0.01, "sink": 0.39, "tool": 1.6}],
 		[0.50, {"ar": -1.25, "er": -1.85, "al": -1.25, "el": -1.85, "yr": 0.9, "yl": -0.9, "lean": 0.1, "nod": -0.35, "fr": 0.10, "fl": 0.01, "sink": 0.39, "tool": 0.6}],
 		[0.80, {"ar": -1.35, "er": -1.9, "al": -1.35, "el": -1.9, "yr": 0.9, "yl": -0.9, "lean": 0.0, "nod": -0.5, "fr": 0.10, "fl": 0.01, "sink": 0.39, "tool": 0.6}]]},
+	"yawn": {"time": 2.6, "keys": [  # a deep breath, head back, hand to her mouth
+		[0.18, {"al": -0.90, "el": -1.50, "yl": -0.75, "nod": -0.05, "lean": -0.02}],
+		[0.36, {"al": -1.06, "el": -1.74, "yl": -0.98, "nod": -0.30, "lean": -0.13, "or": 0.26, "roll": -0.05}],
+		[0.62, {"al": -1.06, "el": -1.74, "yl": -1.00, "nod": -0.34, "lean": -0.15, "or": 0.32, "roll": -0.07}],
+		[0.80, {"al": -0.75, "el": -1.30, "yl": -0.55, "nod": 0.22, "lean": 0.08}]]},
 	"eat": {"time": 1.1, "keys": [
 		[0.22, {"al": -1.10, "el": -1.85, "yl": -0.9, "nod": 0.12}],
 		[0.36, {"al": -1.10, "el": -1.80, "yl": -0.9, "nod": -0.06}],
@@ -165,6 +171,16 @@ var holding_food := false
 var fishing := false
 var biting := false
 var airborne := false
+var swimming := false
+var sitting := false
+var sleepy := false  # head and shoulders hang
+var _wet := 0.0  # how far into swimming she is, 0 to 1
+var _prone := 0.0  # how flat she lies in the water
+var _swim := 0.0  # strokes swum
+var _quick := 0.0  # front crawl instead of breaststroke
+var _lift := 0.0  # her chest coming up on a stroke
+var _roll := 0.0  # and turning from side to side
+var _was_wet := false
 var rising := 0.0  # speed up or down while in the air
 var hips := 0.0  # how high the stride carries her hips, or 0 to just stand
 
@@ -339,15 +355,100 @@ func animate(delta: float, speed: float, running: bool, yaw: float) -> void:
 	# Easing would iron the bend out of quick steps, so moving legs follow at once.
 	var quick := 1.0 - exp(-lerpf(snap, 160.0, clampf(speed * 2.0, 0.0, 1.0)) * delta)
 	for joint: String in _pose:
-		_pose[joint] = lerpf(_pose[joint], target[joint], quick if joint in LEG_JOINTS and not airborne else ease_)
+		_pose[joint] = lerpf(_pose[joint], target[joint], quick if joint in LEG_JOINTS and not (airborne or swimming or sitting) else ease_)
 	_blink -= delta
 	if _blink < -0.13:
 		_blink = randf_range(1.8, 4.5)
 	# Her whole body leans into a turn, into setting off and back against stopping.
 	var tilt := Vector3(clampf(_surge * 0.030, -0.13, 0.15), 0.0, clampf(_turn * 0.038 * minf(speed, 1.4), -0.30, 0.30))
-	_woman.rotation = _woman.rotation.lerp(tilt * (0.4 if airborne else 1.0), 1.0 - exp(-10.0 * delta))
+	if not _afloat(delta, speed, running):
+		_woman.rotation = _woman.rotation.lerp(tilt * (0.4 if airborne else 1.0), 1.0 - exp(-10.0 * delta))
 	_woman.bend(self, _springy(delta, speed), delta, clampf(speed, 0.0, 1.0), _blink < 0.0)
 	gear.swing(delta)
+
+
+## Lays her on the water, chest at the surface. False when she's out of it.
+func _afloat(delta: float, speed: float, running: bool) -> bool:
+	_wet = move_toward(_wet, 1.0 if swimming else 0.0, delta * (2.6 if swimming else 3.6))
+	_prone = lerpf(_prone, smoothstep(0.06, 0.32, speed) if swimming else 0.0, 1.0 - exp(-3.5 * delta))
+	_quick = lerpf(_quick, 1.0 if running and swimming else 0.0, 1.0 - exp(-4.0 * delta))
+	if _wet <= 0.0:
+		if _was_wet:
+			_was_wet = false
+			_woman.position = Vector3.ZERO
+			_woman.rotation = Vector3.ZERO
+		return false
+	_was_wet = true
+	var flat := lerpf(1.18, 1.36, _quick) - _lift * 1.5
+	var way := Basis(Vector3.RIGHT, lerpf(0.16, flat, _prone)) * Basis(Vector3.UP, _roll * _prone * _quick)
+	var chest := Vector3(0, 1.12, 0)
+	var high := lerpf(0.13 + sin(_time * 1.9) * 0.025, 0.21 + _lift, _prone)  # the water is 0.3 up
+	var much := smoothstep(0.0, 1.0, _wet)
+	_woman.basis = Basis(Quaternion.IDENTITY.slerp(Quaternion(way), much))
+	_woman.position = (Vector3(0, high, 0) - way * chest) * much
+	return true
+
+
+## A joint's way through one stroke: [[when, where], ...], round and round.
+static func _through(t: float, at: Array) -> float:
+	for i in at.size() - 1:
+		if t <= at[i + 1][0]:
+			return lerpf(at[i][1], at[i + 1][1], smoothstep(at[i][0], at[i + 1][0], t))
+	return at[-1][1]
+
+
+func _swim_pose(p: Dictionary, delta: float, speed: float) -> void:
+	var takes := lerpf(1.7, lerpf(1.45, 1.05, _quick), _prone)  # seconds for a whole stroke
+	var before := _swim
+	_swim += delta / takes
+	var kind := "tread" if _prone < 0.5 else "crawl" if _quick > 0.5 else "breast"
+	var beat := 2.0 if kind == "crawl" else 1.0
+	if floorf(before * beat - 0.12) != floorf(_swim * beat - 0.12):
+		stroked.emit(kind)
+	var t := fposmod(_swim, 1.0)
+	var s := sin(_swim * TAU)
+	var c := cos(_swim * TAU)
+	# Staying where she is: hands sweep to and fro, legs go round.
+	var tread := {"ar": -0.80 + 0.10 * c, "al": -0.80 + 0.10 * c, "or": 0.80 + 0.30 * s, "ol": 0.80 + 0.30 * s, "er": -0.75, "el": -0.75, "yr": 0.35 - 0.25 * s, "yl": -0.35 + 0.25 * s,
+			"hr": -0.62 + 0.34 * s, "kr": 1.05 - 0.40 * c, "hl": -0.62 - 0.34 * s, "kl": 1.05 + 0.40 * c, "nod": -0.10, "look": p["look"], "in": -0.12}
+	# Breaststroke: a long glide, arms sweep out and in, the knees come up and kick as the hands shoot forward.
+	var arm := _through(t, [[0.0, -2.92], [0.14, -2.92], [0.38, -1.85], [0.52, -1.10], [0.72, -2.80], [1.0, -2.92]])
+	var out := _through(t, [[0.0, 0.06], [0.14, 0.06], [0.37, 1.05], [0.53, 0.18], [0.70, 0.02], [1.0, 0.06]])
+	var elbow := _through(t, [[0.0, -0.10], [0.14, -0.10], [0.38, -0.85], [0.53, -2.05], [0.72, -0.30], [1.0, -0.10]])
+	var across := _through(t, [[0.0, 0.15], [0.14, 0.15], [0.36, -0.1], [0.53, 0.55], [0.72, 0.2], [1.0, 0.15]])
+	var hip := _through(t, [[0.0, 0.06], [0.36, 0.06], [0.57, -0.92], [0.68, -0.55], [0.82, 0.10], [1.0, 0.06]])
+	var knee := _through(t, [[0.0, 0.06], [0.34, 0.10], [0.57, 1.95], [0.68, 1.15], [0.82, 0.02], [1.0, 0.06]])
+	var wide := _through(t, [[0.0, 0.0], [0.38, 0.0], [0.60, -0.50], [0.70, -0.52], [0.86, 0.04], [1.0, 0.0]])
+	var breast := {"ar": arm, "al": arm, "or": out, "ol": out, "er": elbow, "el": elbow, "yr": across, "yl": -across, "hr": hip, "hl": hip, "kr": knee, "kl": knee, "in": wide,
+			"nod": _through(t, [[0.0, -0.45], [0.2, -0.50], [0.42, -0.95], [0.6, -0.85], [0.80, -0.45], [1.0, -0.45]]), "look": 0.0}
+	# Front crawl: one arm pulls under her while the other comes over, elbow high, and the legs flutter.
+	var crawl := {"nod": -0.52, "look": 0.55 * smoothstep(0.55, 0.9, s), "in": 0.02}
+	for k: String in ["r", "l"]:
+		var u := t if k == "r" else fposmod(t + 0.5, 1.0)
+		crawl["a" + k] = _through(u, [[0.0, -2.95], [0.10, -2.95], [0.32, -1.60], [0.55, -0.05], [0.76, -1.35], [1.0, -2.95]])
+		crawl["e" + k] = _through(u, [[0.0, -0.12], [0.10, -0.12], [0.32, -0.95], [0.55, -0.15], [0.74, -1.65], [1.0, -0.12]])
+		crawl["o" + k] = _through(u, [[0.0, 0.05], [0.32, 0.10], [0.55, 0.15], [0.76, 1.30], [1.0, 0.05]])
+		crawl["y" + k] = 0.0
+		var flutter := sin(_swim * TAU * 3.0 + (0.0 if k == "r" else PI))
+		crawl["h" + k] = 0.02 + 0.26 * flutter
+		crawl["k" + k] = 0.24 + 0.20 * cos(_swim * TAU * 3.0 + (0.0 if k == "r" else PI))
+	_lift = lerpf(_through(t, [[0.0, 0.0], [0.18, 0.0], [0.45, 0.10], [0.70, 0.0], [1.0, 0.0]]), 0.02, _quick) * _prone
+	_roll = -s * 0.42
+	for joint: String in tread:
+		var going := lerpf(breast[joint], crawl[joint], _quick)
+		p[joint] = lerpf(p[joint], lerpf(tread[joint], going, _prone), _wet)
+	for joint: String in ["lean", "twist", "roll", "sink", "toes", "x", "y", "z", "fr", "fl"]:
+		p[joint] = lerpf(p[joint], 0.0, _wet)
+
+
+## On a log by the fire: elbows on her knees, and now and then her hands held out to the warmth.
+func _sit_pose(p: Dictionary) -> void:
+	var warm := smoothstep(0.1, 0.6, sin(_time * 0.42))
+	var breath := sin(_time * 1.9)
+	p.merge({"hr": -1.42, "hl": -1.36, "kr": 1.40, "kl": 1.22, "fr": 0.0, "fl": 0.0, "sink": 0.0, "x": 0.0, "in": -0.07, "toes": 0.0, "twist": 0.0,
+			"lean": 0.24 + breath * 0.012 - warm * 0.06, "nod": 0.06 + breath * 0.01,
+			"ar": lerpf(-0.62, -1.12, warm), "al": lerpf(-0.58, -1.16, warm), "er": lerpf(-0.75, -0.42, warm) + breath * 0.02, "el": lerpf(-0.80, -0.40, warm) - breath * 0.02,
+			"or": 0.10, "ol": 0.10, "yr": lerpf(0.30, 0.16, warm), "yl": lerpf(-0.30, -0.16, warm)}, true)
 
 
 ## The pose with some give in it: knees, back, arms and head soak up each step and landing, and bounce back.
@@ -365,7 +466,7 @@ func _springy(delta: float, speed: float) -> Dictionary:
 	var bend := maxf(_give, 0.0) + minf(_give, 0.0) * 0.4
 	hips -= bend * 0.30
 	# Standing, both feet stay where they are on the ground whatever the rest of her does.
-	var stands := 0.0 if airborne else 1.0 - smoothstep(0.0, 0.3, speed)
+	var stands := 0.0 if airborne or swimming or sitting else 1.0 - smoothstep(0.0, 0.3, speed)
 	var height: float = STANDS - p["sink"] - bend * 0.30
 	for k: String in ["r", "l"]:
 		var z: float = p["f" + k] - p["z"]
@@ -495,7 +596,7 @@ func _moving_pose(delta: float, speed: float, running: bool) -> Dictionary:
 	var before := _stride
 	if speed > 0.03:
 		_stride += TAU * delta / float(g["time"])
-	if go > 0.5 and not airborne and floorf(before / PI + 0.5) != floorf(_stride / PI + 0.5):
+	if go > 0.5 and not airborne and not swimming and floorf(before / PI + 0.5) != floorf(_stride / PI + 0.5):
 		landed_on = "r" if posmod(floori(_stride / PI + 0.5), 2) == 1 else "l"
 		footstep.emit(running)
 		gear.step(running)
@@ -549,8 +650,16 @@ func _moving_pose(delta: float, speed: float, running: bool) -> Dictionary:
 		var tug := sin(_time * 34.0) * 0.07 if biting else 0.0
 		p.merge({"ar": -0.85 + tug, "er": -0.65, "al": -0.95 + tug, "el": -0.85, "yl": -0.95, "yr": 0.25,
 				"lean": 0.08 if not biting else -0.12, "tool": 0.6 + sin(_time * 1.3) * 0.03 + tug * 2.0, "look": 0.0, "nod": 0.12}, true)
+	if sleepy:
+		p["nod"] += 0.16 + 0.05 * sin(_time * 0.8)
+		p["lean"] += 0.09
+		p["look"] *= 0.4
 	if airborne:
 		_air_pose(p)
+	if sitting:
+		_sit_pose(p)
+	if _wet > 0.0:
+		_swim_pose(p, delta, speed)
 	return p
 
 

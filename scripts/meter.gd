@@ -1,6 +1,6 @@
 class_name Meter
 extends Control
-## A chunky health, food, water or warmth gauge: round wooden badge, then a bar that drains.
+## A chunky health, food, water, warmth or energy gauge: round wooden badge, then a bar that drains.
 ## Wobbles and glows red when it runs low.
 
 const LOW := 25.0
@@ -28,6 +28,8 @@ func _draw() -> void:
 	var color := Color(0.96, 0.60, 0.20) if kind == "food" else Color(0.33, 0.72, 0.88)
 	if kind == "health":
 		color = Color(0.86, 0.27, 0.27)
+	if kind == "energy":
+		color = Color(0.62, 0.80, 0.30)
 	if kind == "warmth":  # goes blue as it drains
 		color = Color(0.45, 0.70, 0.95).lerp(Color(0.98, 0.78, 0.30), smoothstep(20.0, 65.0, _shown))
 		color = color.lerp(Color(0.75, 0.90, 1.0), pulse * 0.75)
@@ -60,6 +62,11 @@ func _draw() -> void:
 	draw_circle(c, 22, Look.INSET.lerp(Color(0.6, 0.12, 0.08), pulse * 0.6), true, -1.0, true)
 	if kind == "warmth":
 		_thermometer(c, color)
+		return
+	if kind == "energy":
+		var bolt := PackedVector2Array([Vector2(3, -15), Vector2(-9, 2), Vector2(-1.5, 2), Vector2(-4, 15), Vector2(9, -4), Vector2(1.5, -4), Vector2(6, -15)])
+		draw_polyline(Transform2D(0.0, c) * (bolt + PackedVector2Array([bolt[0]])), Look.INK, 6.0, true)
+		draw_colored_polygon(Transform2D(0.0, c) * bolt, Color(1.0, 0.86, 0.30))
 		return
 	Items.draw_icon(self, {"health": "heart", "food": "cooked_meat", "water": "water"}[kind], c, 34.0)
 

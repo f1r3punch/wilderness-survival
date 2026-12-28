@@ -431,6 +431,8 @@ func _in_the_way(o: Node3D) -> String:
 func _bad_place(at: Vector3) -> String:
 	if Vector2(at.x, at.z).distance_to(Trader.SPOT) < Trader.ROOM + 1.5:
 		return "The trader needs this spot."
+	if Pier.on(at.x, at.z, 2.0):
+		return "Leave the way to the pier free."
 	if Vector2(at.x, at.z).length() > Player.LIMIT - 2.0:
 		return "That's too far into the woods."
 	if Vector2(at.x, at.z).distance_to(Scenery.DEN) < 23.0:
@@ -641,7 +643,7 @@ func floor_under(at: Vector3, extra := 0.02) -> Structure:
 ## Height of the floor built here, or -INF where there is none.
 func floor_height(x: float, z: float, extra := 0.02) -> float:
 	var f := floor_under(Vector3(x, 0, z), extra)
-	return f.position.y if f else -INF
+	return f.position.y if f else Pier.TOP if Pier.on(x, z, extra) else -INF
 
 
 ## True under a roof, on a floor: the bear can't get you there.

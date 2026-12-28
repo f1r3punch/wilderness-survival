@@ -22,7 +22,7 @@ signal wear_pressed(index: int)  # put these clothes on, or take them off
 signal dressed  # the same, by dragging
 
 const CONTROLS := [
-	["W A S D", "Walk"], ["Shift", "Run"], ["Space", "Jump"], ["F", "Interact, dig, plant, water"], ["1 - 8", "Hold an item"],
+	["W A S D", "Walk"], ["Shift", "Run"], ["Space", "Jump"], ["F", "Interact, sit, dig, plant, water"], ["1 - 8", "Hold an item"],
 	["Left click", "Eat, swing, shoot or place"], ["Right click", "Throw the spear"], ["R", "Turn what you're placing (Shift: a little)"], ["X", "Pack up or remove"], ["Tab", "Backpack"], ["C", "Crafting"],
 	["Q E", "Turn the camera"], ["Mouse wheel", "Zoom"], ["M", "Map"], ["Middle drag", "Turn the camera"], ["Esc", "Close, or Menu"], ["F1", "Debug sliders"], ["H", "Show or hide this"]]
 
@@ -43,6 +43,7 @@ var _health := Meter.new()
 var _hunger := Meter.new()
 var _thirst := Meter.new()
 var _warmth := Meter.new()
+var _energy := Meter.new()
 var _season := Control.new()  # the time of year, beside the bars
 var _season_words := ["Spring", ""]
 var vitals := Vitals.new()
@@ -198,8 +199,9 @@ func _build_status() -> void:
 	_hunger.kind = "food"
 	_thirst.kind = "water"
 	_warmth.kind = "warmth"
+	_energy.kind = "energy"
 	var top := 16.0
-	for meter: Meter in [_health, _hunger, _thirst, _warmth]:
+	for meter: Meter in [_health, _hunger, _thirst, _warmth, _energy]:
 		_root.add_child(meter)
 		meter.set_anchors_preset(Control.PRESET_TOP_LEFT)
 		meter.scale = Vector2.ONE * METER_SIZE
@@ -234,6 +236,11 @@ func _draw_ails() -> void:
 	_ails.draw_colored_polygon(drop, Color(0.93, 0.16, 0.14))
 	_ails.draw_circle(c + Vector2(-2.5, 3), 1.8, Color(1, 0.8, 0.78), true, -1.0, true)
 	_ails.draw_string(font, Vector2(50, 29), "Bleeding  %d" % ceili(_bleeding), HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Look.CREAM)
+
+
+func set_energy(value: float) -> void:
+	_energy.value = value
+	vitals.energy = value
 
 
 func set_warmth(value: float) -> void:

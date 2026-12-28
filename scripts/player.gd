@@ -6,17 +6,31 @@ signal stepped(ground: String, running: bool)
 signal trod(ground: String, running: bool, side: String)  # the same, and which foot, for Footsteps
 signal jumped
 signal landed(ground: String)
+signal dove  # into water deep enough to swim in
+signal stroked(kind: String)  # swimming: "breast" or "crawl", or "tread" when she stays where she is
 signal drew  # her hand closed on a tool she carries, or let go of it in its place
 
 const SPEED := 4.2  # metres a second that count as 1 for Camper; running is this times the run_speed slider
 const WALK := 0.55  # and walking this much of it
 static var LIMIT := 80.0  # how far from camp she can go; set by Land
+const SPRINTS := 1.5  # how much quicker she swims with a front crawl
 const JUMP := 4.9  # clears logs, stumps and small rocks (about 80 cm)
+const FLOATS := 0.3  # how far below the water her place is while she swims
+const DEEP := 0.75  # water she can't wade through any more
 const SWINGS := {"axe": "chop", "pickaxe": "mine", "spear": "thrust", "rod": "cast", "bow": "shoot", "hoe": "hoe", "can": "pour", "torch": "chop"}
 
 var camera_yaw := 0.0
 var speed_scale := 1.0
 var running := false
+var tired := false  # worn out: no running
+var swimming := false
+var sitting := false
+var _foamless := false  # the lake has been told not to foam round her
+var _seat := Vector3.ZERO
+var _seat_way := 0.0  # which way she faces on it
+var _from := Vector3.ZERO  # where she sat down from, or stands up from
+var _slid := 0.0
+var _off := Vector3.INF  # where she's getting up to
 var frozen := false  # passed out
 var terrain: Terrain
 var floor_height: Callable  # height of a built floor at (x, z), or -INF; set by the game
@@ -58,6 +72,7 @@ func _ready() -> void:
 	add_to_group("camper")
 	add_child(body)
 	body.footstep.connect(_on_footstep)
+	body.stroked.connect(stroked.emit)
 	_splash = _puff(Color(0.90, 0.97, 1.0), 0.16, Vector3(0, -6.0, 0))
 	_drops = _puff(Color(0.75, 0.06, 0.05), 0.075, Vector3(0, -7.0, 0))
 	_drops.position.y = 0.95
@@ -87,22 +102,45 @@ func _physics_process(delta: float) -> void:
 	if frozen:
 		input = Vector2.ZERO
 	var dir := Vector3(input.x, 0, input.y).rotated(Vector3.UP, camera_yaw)
-	running = Input.is_action_pressed("run") and dir.length() > 0.1
+	if sitting:
+		_sit_still(delta, dir)
+		return
+	running = Input.is_action_pressed("run") and dir.length() > 0.1 and not tired
 	var pace := SPEED * speed_scale * (Tuning.num("run_speed") if running else WALK)
 	var grip := (22.0 if dir.length() > 0.1 else 27.0) * delta  # a moment to get going and to stop
+	var deep := water_deep()
+	if deep > (DEEP - 0.15 if swimming else DEEP) and not _on_boards and position.y < Terrain.WATER_LEVEL - 0.05:
+		if not swimming:
+			swimming = true
+			body.swimming = true
+			_leapt = false
+			_wants_jump = 0.0
+			settle_hands()
+			dove.emit()
+		pace = Tuning.num("swim_speed") * speed_scale * (SPRINTS if running else 1.0)
+		grip = 5.0 * delta  # water carries her on, and holds her back
+	else:
+		swimming = false
+		body.swimming = false
+		pace *= lerpf(1.0, 0.5, clampf(deep / DEEP, 0.0, 1.0))  # wading
 	velocity.x = move_toward(velocity.x, dir.x * pace, grip)
 	velocity.z = move_toward(velocity.z, dir.z * pace, grip)
 	var grounded := is_on_floor() or _on_boards
+	if swimming:
+		grounded = false
+		_air = 0.0
 	if grounded and (_leapt or _air > 0.25) and velocity.y <= 0.0:
 		landed.emit(ground_kind())
 		body.land(1.0 if _leapt else 0.6)
 		_leapt = false
-	_air = 0.0 if grounded else _air + delta
+	_air = 0.0 if grounded or swimming else _air + delta
 	velocity.y = -1.0 if grounded else velocity.y - (15.0 if velocity.y > 0.0 else 21.0) * delta
+	if swimming:
+		velocity.y = clampf((Terrain.WATER_LEVEL - FLOATS - position.y) * 5.0, -2.0, 1.6)
 	if Input.is_action_just_pressed("jump"):
 		jump()
 	_wants_jump = maxf(_wants_jump - delta, 0.0)
-	if _wants_jump > 0.0 and _air < 0.1 and not _leapt and not frozen:
+	if _wants_jump > 0.0 and not swimming and _air < 0.1 and not _leapt and not frozen:
 		_wants_jump = 0.0
 		_leapt = true
 		velocity.y = JUMP
@@ -113,12 +151,8 @@ func _physics_process(delta: float) -> void:
 	floor_snap_length = 0.0 if _on_boards else 0.1  # or the ground below would hold her down as she steps up
 	move_and_slide()
 
-	# Stay out of the deep water and inside the forest.
-	var flat := Vector2(position.x, position.z)
-	var from_pond := flat - Terrain.POND
-	if from_pond.length() < Terrain.POND_RADIUS - 0.7 and not ice:
-		flat = Terrain.POND + from_pond.normalized() * (Terrain.POND_RADIUS - 0.7)
-	flat = flat.limit_length(LIMIT)
+	# Stay inside the forest.
+	var flat := Vector2(position.x, position.z).limit_length(LIMIT)
 	position.x = flat.x
 	position.z = flat.y
 
@@ -129,20 +163,85 @@ func _physics_process(delta: float) -> void:
 		_on_ice = ice and terrain.pond_distance(position.x, position.z) < Terrain.POND_RADIUS + 0.2
 		if _on_ice:
 			boards = maxf(boards, Terrain.WATER_LEVEL + 0.02)
-		if position.y < boards + 0.03 and boards - position.y < 1.6 and velocity.y <= 0.0:
+		if position.y < boards + 0.03 and boards - position.y < 1.6 and (velocity.y <= 0.0 or swimming):
 			_on_boards = true
-			position.y = move_toward(position.y, boards, 7.0 * delta)
+			position.y = move_toward(position.y, boards, (2.4 if position.y < Terrain.WATER_LEVEL and not _on_ice else 7.0) * delta)  # up out of the water takes a moment
 			velocity.y = 0.0
 
 	if dir.length() > 0.1:
 		body.rotation.y = lerp_angle(body.rotation.y, atan2(dir.x, dir.z), 12.0 * delta)
 	body.animate(delta, Vector2(velocity.x, velocity.z).length() / SPEED, running, body.rotation.y)
+	if terrain and (swimming or body._was_wet or _foamless):
+		_foamless = body._was_wet
+		terrain.swims_at(position, smoothstep(0.0, 0.6, body._wet))
 	_carry_props(delta)
 
 
 func jump() -> void:
-	if not frozen and (not may_jump.is_valid() or may_jump.call()):
+	if not frozen and not sitting and (not may_jump.is_valid() or may_jump.call()):
 		_wants_jump = 0.12
+
+
+## How much water there is where she stands, in metres; 0 on dry land and on ice.
+func water_deep() -> float:
+	if ice or terrain == null or terrain.pond_distance(position.x, position.z) > Terrain.POND_RADIUS + 0.5:
+		return 0.0
+	return maxf(Terrain.WATER_LEVEL - terrain.height(position.x, position.z), 0.0)
+
+
+## Sits down on something at `at`, looking `way`.
+func sit(at: Vector3, way: float) -> void:
+	settle_hands()
+	sitting = true
+	body.sitting = true
+	running = false
+	velocity = Vector3.ZERO
+	_seat = at
+	_seat_way = way
+	_from = position
+	_slid = 0.0
+	_off = Vector3.INF
+
+
+## Up again, onto the side of the seat nearest to `dir`.
+func stand(dir := Vector3.ZERO) -> void:
+	if not sitting or _off != Vector3.INF:
+		return
+	var front := Vector3(sin(_seat_way), 0, cos(_seat_way))
+	_off = _seat + front * (0.74 if dir.dot(front) > -0.1 else -0.74)
+	if terrain:
+		_off.y = terrain.height(_off.x, _off.z) + 0.02
+	_from = position
+	_slid = 0.0
+	body.sitting = false
+
+
+## At once, wherever she is: she's been hurt, or moved somewhere else.
+func off_seat() -> void:
+	if sitting:
+		if _off == Vector3.INF:
+			stand()
+		position = _off
+	sitting = false
+	body.sitting = false
+
+
+func _sit_still(delta: float, dir: Vector3) -> void:
+	_slid += delta
+	var t := smoothstep(0.0, 0.45, _slid)
+	if _off == Vector3.INF:
+		position = _from.lerp(_seat, t)
+		body.rotation.y = lerp_angle(body.rotation.y, _seat_way, 1.0 - exp(-9.0 * delta))
+		if _slid > 0.5 and not frozen and (dir.length() > 0.3 or (Input.is_action_just_pressed("jump") and (not may_jump.is_valid() or may_jump.call()))):
+			stand(dir)
+	else:
+		position = _from.lerp(_off, t)
+		if t >= 1.0:
+			sitting = false
+			velocity = Vector3.ZERO
+	body.airborne = false
+	body.animate(delta, 0.0, false, body.rotation.y)
+	_carry_props(delta)
 
 
 func on_ice() -> bool:
@@ -150,7 +249,7 @@ func on_ice() -> bool:
 
 
 func indoors() -> bool:
-	return _on_boards and not _on_ice
+	return _on_boards and not _on_ice and not Pier.on(position.x, position.z, 0.3)
 
 
 ## What's underfoot: "water", "sand", "stone", "wood", "dirt" or "grass".
@@ -192,7 +291,7 @@ func hold(id: String, kept := true) -> bool:
 			_empty_hand()
 	if draws:
 		_swaps.append({"id": id, "spot": _spot_of(id), "put": false})
-	if _here < 1.0 or frozen or body.acting():
+	if _here < 1.0 or frozen or swimming or body.acting():
 		settle_hands()
 	return stows or draws
 

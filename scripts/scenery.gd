@@ -49,6 +49,11 @@ func _ready() -> void:
 	_rng.seed = Land.seed_for(1234)
 	_groves.seed = Land.seed_for(8)
 	_groves.frequency = 0.035
+	if Pier.built():
+		add_child(Pier.new())
+		for out: float in [-1.2, 0.0]:
+			var end := Pier.SPOT + Pier.WAY * out
+			reserve(end.x, end.y, 1.3)
 	_boulders()
 	_trees()
 	_clear_river()
@@ -548,6 +553,8 @@ func _pond_details() -> void:
 		var d := _rng.randf_range(1.0, 3.0 * wide)
 		var p := Vector3(Terrain.POND.x + cos(a) * d, Terrain.WATER_LEVEL + 0.04, Terrain.POND.y + sin(a) * d)
 		var r := _rng.randf_range(0.22, 0.42)
+		if Pier.on(p.x, p.z, 0.5):
+			continue
 		Make.part(self, Make.cylinder(r, r, 0.02, 12), pad, p).add_to_group("lilies")
 		if i % 3 == 0:
 			Make.part(self, Make.sphere(0.13, 8), petal, p + Vector3(0, 0.07, 0), Vector3.ZERO, Vector3(1, 0.65, 1)).add_to_group("lilies")
@@ -562,7 +569,7 @@ func _pond_details() -> void:
 		var d := Terrain.POND_RADIUS + _rng.randf_range(-0.35, 0.6)
 		var x := Terrain.POND.x + cos(a) * d
 		var z := Terrain.POND.y + sin(a) * d
-		var wet := terrain.in_river(x, z, 0.2)
+		var wet := terrain.in_river(x, z, 0.2) or Pier.on(x, z, 0.35)
 		# Reeds grow along the far bank only, leaving the near shore clear.
 		if (sin(a) < 0.1 or cos(a) < -0.5) if Land.number == 0 else cos(a - far_side) > -0.35:
 			var h := _rng.randf_range(0.5, 1.1)

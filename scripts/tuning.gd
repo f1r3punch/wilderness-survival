@@ -10,6 +10,8 @@ const SLIDERS: Array[Array] = [
 	["water_gain", "Water per drink", 5.0, 100.0, 5.0, "", 25.0],
 	["cook_time", "Cooking time", 0.5, 20.0, 0.5, "s", 2.0],
 	["bite_time", "Longest wait for a fish", 0.5, 30.0, 0.5, "s", 5.0],
+	["energy_drain", "Energy drain", 0.0, 10.0, 0.1, "x", 1.0],
+	["energy_rest", "Energy from sitting, each second", 0.5, 30.0, 0.5, "", 3.0],
 	["health_drain", "Health lost, starving", 0.0, 10.0, 0.1, "x", 1.0],
 	["health_heal", "Healing speed", 0.0, 10.0, 0.1, "x", 1.0],
 	["bleed_chance", "Bites that cause bleeding", 0.0, 100.0, 5.0, "%", 35.0],
@@ -32,6 +34,7 @@ const SLIDERS: Array[Array] = [
 	["torch_life", "A torch burns for", 10.0, 1200.0, 10.0, "s", 240.0],
 	["walk_speed", "Walking speed", 0.3, 4.0, 0.1, "x", 1.0],
 	["run_speed", "Running speed", 1.0, 4.0, 0.1, "x", 1.7],
+	["swim_speed", "Swimming speed", 0.5, 8.0, 0.1, "", 2.0],
 	["game_speed", "Whole game speed", 0.2, 5.0, 0.1, "x", 1.0],
 	["loot", "Items gathered", 1.0, 10.0, 1.0, "x", 1.0],
 	["hits", "Hits to chop or mine", 1.0, 10.0, 1.0, "", 4.0],
@@ -66,6 +69,7 @@ const SLIDERS: Array[Array] = [
 ## The debug menu's categories: name -> the first slider in it. They follow the order of SLIDERS.
 const GROUPS := {
 	"Food and water": "food_drain",
+	"Energy": "energy_drain",
 	"Health and healing": "health_drain",
 	"Clothes": "linen_uses",
 	"Weather, cold and fire": "dry_time",

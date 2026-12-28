@@ -5,6 +5,7 @@ extends Node3D
 
 const BURN_PER_SECOND := 100.0 / 480.0  # a full fire lasts eight minutes
 const PER_LOG := 25.0
+const SEATS := [[Vector3(2.1, 0.22, 0.3), 1.45], [Vector3(-0.3, 0.22, -2.1), 0.12]]  # the logs to sit on: where, and which way they lie
 
 var fuel := 60.0  # 0 to 100
 var pot := Cooker.new()  # the food on it
@@ -31,7 +32,7 @@ func _ready() -> void:
 		add_child(pivot)
 		Make.part(pivot, Make.cylinder(0.08, 0.1, 0.85), bark, Vector3(0, 0.3, 0.2), Vector3(-0.85, 0, 0))
 
-	for seat in [[Vector3(2.1, 0.22, 0.3), 1.45], [Vector3(-0.3, 0.22, -2.1), 0.12]]:
+	for seat: Array in SEATS:
 		var log_node := Node3D.new()
 		log_node.position = seat[0]
 		log_node.rotation.y = seat[1]
@@ -129,6 +130,18 @@ func _show_food() -> void:
 		bite.rotation.y = -a
 		bite.scale = Vector3.ONE * 1.15
 		_food.add_child(bite)
+
+
+## The place on a log beside someone standing here, with which way to look (into the fire), or nothing.
+func seat_near(here: Vector3) -> Array:
+	for seat: Array in SEATS:
+		var middle: Vector3 = position + seat[0] * Vector3(1, 0, 1)
+		var along := Vector3.RIGHT.rotated(Vector3.UP, seat[1])
+		var from := (here - middle) * Vector3(1, 0, 1)
+		var spot := middle + along * clampf(from.dot(along), -0.5, 0.5)
+		if (here - spot).slide(Vector3.UP).length() < 1.2:
+			return [spot, atan2(position.x - spot.x, position.z - spot.z)]
+	return []
 
 
 func lit() -> bool:

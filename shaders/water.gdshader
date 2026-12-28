@@ -10,6 +10,8 @@ uniform vec3 shallow_color : source_color = vec3(0.30, 0.72, 0.68);
 uniform vec3 deep_color : source_color = vec3(0.05, 0.24, 0.40);
 uniform vec3 foam_color : source_color = vec3(0.95, 0.97, 0.90);
 
+uniform vec3 swimmer = vec3(0.0);  // where she's swimming (x and z), and how much she is: she isn't a shore
+
 varying vec3 world_pos;
 
 float wave(vec2 p) {
@@ -61,11 +63,14 @@ void fragment() {
 		(wave(p - vec2(0.0, e)) - wave(p + vec2(0.0, e))) * 0.12));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 
+	float hers = swimmer.z * (1.0 - smoothstep(1.15, 1.6, distance(p, swimmer.xy)));
 	vec3 col = mix(shallow_color, deep_color, smoothstep(0.1, 1.6, depth));
+	col = mix(col, mix(shallow_color, deep_color, 0.55), hers * (1.0 - smoothstep(0.7, 1.4, depth)));
 
 	float edge = 1.0 - smoothstep(0.0, 0.28, depth + sin(p.x * 6.0 + p.y * 5.0 + TIME * 2.0) * 0.04);
 	float ring = smoothstep(0.75, 1.0, sin(depth * 18.0 - TIME * 2.5)) * (1.0 - smoothstep(0.2, 0.75, depth));
 	float foam = clamp(edge + ring * 0.6, 0.0, 1.0);
+	foam = mix(foam, 0.55 * (1.0 - smoothstep(0.0, 0.035, depth)), hers);  // only a thin line where she meets the water
 
 	// Scattered twinkles: a few random spots that fade in and out at different times.
 	vec2 g = p * 3.2;
@@ -82,7 +87,7 @@ void fragment() {
 	ROUGHNESS = 0.08;
 	METALLIC = 0.1;
 	EMISSION = vec3(1.0, 0.85, 0.55) * glint * 3.0 + foam_color * foam * 0.08;
-	ALPHA = clamp(smoothstep(0.0, 0.9, depth) * 0.35 + 0.55 + foam, 0.0, 1.0);
+	ALPHA = clamp(smoothstep(0.0, 0.9, depth) * 0.35 + 0.55 - 0.20 * hers * (1.0 - smoothstep(0.6, 1.3, depth)) + foam, 0.0, 1.0);
 
 	// The pond freezes from the shore inward.
 	if (ice > 0.0) {

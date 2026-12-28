@@ -28,6 +28,7 @@ var _leap_from := Vector3.ZERO
 var _leap_way := Vector3.FORWARD
 var _leap_high := 1.0
 const LEAP_TIME := 0.95
+const PIER_LUCK := 0.7  # how much of the wait is left when fishing from the pier
 
 
 func _ready() -> void:
@@ -136,10 +137,16 @@ func _splash_at(at: Vector3, how_big: float) -> void:
 		t.chain().tween_callback(ring.queue_free)
 
 
-func cast(from: Vector3, wait := 1.0) -> void:
+## `facing` only matters on the pier, where she can cast whichever way she likes.
+func cast(from: Vector3, wait := 1.0, facing := 0.0) -> void:
 	_wait = wait
 	var toward := Vector2(from.x, from.z) - Terrain.POND
 	var spot := Terrain.POND + toward.normalized() * (Terrain.POND_RADIUS - 2.53)
+	if Pier.on(from.x, from.z, 0.2):  # out over deep water, where there's more to catch
+		var way := Vector2(sin(facing), cos(facing))
+		spot = Vector2(from.x, from.z) + (way if way.dot(Pier.WAY) > -0.2 else Pier.WAY) * 2.7
+		spot = Terrain.POND + (spot - Terrain.POND).limit_length(Terrain.POND_RADIUS - 2.0)
+		_wait *= PIER_LUCK
 	_bobber.position = Vector3(spot.x, Terrain.WATER_LEVEL + 0.05, spot.y)
 	state = State.WAITING
 	_timer = _rng.randf_range(0.4, 1.0) * _wait * Tuning.num("bite_time")

@@ -27,6 +27,7 @@ var _road := _smooth(ROAD)
 var _road_box := Rect2(-4.0, -48.0, 13.0, 48.0)
 
 # Cliff directions: "back" points away from the pond into the cliff, "side" runs along its face.
+var _water: ShaderMaterial
 var cliff_back := (FALLS - POND).normalized()
 var cliff_side := cliff_back.orthogonal()
 var inflow := _smooth(INFLOW)
@@ -70,6 +71,11 @@ func _init() -> void:
 
 
 ## Distance to the pond centre, wobbled so the shore isn't a perfect circle.
+## Tells the lake where she's swimming, so it doesn't foam over her. `much` is 0 when she's out of it.
+func swims_at(at: Vector3, much: float) -> void:
+	_water.set_shader_parameter("swimmer", Vector3(at.x, at.z, much))
+
+
 func pond_distance(x: float, z: float) -> float:
 	var d := Vector2(x, z) - POND
 	return d.length() + _patches.get_noise_2d(x * 2.0, z * 2.0) * 0.9
@@ -401,6 +407,7 @@ func _ready() -> void:
 	var wm := ShaderMaterial.new()
 	wm.shader = preload("res://shaders/water.gdshader")
 	water.material_override = wm
+	_water = wm
 	water.position = Vector3(POND.x, WATER_LEVEL, POND.y)
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(water)

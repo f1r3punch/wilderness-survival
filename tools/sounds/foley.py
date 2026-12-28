@@ -1,5 +1,5 @@
 """Cuts the user's own recordings of moving equipment and a backpack zip into short sounds for the game.
-     blender -b --factory-startup -P tools/sounds/foley.py -- <folder with the four recordings>       (then import)
+     blender -b --factory-startup -P tools/sounds/foley.py -- [voices] <folder with the recordings>       (then import)
 Each cut is one real moment of a recording: the background hiss is taken down, the sharpest highs are softened and the
 loudness is evened out. Nothing is layered; the game does the mixing, from how she moves."""
 import os, sys
@@ -15,7 +15,7 @@ FROM = sys.argv[-1]
 
 
 def load(name):
-    s = aud.Sound(os.path.join(FROM, name + ".wav"))
+    s = aud.Sound(os.path.join(FROM, name if "." in name else name + ".wav"))
     if int(s.specs[0]) != RATE:
         s = s.resample(RATE, 2)
     return s.data().astype(float).mean(axis=1)
@@ -93,7 +93,26 @@ def spread(found, count):
     return [found[int(i)] for i in np.linspace(0, len(found) - 1, min(count, len(found)))]
 
 
+def voices():
+    """The alligators, her empty belly and dry mouth, and swimming. Only the edges are faded: these are kept as recorded."""
+    one, two = load("Alligator_1.mp3"), load("Alligator_2.mp3")
+    put("gator_hiss", [cut(one, .30, 1.95, .12, .2)], 1.9, 9000, 60)
+    put("gator_growl", [cut(two, a, b, .10, .2) for a, b in ((.70, 3.25), (4.25, 6.95), (7.25, 9.78))], 1.9, 9000, 45)
+    put("gator_snap", [cut(one, 4.05, 5.0, .05, .15)], 2.6, 9000, 45)
+    put("belly", [cut(load("Stomach_growl_1"), 0, .99, .02, .15)], 1.3, 6000, 50)
+    put("dry_mouth", [cut(load("Thrist_1"), 0, .56, .01, .15)], 1.3, 9000, 80)
+    strokes = load("Swimming_1.mp3")
+    water = load("Swimming_1.wav")
+    put("swim", [cut(strokes, a, b, .05, .3) for a, b in ((.14, .84), (1.26, 2.02), (2.54, 3.20))]
+        + [cut(water, a, b, .06, .4) for a, b in ((3.42, 4.25), (5.38, 6.10), (6.32, 7.15), (10.10, 10.85))], 1.0, 7500, 80)
+    put("tread", [cut(water, a, b, .15, .45) for a, b in ((.95, 1.85), (2.35, 3.15), (11.0, 11.9), (12.0, 12.9))], .6, 6000, 80)
+    put("swim_in", [cut(water, 8.66, 9.45, .004, .6), cut(water, 14.78, 15.5, .004, .6)], 1.5, 7500, 60)
+
+
 if __name__ == "__main__":
+    if "voices" in sys.argv:
+        voices()
+        sys.exit()
     # Cloth, straps and a soft thump: the pack coming down after each step. The thumps are where these were seen.
     x = hush(load("Equipment_foley_3"))
     put("gear_pack", [cut(x, t - .10, t + .36, .03, .5) for t in (4.95, 5.50, 6.10, 6.72, 7.29, 7.86, 9.61, 10.20, 10.82, 11.54, 12.16)], 1.0, 5500)

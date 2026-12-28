@@ -101,8 +101,10 @@ func _plan() -> Array:
 	var item: String = _game.held_item()
 	var held: String = _game.held_kind()
 	var action: String = _game._action
+	if action == "stand":
+		return ["Get up", "wood", "", "interact"]
 	# A rabbit in reach, or a thirst already quenched by the pond: get the right thing out unasked.
-	if action in ["", "harvest", "drink"] and held != "spear" and _game.inventory.best_of("spear") >= 0 \
+	if action in ["", "harvest", "drink"] and not _game.hands_full() and held != "spear" and _game.inventory.best_of("spear") >= 0 \
 			and _game.hunting.nearest(_game.player.position, Hunting.STAB_REACH):
 		return ["Stab", "spear", "spear", "interact"]
 	var here: Vector3 = _game.player.position
@@ -113,6 +115,8 @@ func _plan() -> Array:
 	if action == "drink" and _game.farm.water < 3 and not _game.farm.plots.is_empty() and _game.thirst > 40.0 and _game.inventory.best_of("can") >= 0:
 		return ["Fill", "can", "can", "fill"]
 	match action:
+		"sit":
+			return ["Sit", "wood", "", "interact"]
 		"trade":
 			return ["Trade", "coin", "", "interact"]
 		"take_torch":

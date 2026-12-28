@@ -10,6 +10,9 @@ const TOUGH := 6
 const NOTICES := 5.6
 const ASHORE := 2.6  # metres from the water's edge it will go after someone
 const ASHORE_ANGRY := 4.6
+const NOTICES_SWIMMER := 7.5
+const CHASES := 3.3  # metres a second after someone swimming: a little quicker than she is
+const GIVES_UP := 9.0  # and for this many seconds
 const WARNS := 1.7  # seconds of hissing before it comes
 const DRAUGHT := 0.25  # how deep it lies in the water
 const RINGS := 14  # points round its body
@@ -34,6 +37,7 @@ var _lying := false
 var _under := 0.0  # seconds it stays right under
 var _deep := 0.0
 var _hit_done := false
+var _after_swimmer := false
 var _speed := 0.0
 var _time := randf() * 10.0
 var _stride := randf() * TAU
@@ -243,12 +247,14 @@ func _set_state(new: State) -> void:
 
 func _may_go(p: Vector2) -> bool:
 	var out := _out(p)
+	if Pier.on(p.x, p.y, 0.7):
+		return false
 	return out < 0.3 or (out < (ASHORE_ANGRY if angry > 0.0 else ASHORE) + 0.4 and not hunting._blocked(p, 0.45))
 
 
 ## Is that someone it would go for?
 func _minds(who: Vector2) -> bool:
-	return not hunting.truce and not hunting.builder.indoors(hunting.player.position) and _out(who) < (ASHORE_ANGRY if angry > 0.0 else ASHORE)
+	return not hunting.truce and not Pier.on(who.x, who.y, 0.1) and not hunting.builder.indoors(hunting.player.position) and _out(who) < (ASHORE_ANGRY if angry > 0.0 else ASHORE)
 
 
 ## Another place in the lake to drift to, away from people and the others.
@@ -299,7 +305,7 @@ func _process(delta: float) -> void:
 	var pace := 0.0
 	match state:
 		State.SWIM, State.BASK:
-			if calm <= 0.0 and d < (NOTICES + 3.0 if angry > 0.0 else NOTICES if state == State.SWIM else NOTICES - 0.8) and _minds(who):
+			if calm <= 0.0 and d < (NOTICES + 3.0 if angry > 0.0 else NOTICES_SWIMMER if hunting.player.swimming else NOTICES if state == State.SWIM else NOTICES - 0.8) and _minds(who):
 				_warn()
 			elif _goal == Vector2.INF:
 				_wander()
@@ -313,27 +319,34 @@ func _process(delta: float) -> void:
 						_rest = randf_range(18.0, 45.0)
 			elif state == State.BASK and _goal.distance_to(_flat()) < 0.3:
 				_lying = true
+				hunting.noise.emit("gator_growl", position, -9.0, 9.0)
 			else:
 				pace = 0.75 if wet else 0.55
 				if _clock > 40.0:  # something's in the way
 					_set_state(State.BACK)
 		State.WARN:
 			_turn_to(gap, delta, 5.0)
-			if not _minds(who) or d > NOTICES + 2.5:
+			if not _minds(who) or d > (NOTICES_SWIMMER if hunting.player.swimming else NOTICES) + 2.5:
 				calm = 2.5
 				_set_state(State.BACK if not wet else State.SWIM)
 				_wander()
 			elif _clock > (0.5 if angry > 0.0 else WARNS):
 				_set_state(State.LUNGE)
-				hunting.noise.emit("fish_splash" if wet else "gator_hiss", position, -3.0, 10.0)
+				_after_swimmer = hunting.player.swimming
+				hunting.noise.emit("gator_growl", position, 0.0, 12.0)
+				if wet:
+					hunting.noise.emit("fish_splash", position, -3.0, 10.0)
 		State.LUNGE:
 			_goal = who
-			pace = 6.2 if wet else 4.7
-			if d < 1.95:
+			pace = CHASES if _after_swimmer else 6.2 if wet else 4.7
+			if _after_swimmer and not hunting.player.swimming:  # she got out in time
+				pace = 0.0
+				_back_off(6.0)
+			elif d < 1.95:
 				pace = 0.0
 				_set_state(State.BITE)
 				hunting.noise.emit("gator_snap", position, 0.0, 10.0)
-			elif not _minds(who) or _clock > 2.4:
+			elif not _minds(who) or _clock > (GIVES_UP if _after_swimmer else 2.4):
 				_back_off(4.0)
 		State.BITE:
 			_turn_to(gap, delta, 9.0)
@@ -395,7 +408,7 @@ func _go(pace: float, delta: float) -> float:
 	var on := Vector2(sin(rotation.y), cos(rotation.y)) * pace * delta
 	for turned: float in [0.0, 0.7, -0.7, 1.4, -1.4]:
 		var to := _flat() + on.rotated(turned)
-		if _may_go(to) or _out(to) < _out(_flat()):
+		if _may_go(to) or (_out(to) < _out(_flat()) and not Pier.on(to.x, to.y, 0.7)) or Pier.on(_flat().x, _flat().y, 0.7):
 			position.x = to.x
 			position.z = to.y
 			return pace
