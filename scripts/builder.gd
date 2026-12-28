@@ -109,9 +109,83 @@ func _put_ghost(aim: Vector3, closest: float) -> void:
 	_ghost.rotation.y = _turn
 
 
+## Anywhere flat outside. Close to a house it lines up with the wall, its back to it, and slides right up against it.
 func _aim_free(aim: Vector3) -> String:
 	_put_ghost(aim, _ghost.footprint + 0.5)
-	return _check(_ghost)
+	var solids := _yard(_ghost.position)
+	var side := _nearest_side(_ghost.position)
+	if side < INF:
+		_ghost.rotation.y = side + _twist
+	if floor_under(_ghost.position) == null:
+		_slide_out(solids)
+		_ghost.position.y = terrain.height(_ghost.position.x, _ghost.position.z)
+	var bad := _check(_ghost)
+	return bad if bad != "" else "You're standing in the way." if _on_player() else ""
+
+
+## The way out from the wall of a house within a step or two of here, or INF.
+func _nearest_side(at: Vector3) -> float:
+	var best := 2.0
+	var out := INF
+	for f in _of("floor"):
+		var p := f.inside(at)
+		var past := p.abs() - Vector2.ONE * Structure.CELL / 2.0
+		var d := past.max(Vector2.ZERO).length()
+		if d < best:
+			best = d
+			var i := (0 if p.y > 0.0 else 2) if past.y > past.x else (1 if p.x > 0.0 else 3)
+			out = f.rotation.y + i * PI / 2.0
+	return out
+
+
+## What there is to bump into outside round here: houses, room for their doors to swing, and what stands about.
+func _yard(here: Vector3) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for s in structures:
+		if _flat(s.position, here) > 5.0:
+			continue
+		match s.slot():
+			"floor":
+				var square := _square(s.position, s.rotation.y)
+				square["half"] += Vector2.ONE * (THICK + 0.02)
+				out.append(square)
+			"edge":
+				out.append(_wall_box(s))
+				if s.kind == "door":
+					out.append(_swing(s))
+			"free", "furniture":
+				if floor_under(s.position) == null:
+					out.append(_box(s))
+	return out
+
+
+## Where a door needs to be free: all of its swing on one side of the wall, and a step on the other.
+func _swing(door: Structure) -> Dictionary:
+	var middle := door.position + door.basis.orthonormalized() * Vector3(-0.1, 0, 0.3)
+	return {"at": Vector2(middle.x, middle.z), "half": Vector2(0.75, 1.0), "turn": door.rotation.y, "door": true}
+
+
+## Slides the preview out of whatever it overlaps, so it ends up touching instead.
+func _slide_out(solids: Array[Dictionary]) -> void:
+	for i in 12:
+		var clear := true
+		# First what it squarely faces, then what it only clips with a corner.
+		for facing in [true, false]:
+			for solid in solids:
+				if _faces(solid) != facing:
+					continue
+				var push := _overlap(_box(_ghost), solid, facing)
+				if push != Vector2.ZERO:
+					_ghost.position += Vector3(push.x, 0, push.y)
+					clear = false
+		if clear:
+			break
+
+
+func _on_player() -> bool:
+	var here := _ghost.inside(player.position).abs()
+	var half: Vector2 = Structure.KINDS[_ghost.kind]["half"]
+	return here.x < half.x + 0.28 and here.y < half.y + 0.28
 
 
 ## Beside another floor if there's one to join, otherwise the start of a new house.
@@ -164,8 +238,10 @@ func _aim_floor(aim: Vector3) -> String:
 	for o in obstacles:
 		if _ghost.covers(o.position, 0.6):
 			return _in_the_way(o)
+	var boards := _square(_ghost.position, _ghost.rotation.y)
+	boards["half"] += Vector2.ONE * THICK
 	for s in structures:
-		if (s.slot() == "free" or (s.slot() == "furniture" and floor_under(s.position) == null and _flat(s.position, _ghost.position) < 3.0)) and _ghost.covers(s.position, s.footprint - 0.2):
+		if s.slot() in ["free", "furniture"] and floor_under(s.position) == null and _overlap(_box(s), boards).length() > 0.01:
 			return "Something is in the way."
 	return ""
 
@@ -190,6 +266,10 @@ func _aim_edge(aim: Vector3) -> String:
 		for s in _of("furniture"):
 			if _flat(s.position, _ghost.position) < 3.0 and floor_under(s.position) and _overlap(_box(s), log_wall) != Vector2.ZERO:
 				return "Move the furniture first."
+		if _ghost.kind == "door":
+			for s: Structure in _of("free") + _of("furniture"):
+				if floor_under(s.position) == null and _overlap(_box(s), _swing(_ghost)).length() > 0.01:
+					return "The door needs room to open."
 		return ""
 	_put_ghost(aim, 1.2)
 	return "Build a wooden floor first. Walls go on its sides."
@@ -416,36 +496,18 @@ func _holds_roof(f: Structure) -> bool:
 func _aim_furniture(aim: Vector3) -> String:
 	var home := floor_under(aim)
 	if home == null:
-		_put_ghost(aim, _ghost.footprint + 0.5)
-		return _check(_ghost)
+		return _aim_free(aim)
 	_ghost.position = Vector3(aim.x, home.position.y, aim.z)
 	_ghost.rotation.y = home.rotation.y + _twist
-	# Slide it out of whatever it overlaps, so it ends up touching instead.
 	var solids := _solids(home)
-	for i in 12:
-		var clear := true
-		# First what it squarely faces, then what it only clips with a corner.
-		for facing in [true, false]:
-			for solid in solids:
-				if _faces(solid) != facing:
-					continue
-				var push := _overlap(_box(_ghost), solid, facing)
-				if push != Vector2.ZERO:
-					_ghost.position += Vector3(push.x, 0, push.y)
-					clear = false
-		if clear:
-			break
+	_slide_out(solids)
 	var mine := _box(_ghost)
 	for solid in solids:
 		if _overlap(mine, solid).length() > 0.01:
 			return "There isn't enough room here."
 	if floor_under(_ghost.position) == null:
 		return "There isn't enough room here."
-	var here := _ghost.inside(player.position).abs()
-	var half: Vector2 = Structure.KINDS[_ghost.kind]["half"]
-	if here.x < half.x + 0.28 and here.y < half.y + 0.28:
-		return "You're standing in the way."
-	return ""
+	return "You're standing in the way." if _on_player() else ""
 
 
 ## On the near side of the wall pointed at, at the height of her eyes. Beside the opening of a window or door.
@@ -628,8 +690,9 @@ func _check(s: Structure) -> String:
 		return place
 	var low := at.y
 	var high := at.y
-	for i in 8:
-		var p := at + Vector3(cos(i * TAU / 8.0), 0, sin(i * TAU / 8.0)) * r
+	var half: Vector2 = Structure.KINDS[s.kind]["half"]
+	for i in 9:
+		var p := at + Basis(Vector3.UP, s.rotation.y) * Vector3((i % 3 - 1) * half.x, 0, (i / 3 - 1) * half.y)
 		var h := terrain.height(p.x, p.z)
 		low = minf(low, h)
 		high = maxf(high, h)
@@ -645,11 +708,16 @@ func _check(s: Structure) -> String:
 			# A scarecrow can stand right beside the vegetables.
 			if _flat(o.position, p) < room + (0.8 if not o is Soil else 0.25 if s.kind == "scarecrow" else 0.6):
 				return _in_the_way(o)
-		for other in structures:
-			if _flat(other.position, p) < room + other.footprint:
-				return "Something is in the way."
-	if high - low > 0.9:
+	if high - low > 0.9 and maxf(high - at.y, at.y - low) > (0.65 if _nearest_side(at) < INF else 0.5):  # no corner may float or sink that much; a house makes a bank round itself
 		return "The ground is too steep here."
+	var mine := _box(s)
+	var out := s.front()
+	var step := {"at": Vector2(out.x, out.z), "half": Vector2.ONE * 0.27, "turn": s.rotation.y}
+	for solid in _yard(at):
+		if _overlap(mine, solid).length() > 0.01:
+			return "The door needs room to open." if solid.has("door") else "Something is in the way."
+		if s.is_spawn() and _overlap(step, solid) != Vector2.ZERO:
+			return "Leave room to get out of it. R turns it."
 	return ""
 
 

@@ -397,6 +397,116 @@ func _kitchen(inv) -> void:
 	_check(not fed.fed, "it's used up once picked")
 
 
+## Things go right up against the outside of a house, without going through it.
+func _against_walls() -> void:
+	var b = _game.builder
+	_game.hunting.truce = true
+	_game.hud.select(7)
+	for s in b.structures.duplicate():
+		b.pack_up(s)
+	var c := Structure.CELL
+	var at := Vector3.INF
+	for i in 9000:  # open and nearly flat
+		var v := Vector2(cos(i * 0.7), sin(i * 0.7)) * (8.0 + i * 0.015)
+		if not _clear_around(v, 5.0) or b._bad_place(_ground(v.x, v.y)) != "":
+			continue
+		var hs := range(16).map(func(k: int) -> float: return _ground(v.x + cos(k * TAU / 16) * 4.5, v.y + sin(k * TAU / 16) * 4.5).y)
+		if hs.max() - hs.min() < 0.5:
+			at = _ground(v.x, v.y) + Vector3(0, 0.12, 0)
+			break
+	_check(at != Vector3.INF, "found flat ground for a house")
+	if at == Vector3.INF:
+		return
+	for x in [0, 1]:
+		b._add("floor", at + Vector3(x * c - c / 2, 0, 0), 0.0)
+		b._add("wall", at + Vector3(x * c - c / 2, 0, -c / 2), PI)
+		b._add("door" if x == 0 else "window", at + Vector3(x * c - c / 2, 0, c / 2), 0.0)
+	b._add("wall", at + Vector3(-c, 0, 0), -PI / 2)
+	b._add("wall", at + Vector3(c, 0, 0), PI / 2)
+	for x in [0, 1]:
+		b._add("roof_slope", at + Vector3(x * c - c / 2, 0, 0), 0.0)
+	_game._yaw = 0.3
+	_game._zoom = 0.8
+	await _wait(0.3)
+	# How far a thing reaches past the outside of the logs: 0 is touching, less goes through.
+	var gap := func(s) -> float:
+		var box: Dictionary = b._box(s)
+		var best := -INF
+		for axis in [Vector2.RIGHT, Vector2.DOWN]:
+			var half: float = (c if axis == Vector2.RIGHT else c / 2) + b.THICK
+			best = maxf(best, absf((box["at"] - Vector2(at.x, at.z)).dot(axis)) - b._reach(box, axis) - half)
+		return best
+	await _go(_ground(at.x + 1.6, at.z + 4.9) + Vector3(0, 0.2, 0))
+	await _wait(0.4)
+	for kind in ["compost_bin", "chest", "larder", "stove", "worktable", "furnace", "bench", "loom", "tanning_rack", "cauldron", "bed", "tent", "scarecrow"]:
+		var aim: Vector3 = at + Vector3(c * 0.55, 0, c / 2 + 0.35)
+		b._turn = 0.0
+		b._twist = 0.0
+		b.preview(kind, aim)
+		b._twist = 0.0
+		b.preview(kind, aim)
+		var g: float = gap.call(b._ghost)
+		if kind == "tent" and b.problem == "":
+			b._add("tent", b._ghost.position, b._ghost.rotation.y)
+			b.preview("", Vector3.ZERO)
+			await _wait(0.4)
+			await _shot("b0_tent.png")
+			b.pack_up(b.structures[-1])
+			await _wait(0.2)
+			b.preview(kind, aim)
+		if "steep" in b.problem:
+			for z in 9:
+				print("      ground at ", z * 0.4, " from the wall: ", snappedf(_ground(b._ghost.position.x, at.z + c / 2 + z * 0.4).y, 0.01), " floor ", at.y)
+		_check(b.problem == "" and g > -0.01 and g < 0.08, "%s goes right against the wall (%s%.2f m)" % [kind, b.problem + " " if b.problem else "", g])
+		b.preview("", Vector3.ZERO)
+	# All round the house, turned every way: never through the logs.
+	var whole := {"at": Vector2(at.x, at.z), "half": Vector2(c, c / 2) + Vector2.ONE * b.THICK, "turn": 0.0}
+	var through := 0
+	var fits := 0
+	for kind in ["compost_bin", "loom", "tent"]:
+		b.preview(kind, at + Vector3(0, 0, 4))
+		for turn in 6:
+			b._twist = turn * PI / 12.0
+			for i in 48:
+				var way := Vector3(cos(i * TAU / 48), 0, sin(i * TAU / 48))
+				_game.player.position = _ground(at.x + way.x * 6.5, at.z + way.z * 5.5)
+				b.preview(kind, at + Vector3(way.x * 3.4, 0, way.z * 2.1))
+				if b.problem == "" and b.floor_under(b._ghost.position) == null:
+					fits += 1
+					if b._overlap(b._box(b._ghost), whole).length() > 0.012:
+						through += 1
+	_check(through == 0 and fits > 300, "nothing goes through the house from any side (%d fit, %d through)" % [fits, through])
+	b.preview("", Vector3.ZERO)
+	# The door keeps its room.
+	await _go(_ground(at.x - 1.2, at.z + 5.0) + Vector3(0, 0.2, 0))
+	b._twist = 0.0
+	b.preview("chest", at + Vector3(-c / 2, 0, c / 2 + 0.7))
+	var swings: Dictionary = b._swing(b.structures.filter(func(s): return s.kind == "door")[0])
+	_check(b.problem != "" or b._overlap(b._box(b._ghost), swings).length() < 0.011, "the door still has room to open")
+	b.preview("", Vector3.ZERO)
+	# Really built, side by side.
+	await _go(_ground(at.x + 1.6, at.z + 4.4) + Vector3(0, 0.2, 0))
+	_check(await _build("compost_bin", at + Vector3(c * 0.45, 0, c / 2 + 0.4)), "a compost bin is put down by the wall")
+	_check(await _build("chest", at + Vector3(c * 0.45 + 1.0, 0, c / 2 + 0.4)), "and a chest beside it")
+	var two: Array = b.structures.slice(-2)
+	_check(b._overlap(b._box(two[0]), b._box(two[1])).length() < 0.011 and gap.call(two[0]) > -0.012 and gap.call(two[1]) > -0.012, "and they don't go through each other or the house")
+	_game._aim_override = Vector3.INF
+	await _wait(0.5)
+	await _shot("b1_front.png")
+	await _go(_ground(at.x + 5.8, at.z + 0.5) + Vector3(0, 0.2, 0))
+	_check(await _build("tent", at + Vector3(c + 1.2, 0, -0.1)), "and a tent at the side")
+	_game._aim_override = Vector3.INF
+	await _wait(0.5)
+	await _shot("b2_side.png")
+	# Building on: the next floor is only stopped by what stands on its own square.
+	await _go(_ground(at.x + 1.2, at.z + 5.4) + Vector3(0, 0.2, 0))
+	b.preview("floor", at + Vector3(c / 2, 0, c))
+	_check(b.problem != "", "no floor over the compost bin")
+	b.preview("floor", at + Vector3(-c / 2, 0, c))
+	_check(b.problem == "", "but one next to it is fine (%s)" % b.problem)
+	b.preview("", Vector3.ZERO)
+
+
 ## A picture of the chimney from close by.
 func _near_flue(stove, name_: String) -> void:
 	var was := root.get_viewport().get_camera_3d()
@@ -1087,6 +1197,8 @@ func _run() -> void:
 		await _skating(inv)
 	if part in ["all", "chimney"]:
 		await _chimney()
+	if part in ["all", "beside"]:
+		await _against_walls()
 	if part in ["all", "book"]:
 		await _journal(inv)
 	if part in ["all", "camp"]:

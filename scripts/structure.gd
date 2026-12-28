@@ -15,11 +15,11 @@ const CHEST_SLOTS := 16
 ## "wall" hung on a wall, "roof" above a floor, "furniture" on a floor or the ground, "rug" flat on a floor, under everything else.
 ## footprint = how much room it needs (metres from its middle). half = half its width and length.
 const KINDS := {
-	"tent": {"slot": "free", "footprint": 1.45, "spawn": true},
+	"tent": {"slot": "free", "footprint": 1.45, "half": Vector2(1.3, 1.25), "spawn": true},
 	"bed": {"slot": "furniture", "footprint": 1.1, "half": Vector2(0.55, 1.0), "spawn": true},
 	"chest": {"slot": "furniture", "footprint": 0.7, "half": Vector2(0.5, 0.35)},
 	"larder": {"slot": "furniture", "footprint": 0.8, "half": Vector2(0.6, 0.32)},
-	"compost_bin": {"slot": "free", "footprint": 0.85},
+	"compost_bin": {"slot": "free", "footprint": 0.85, "half": Vector2(0.70, 0.53)},
 	"stove": {"slot": "furniture", "footprint": 0.95, "half": Vector2(0.72, 0.48)},
 	"worktable": {"slot": "furniture", "footprint": 1.0, "half": Vector2(0.8, 0.42)},
 	"furnace": {"slot": "furniture", "footprint": 0.95, "half": Vector2(0.6, 0.55)},
@@ -28,7 +28,7 @@ const KINDS := {
 	"tanning_rack": {"slot": "furniture", "footprint": 1.05, "half": Vector2(0.85, 0.62)},
 	"cauldron": {"slot": "furniture", "footprint": 0.85, "half": Vector2(0.70, 0.58)},
 	"carpet": {"slot": "rug", "footprint": 1.0, "half": Vector2(1.13, 0.71)},
-	"scarecrow": {"slot": "free", "footprint": 0.5},
+	"scarecrow": {"slot": "free", "footprint": 0.5, "half": Vector2(0.80, 0.38)},
 	"candle": {"slot": "wall", "footprint": 0.05},
 	"floor": {"slot": "floor", "footprint": 1.75},
 	"wall": {"slot": "edge", "footprint": 1.3},

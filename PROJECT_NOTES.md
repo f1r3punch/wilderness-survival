@@ -110,6 +110,7 @@ The game saves by itself every 10 seconds and when it is closed. Menu, then Star
 61. Food spoils: raw meat and fish after about 2 days, fruit and vegetables after 4, cooked meals after 5. A bar on the food shows how fresh it is. The larder (8 wood, 6 stone, 4 sticks, under Structures) keeps food three times as long.
 62. The compost bin (5 wood, 4 sticks, under Structures) turns any food, spoiled or not, into compost: two foods make one. It smells while something is inside. Hold compost at plowed soil and press F: plants there grow twice as fast.
 63. Ice skates (2 iron bars, 3 leather, 2 linen, at the crafting table) go on her feet. When the lake is frozen she skates: Shift goes fast, letting go keeps gliding, and pushing the other way brakes her to a full stop before she sets off again. Space (or Jump on the iPad) is a jump with a half turn: she lands skating backwards, and another jump turns her forwards. On land skates are slow to walk in.
+64. Outdoors, anything can stand right up against a house or something else you built. It lines up with the wall and slides snug against it, never through it, and R still turns it. Only the place where a door swings stays free, and tents and beds need a step of room to get out.
 
 ## Direction
 
