@@ -182,6 +182,221 @@ func _small_fixes(inv) -> void:
 	_check(inv.count("bandage") == 1 and inv.count("herb") == 0, "three make one")
 
 
+## The big button on the iPad, or F: whichever is being tested.
+func _use() -> void:
+	if _game.touch:
+		await _tap("action")
+	else:
+		await _press(KEY_F)
+	await _wait(0.35)
+
+
+func _stand_by(s, far := 1.35) -> void:
+	await _go(s.position + s.basis.z * far + Vector3(0, 0.2, 0))
+	_game.player.face(s.position)
+	await _wait(0.4)
+	for p in _game.scenery.pickups:  # loose sticks beside it would come first
+		if p.ready_to_take and not p.once and p.position.distance_to(_game.player.position) < 3.0:
+			p.take()
+	await _wait(0.2)
+
+
+func _word() -> String:
+	return _game.touch._plan()[0] if _game.touch else ""
+
+
+## The stove and its dishes, food that spoils, the larder, the compost bin and fertilizer.
+func _kitchen(inv) -> void:
+	var hud = _game.hud
+	var touch: bool = _game.touch != null
+	_game._zoom = 0.6
+	_game.hunting.truce = true
+	_empty(inv)
+	_check(Items.COOK.all(func(r): return r["needs"].size() == 1 and Items.food(r["makes"]) <= 45 and Items.energy(r["makes"]) < 10), "the campfire only cooks simple things")
+	_check(Items.STOVE.filter(func(r): return r["needs"].size() >= 3).size() >= 5 and Items.STOVE.all(func(r): return r["makes"] == "herb_tea" or Items.food(r["makes"]) >= 50), "the stove cooks at least five big dishes")
+	var spot := _open_ground(4.0)
+	_check(await _build("stove", spot), "a stove is put down")
+	var stove = _game.builder.structures[-1]
+	var works = stove.find_children("*", "StoveWorks", true, false)
+	_check(works.size() == 1, "with its moving parts")
+	works = stove.get_children().filter(func(n): return n is StoveWorks)[0]
+	await _stand_by(stove)
+	_check(_game._action == "stove", "standing at the stove (%s)" % _game._action)
+	if touch:
+		_check(_word() == "Cook", "the big button says Cook")
+	inv.add("wood", 6)
+	for need in [["meat", 2], ["carrot", 6], ["potato", 4], ["fish", 2], ["venison", 1], ["berries", 9], ["turkey", 1], ["pumpkin", 3], ["steak", 1], ["herb", 3]]:
+		inv.add(need[0], need[1])
+	hud.select(7)
+	Tuning.values["cook_time"] = 2.0
+	await _use()
+	_check(hud.station_open() == "stove", "its menu opens")
+	await _click_recipe("pot_pie")
+	_check(stove.pot.is_empty() and inv.count("meat") == 2, "a cold stove cooks nothing")
+	await _shot("k1_menu.png")
+	for i in 3:
+		await _click(hud._stove_fire["button"])
+	_check(stove.lit() and inv.count("wood") == 3, "wood goes in")
+	await _click_recipe("pot_pie")
+	_check(stove.pot.waiting.size() == 1 and inv.count("meat") == 1 and inv.count("carrot") == 5, "a pie goes in the oven")
+	await _wait(0.45)
+	_check(works._swing > 0.4, "the oven door opens for it (%.2f)" % works._swing)
+	hud.close_menus()
+	await _go(stove.position + stove.basis.z * 2.6 + stove.basis.x * 1.4)
+	_game.player.face(stove.position)
+	await _shot("k2_door_open.png")
+	await _wait(0.9)
+	await _shot("k3_cooking.png")
+	_check(works._flame.emitting and works._smoke.emitting and works._heat > 0.3, "fire, smoke and glow")
+	await _wait(1.2)
+	_check(stove.pot.ready.get("pot_pie", 0) == 1, "the pie is done and waits")
+	await _wait(0.7)
+	_check(works._swing > 0.7, "with the door open")
+	await _shot("k4_ready.png")
+	await _stand_by(stove)
+	if touch:
+		_check(_word() == "Take", "the big button says Take")
+	await _use()
+	_check(inv.count("pot_pie") == 1, "F takes it out")
+	await _wait(0.5)
+	await _use()
+	for dish in ["fish_bake", "berry_venison", "turkey_roast", "stuffed_pumpkin", "herb_tea", "stew", "roast_pumpkin"]:
+		await _click_recipe(dish)
+	Tuning.values["cook_time"] = 0.5
+	await _wait(0.3)
+	await _shot("k5_menu_full.png")
+	await _wait(4.5)
+	var missing: Array = ["fish_bake", "berry_venison", "turkey_roast", "stuffed_pumpkin", "herb_tea", "stew", "roast_pumpkin"].filter(func(d): return inv.count(d) != 1)
+	_check(missing.is_empty(), "every dish can be cooked %s" % [missing])
+	hud.close_menus()
+	await _wait(0.3)
+	if not touch:
+		await _press(KEY_TAB)
+		await _wait(0.4)
+		await _shot("k6_bag.png")
+		await _press(KEY_TAB)
+	_game.hunger = 10.0
+	_game.energy = 50.0
+	_game.eat("pot_pie")
+	_check(_game.hunger > 80.0 and absf(_game.energy - 68.0) < 1.0, "a pie fills you up and gives some energy (%.0f, %.0f)" % [_game.hunger, _game.energy])
+	inv.add("cooked_meat", 1)
+	_game.hunger = 10.0
+	_game.energy = 50.0
+	_game.eat("cooked_meat")
+	_check(_game.hunger < 45.0 and _game.energy < 56.0, "far more than roast rabbit does (%.0f, %.0f)" % [_game.hunger, _game.energy])
+	_game.thirst = 40.0
+	_game.warmth = 40.0
+	_game.energy = 40.0
+	_game._busy = 0.0
+	_game.consume("herb_tea")
+	await _wait(0.5)
+	await _shot("k7_tea.png")
+	await _wait(0.8)
+	_check(_game.thirst > 65.0 and _game.energy > 53.0 and _game.warmth > 60.0 and inv.count("herb_tea") == 0, "herb tea quenches, wakes and warms (%.0f, %.0f, %.0f)" % [_game.thirst, _game.energy, _game.warmth])
+
+	# Spoiling. The clock is moved by hand, and nothing moves by itself.
+	_empty(inv)
+	inv.add("meat", 2)
+	inv.add("carrot", 2)
+	inv.add("stew", 1)
+	inv.add("stick", 3)
+	var day_: float = Tuning.num("day_length")
+	_game._grow_old(day_)
+	var old := func(id: String) -> float: return inv.slots[inv.slots.find_custom(func(s): return s.get("id", "") == id)].get("age", 0.0)
+	_check(absf(old.call("meat") - 0.5) < 0.01 and absf(old.call("carrot") - 0.25) < 0.01 and absf(old.call("stew") - 0.2) < 0.01, "after a day meat is half gone, vegetables a quarter, cooked food a fifth")
+	inv.add("meat", 2)
+	_check(absf(old.call("meat") - 0.25) < 0.01 and inv.count("meat") == 4, "fresh meat on top of old makes something between")
+	await _wait(0.2)
+	var bar = hud._slots.filter(func(s): return s.item == "meat" and s.index < 32)[0]
+	_check(bar.fresh > 0.7 and bar.fresh < 0.8 and "good for" in bar.tooltip_text, "its place shows how fresh it is: %s" % bar.tooltip_text.replace("\n", " / "))
+	_check(await _build("larder", _open_ground(2.5)), "a larder is put down")
+	var larder = _game.builder.structures[-1]
+	await _stand_by(larder)
+	_check(_game._action == "larder" and (not touch or _word() == "Open"), "standing at the larder (%s, %s)" % [_game._action, _word()])
+	hud.select(7)
+	await _use()
+	_check(hud.chest_open() and hud._chest_title.text == "Larder", "it opens")
+	hud.send_across(inv.slots.find_custom(func(s): return s.get("id", "") == "stick"))
+	_check(inv.count("stick") == 3, "it takes no sticks")
+	hud.send_across(inv.slots.find_custom(func(s): return s.get("id", "") == "carrot"))
+	_check(inv.count("carrot") == 0 and larder.items.any(func(s): return s.get("id", "") == "carrot"), "but it takes carrots")
+	await _shot("k8_larder.png")
+	hud.close_menus()
+	inv.add("carrot", 1)
+	_game._grow_old(day_)
+	var kept: float = larder.items.filter(func(s): return s.get("id", "") == "carrot")[0]["age"]
+	_check(absf(kept - 0.25 - 0.25 / 3.0) < 0.01, "food ages three times slower in there (%.2f)" % kept)
+	_game._grow_old(day_)
+	_check(inv.count("meat") == 0 and inv.count("spoiled_food") == 4 and "bad" in hud._toast.text, "the meat has gone bad: %s" % hud._toast.text)
+	_check(inv.count("stew") == 1, "the stew is still good")
+
+	# Compost.
+	_check(await _build("compost_bin", _open_ground(2.5)), "a compost bin is put down")
+	var bin = _game.builder.structures[-1]
+	var rot = bin.get_children().filter(func(n): return n is CompostWorks)[0]
+	await _stand_by(bin)
+	_check(_game._action == "compost_bin" and (not touch or _word() == "Open"), "standing at the compost_bin (%s, %s)" % [_game._action, _word()])
+	_check(rot.smell == 0.0 and not rot.heap.visible, "an empty bin doesn't smell")
+	Tuning.values["compost_time"] = 100.0
+	await _use()
+	_check(hud._slots.filter(func(s): return s.index >= 100 and s.visible).size() <= 16, "it has fewer places")
+	hud.send_across(inv.slots.find_custom(func(s): return s.get("id", "") == "stick"))
+	hud.send_across(inv.slots.find_custom(func(s): return s.get("id", "") == "spoiled_food"))
+	hud.send_across(inv.slots.find_custom(func(s): return s.get("id", "") == "stew"))
+	_check(inv.count("stick") == 3 and inv.count("spoiled_food") == 0 and inv.count("stew") == 0, "spoiled and good food go in, sticks don't")
+	await _shot("k9_bin_menu.png")
+	hud.close_menus()
+	await _wait(2.0)
+	_check(rot.smell > 0.9 and rot.heap.visible, "now it smells")
+	await _shot("k10_smell.png")
+	_check("Empty" in _game.builder.stuck(bin), "it can't be packed up full: %s" % _game.builder.stuck(bin))
+	bin.rot(250.0)
+	var held := func(id: String) -> int: return bin.items.reduce(func(sum, s): return sum + (s["count"] if s.get("id", "") == id else 0), 0)
+	_check(held.call("compost") == 1 and held.call("spoiled_food") + held.call("stew") == 3, "two foods rot into one compost")
+	_game.save_game()
+	var saved: Array = SaveGame._read(SaveGame.path)["built"].filter(func(s): return s[0] == "compost_bin")
+	_check(saved.size() == 1 and saved[0][3]["turning"] > 0.3, "how far it has got is saved")
+	await _reopen()
+	_game.hunting.truce = true
+	inv = _game.inventory
+	hud = _game.hud
+	_game._zoom = 0.6
+	bin = _game.builder.structures.filter(func(s): return s.kind == "compost_bin")[0]
+	larder = _game.builder.structures.filter(func(s): return s.kind == "larder")[0]
+	stove = _game.builder.structures.filter(func(s): return s.kind == "stove")[0]
+	_check(bin.items.any(func(s): return s.get("id", "") == "compost") and bin.turning > 0.3 and larder.items.any(func(s): return s.get("age", 0.0) > 0.4) and stove.fuel > 0.0, "all of it is still there after loading")
+
+	# Fertilizer.
+	inv.add("compost", 2)
+	Tuning.values["crop_grow"] = 100.0
+	var cell := _garden(3)
+	var fed = _game.farm.add_plot(cell)
+	var plain = _game.farm.add_plot(cell + Vector2i(1, 0))
+	for plot in [fed, plain]:
+		plot.sow("carrot")
+		plot.water()
+	await _go(fed.position + Vector3(0, 0.2, 1.0))
+	_game.player.face(fed.position)
+	hud.select(7)
+	await _wait(0.4)
+	_check(_game._action == "plot" and _game._job(_game._target) == "feed", "compost can be spread (%s)" % _game._action)
+	if touch:
+		_check(_word() == "Feed", "the big button says Feed")
+	fed = _game._target
+	plain = _game.farm.plots.values().filter(func(p): return p != fed)[0]
+	await _use()
+	_check(fed.fed and inv.count("compost") == 1, "one compost feeds one plant")
+	for plot in [fed, plain]:
+		plot.growth = 0.2
+		plot.water()
+	await _wait(3.0)
+	_check((fed.growth - 0.2) > (plain.growth - 0.2) * 1.8, "it grows about twice as fast (%.3f and %.3f)" % [fed.growth - 0.2, plain.growth - 0.2])
+	await _shot("k11_fertilized.png")
+	_check(_game.farm.save().any(func(s): return s[5]), "and that is saved")
+	fed.clear()
+	_check(not fed.fed, "it's used up once picked")
+
+
 ## The iPad controls. Run with --touch after the part name.
 func _touching(inv) -> void:
 	var touch = _game.touch
@@ -450,9 +665,9 @@ func _journal(inv) -> void:
 	var book: Book = hud._craft
 	_check(hud.open_book() == book and book.chapter == "Contents", "the journal opens at its contents")
 	await _shot("j0_contents.png")
-	var every: Array = Items.CRAFT + Items.TABLE + Items.COOK
+	var every: Array = Items.CRAFT + Items.TABLE + Items.COOK + Items.STOVE
 	_check(every.all(func(r): return ResourceLoader.exists("res://icons/book/ink_%s.png" % r["makes"])), "everything has an ink drawing")
-	_check(book.cards.size() == Items.CRAFT.size() + Items.COOK.size() and hud.stations["worktable"].cards.size() == Items.TABLE.size(), "every recipe has a card")
+	_check(book.cards.size() == Items.CRAFT.size() + Items.COOK.size() + Items.STOVE.size() and hud.stations["worktable"].cards.size() == Items.TABLE.size(), "every recipe has a card")
 	_check(root.get_visible_rect().encloses(book.get_global_rect()) and not hud._hotbar.get_global_rect().intersects(book.get_global_rect()), "the book fits above the hotbar %s" % [book.get_global_rect()])
 
 	# A page caught half way over, first one way and then the other.
@@ -485,7 +700,7 @@ func _journal(inv) -> void:
 	await _wait(0.5)
 	_check(book.spread == book._spreads.size() - 2, "the arrow goes back a page")
 	# Many quick taps never leave it stuck.
-	for name_: String in ["Food", "Tools", "House", "Contents", "Weapons"]:
+	for name_: String in ["Food", "Stove", "Tools", "House", "Contents", "Weapons"]:
 		book.turn_to(name_)
 		await _wait(0.05)
 	await _wait(0.7)
@@ -602,6 +817,8 @@ func _run() -> void:
 		await _gathering(inv)
 	if part in ["all", "small"]:
 		await _small_fixes(inv)
+	if part in ["all", "kitchen"]:
+		await _kitchen(inv)
 	if part in ["all", "book"]:
 		await _journal(inv)
 	if part in ["all", "camp"]:
@@ -1434,13 +1651,13 @@ func _camp_life(inv) -> void:
 	_game.hunger = 30.0
 	await _hold("cooked_fish")
 	_game.use_held()
-	_check(_game.hunger > 70.0 and inv.count("cooked_fish") == 1, "eating fills the food bar")
+	_check(_game.hunger > 53.0 and inv.count("cooked_fish") == 1, "eating fills the food bar")
 	inv.remove("cooked_fish", 1)
 
 	_game.hunger = 30.0
 	await _press(KEY_TAB)
 	_game.hud.eat_pressed.emit("roast_berries")
-	_check(_game.hunger > 65.0 and inv.count("roast_berries") == 0, "food can be eaten from the backpack")
+	_check(_game.hunger > 60.0 and inv.count("roast_berries") == 0, "food can be eaten from the backpack")
 	await _shot("7_backpack_full.png")
 	var from: String = inv.id_at(1)
 	await _drag(_game.hud._slots[1], _game.hud._slots[20])
@@ -3086,9 +3303,9 @@ func _farming(inv) -> void:
 	await _press(KEY_F)
 	await _wait(0.3)
 	await _shot("f9_cooking.png")
-	await _click_recipe("stew")
+	await _click_recipe("baked_potato")
 	await _wait(1.6)
-	_check(inv.count("stew") == 1, "vegetable stew can be cooked")
+	_check(inv.count("baked_potato") == 1, "a potato can be baked")
 	_game.hud.close_menus()
 
 	# X gives the ground back; a growing plant is safe unless the hoe is out.

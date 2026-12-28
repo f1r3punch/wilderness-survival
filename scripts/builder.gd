@@ -696,6 +696,8 @@ func restore(kind: String, at: Vector3, turned: float, extra: Dictionary) -> voi
 	if s.pot:
 		s.pot.restore(extra.get("pot", {}))
 		s.fuel = extra.get("fuel", 0.0)
+	s.turning = extra.get("turning", 0.0)
+	s.crumbs = extra.get("crumbs", 0)
 	var kept: Array = extra.get("items", [])
 	for i in mini(kept.size(), s.items.size()):
 		if Items.INFO.has(kept[i].get("id", "")):
@@ -705,7 +707,7 @@ func restore(kind: String, at: Vector3, turned: float, extra: Dictionary) -> voi
 ## Why this can't be packed up right now, or "".
 func stuck(s: Structure) -> String:
 	if not s.is_empty():
-		return "Empty the chest first." if s.kind == "chest" else "Take out what's in it first."
+		return "Empty the %s first." % Items.title(s.kind).to_lower().trim_prefix("storage ") if Structure.STORES.has(s.kind) else "Take out what's in it first."
 	if s.slot() == "edge" and _of("wall").any(func(c: Structure) -> bool: return hung_on(c) == s):
 		return "Take down the candle first."
 	if s.kind == "floor":
@@ -788,7 +790,7 @@ func usable(here: Vector3) -> Structure:
 	var best: Structure = null
 	var closest := 1.7
 	for s in structures:
-		if s.kind in ["door", "chest"] or s.kind in Structure.STATIONS:
+		if s.kind == "door" or Structure.STORES.has(s.kind) or s.kind in Structure.STATIONS:
 			var d := _flat(s.position, here)
 			if d < closest:
 				closest = d

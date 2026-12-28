@@ -27,7 +27,7 @@ func _run() -> void:
 		big = ids[1]
 		ids = ids.slice(2)
 		if ids.is_empty():
-			ids = (Items.CRAFT + Items.TABLE + Items.COOK).map(func(r: Dictionary) -> String: return r["makes"])
+			ids = (Items.CRAFT + Items.TABLE + Items.COOK + Items.STOVE).map(func(r: Dictionary) -> String: return r["makes"])
 	if ids.is_empty():
 		ids = Items.INFO.keys() + EXTRA
 	await process_frame
@@ -258,6 +258,12 @@ func _model(id: String) -> Node3D:
 		g.add_child(stick)
 		_flames(m, Vector3(0.29, 0.50, 0.12), 0.62)
 		m.set_meta("tilt", 0.1)
+		return m
+	if Items.INFO.get(id, {}).has("dish") or id in ["compost", "spoiled_food", "ice_skates"]:
+		var thing := HeldTool.build(id)
+		thing.rotation.y = 0.45 if id != "ice_skates" else 0.9
+		m.add_child(thing)
+		m.set_meta("tilt", {"compost": 0.3, "herb_tea": 0.45, "ice_skates": 0.35, "stuffed_pumpkin": 0.4}.get(id, 0.7))
 		return m
 	if Items.clothes_part(id) != "":
 		var garment := Woman.garment(id)

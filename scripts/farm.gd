@@ -262,24 +262,26 @@ func seeds(inventory: Inventory, held: String) -> String:
 	return ""
 
 
-## What could be done with a square right now: "pick", "water", "plant" or "".
-func job(plot: Soil, has_seeds: bool, has_can: bool) -> String:
+## What could be done with a square right now: "pick", "water", "feed", "plant" or "".
+func job(plot: Soil, has_seeds: bool, has_can: bool, has_compost := false) -> String:
 	if plot.ripe():
 		return "pick"
 	if plot.plant == "":
 		return "plant" if has_seeds else ""
-	return "water" if plot.thirsty() and has_can and water > 0 else ""
+	if plot.thirsty() and has_can and water > 0:
+		return "water"
+	return "feed" if has_compost and plot.hungry() and not Soil.winter else ""
 
 
 ## The square to work on: one close by where there's something to do, preferring what the camper faces.
-func nearest(here: Vector3, facing: float, has_seeds: bool, has_can: bool) -> Soil:
+func nearest(here: Vector3, facing: float, has_seeds: bool, has_can: bool, has_compost := false) -> Soil:
 	var ahead := here + Vector3(sin(facing), 0, cos(facing)) * 0.7
 	var best: Soil = null
 	var score := INF
 	for plot: Soil in plots.values():
 		if _flat(plot.position, here) > REACH:
 			continue
-		var s := _flat(plot.position, ahead) + (0.0 if job(plot, has_seeds, has_can) != "" else 5.0)
+		var s := _flat(plot.position, ahead) + (0.0 if job(plot, has_seeds, has_can, has_compost) != "" else 5.0)
 		if s < score:
 			score = s
 			best = plot
@@ -315,7 +317,7 @@ func ripen() -> void:
 func save() -> Array:
 	var out: Array = []
 	for p: Soil in plots.values():
-		out.append([p.position, p.plant, p.growth, p.wet, p.rotation.y])
+		out.append([p.position, p.plant, p.growth, p.wet, p.rotation.y, p.fed])
 	return out
 
 
@@ -336,5 +338,6 @@ func restore(saved: Array) -> void:
 		if Soil.PLANTS.has(s[1]):
 			plot.plant = s[1]
 			plot.growth = s[2]
+			plot.fed = s[5] if s.size() > 5 else false
 		plot.wet = s[3]
 		plot._show()

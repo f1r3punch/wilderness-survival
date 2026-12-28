@@ -23,7 +23,7 @@ static func mesh(id: String) -> Mesh:
 static func build_food(id: String) -> Node3D:
 	var root := Node3D.new()
 	root.position = Vector3(0, -0.1, 0.04)
-	if Items.use_of(id) != "":  # stands up in the palm, whichever way the arm points
+	if Items.use_of(id) != "" or Items.is_modelled(id):  # stands up in the palm, whichever way the arm points
 		var thing := build(id)
 		thing.rotation.x = PI / 2
 		thing.position = Vector3(0, 0, 0.05)

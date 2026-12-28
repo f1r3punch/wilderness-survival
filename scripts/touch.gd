@@ -76,7 +76,7 @@ func buttons() -> Dictionary:
 		out["pack"] = {"at": side, "r": 54.0, "text": "Remove", "icon": ""}
 	elif _game._action in ["remove", "bush"] and _game._removable():
 		out["pack"] = {"at": side, "r": 54.0, "text": "Remove", "icon": ""}
-	elif _game._action in ["structure", "door", "chest"] + Structure.STATIONS:
+	elif _game._action in ["structure", "door"] + Structure.STORES.keys() + Structure.STATIONS:
 		out["pack"] = {"at": side, "r": 54.0, "text": "Pack up", "icon": ""}
 	out["jump"] = {"at": big + Vector2(-150, 105), "r": 54.0, "text": "Jump", "icon": ""}
 	return out
@@ -137,6 +137,8 @@ func _plan() -> Array:
 					return ["Pick", plot.plant, "", "interact"]
 				"plant":
 					return ["Plant", _game.seed_to_plant(), "", "interact"]
+				"feed":
+					return ["Feed", "compost", "", "interact"]
 				"water":
 					return ["Water", "can", "can", "interact"]
 		"pickup":
@@ -145,8 +147,12 @@ func _plan() -> Array:
 			return ["Sleep", (_game._target as Structure).kind, "", "interact"]
 		"door":
 			return ["Close" if (_game._target as Structure).open else "Open", "door", "", "interact"]
-		"chest":
-			return ["Open", "chest", "", "interact"]
+		"chest", "larder", "compost_bin":
+			return ["Open", action, "", "interact"]
+		"stove":
+			if not (_game._target as Structure).pot.ready.is_empty():
+				return ["Take", (_game._target as Structure).pot.ready.keys()[0], "", "interact"]
+			return ["Add wood", "wood", "", "interact"] if item == "wood" else ["Cook", "stove", "", "interact"]
 		"worktable":
 			return ["Craft", "worktable", "", "interact"]
 		"furnace":
@@ -185,7 +191,7 @@ func _plan() -> Array:
 			var shown: String = item if held == h.tool_needed() else h.tool_needed() if best < 0 else _game.inventory.id_at(best)
 			return ["Chop" if h.kind == "tree" else "Mine", shown, h.tool_needed(), "interact"]
 	if Items.food(item) > 0:
-		return ["Eat", item, "", "use"]
+		return ["Drink" if Items.is_drink(item) else "Eat", item, "", "use"]
 	if Items.use_of(item) != "":
 		return ["Drink" if Items.use_of(item) == "potion" else "Wrap", item, "", "use"]
 	if Items.clothes_part(item) != "":

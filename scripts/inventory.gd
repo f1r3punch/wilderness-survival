@@ -11,10 +11,10 @@ const WORN := {"body": 32, "legs": 33, "feet": 34, "back": 35}  # part of the bo
 const ALL := 36
 const BACK := 35
 const STACK := 99
-const MATERIALS: Array[String] = ["stick", "stone", "wood", "arrow", "iron_arrow", "iron_ore", "iron", "fur", "hide", "pelt", "feather", "coin", "carrot_seed", "potato_seed", "pumpkin_seed", "cotton_seed", "cotton", "linen", "herb", "leather"]
+const MATERIALS: Array[String] = ["stick", "stone", "wood", "arrow", "iron_arrow", "iron_ore", "iron", "fur", "hide", "pelt", "feather", "coin", "carrot_seed", "potato_seed", "pumpkin_seed", "cotton_seed", "cotton", "linen", "herb", "leather", "compost", "spoiled_food"]
 
 var nearby: Callable  # gives the contents of chests close enough to craft from; set by the game
-var slots: Array[Dictionary] = []  # {} when empty, else {"id", "count"}, and for a used tool "wear"
+var slots: Array[Dictionary] = []  # {} when empty, else {"id", "count"}, and for a used tool "wear", and for food "age": 0 is fresh, 1 is spoiled
 
 
 func _init() -> void:
@@ -44,7 +44,7 @@ func change_pack(from: int) -> bool:
 	if not old.is_empty():
 		homeless.append(old)
 	for thing in homeless:
-		if not add(thing["id"], int(thing["count"]), int(thing.get("wear", 0))):
+		if not add(thing["id"], int(thing["count"]), int(thing.get("wear", 0)), float(thing.get("age", 0.0))):
 			slots = before
 			changed.emit()
 			return false
@@ -133,6 +133,28 @@ func wear_out(index: int) -> bool:
 	return broke
 
 
+## Puts `amount` more on a stack: food of different ages ends up somewhere between.
+static func pile(onto: Dictionary, amount: int, age: float) -> void:
+	var before := int(onto["count"])
+	onto["count"] = before + amount
+	if Items.keeps(onto["id"]) > 0.0:
+		onto["age"] = (float(onto.get("age", 0.0)) * before + age * amount) / maxi(before + amount, 1)
+
+
+## Lets the food in some slots grow older by so many days. What is too old spoils; gives what that was.
+static func ripen(stacks: Array, days: float) -> Array[String]:
+	var gone: Array[String] = []
+	for i in stacks.size():
+		var keeps := Items.keeps(stacks[i].get("id", ""))
+		if keeps <= 0.0:
+			continue
+		stacks[i]["age"] = float(stacks[i].get("age", 0.0)) + days / keeps
+		if stacks[i]["age"] >= 1.0:
+			gone.append(stacks[i]["id"])
+			stacks[i] = {"id": "spoiled_food", "count": stacks[i]["count"]}
+	return gone
+
+
 ## How much is left in a tool, from 1 (new) down to 0.
 static func left_in(s: Dictionary) -> float:
 	return clampf(1.0 - float(s.get("wear", 0)) / Items.uses(s["id"]), 0.0, 1.0)
@@ -166,14 +188,14 @@ func _room_for(id: String) -> int:
 
 
 ## Adds items; returns false (and adds nothing) if there isn't room for all of them.
-func add(id: String, amount: int, wear := 0) -> bool:
+func add(id: String, amount: int, wear := 0, age := 0.0) -> bool:
 	if _room_for(id) < amount:
 		return false
 	var limit := 1 if Items.wears(id) else STACK
 	for s in slots.slice(0, SIZE):
 		if amount > 0 and s.get("id", "") == id:
 			var take := mini(limit - int(s["count"]), amount)
-			s["count"] += take
+			pile(s, take, age)
 			amount -= take
 	# Raw materials go to the backpack first, leaving the hotbar for tools and food.
 	var order: Array = range(room())
@@ -185,6 +207,8 @@ func add(id: String, amount: int, wear := 0) -> bool:
 			slots[i] = {"id": id, "count": take}
 			if wear > 0:
 				slots[i]["wear"] = wear
+			if age > 0.0:
+				slots[i]["age"] = age
 			amount -= take
 	changed.emit()
 	return true

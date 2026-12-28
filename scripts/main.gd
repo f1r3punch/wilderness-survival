@@ -84,6 +84,7 @@ var _bow_hint := true
 var _torch_hint := true
 var _burned := 0.0  # part of a second the torch in hand has burned
 var _save_wait := SAVE_EVERY
+var _rot_wait := 0.0  # seconds since food last grew older
 var _leaving := false  # starting over: this game must not be saved again
 var stage := false  # only the scenery behind the main menu: nobody plays and nothing is saved
 var start_season := ""  # the season a new game begins in
@@ -293,6 +294,7 @@ func _ready() -> void:
 	add_child(map)
 	hud.fuel_pressed.connect(feed_fire)
 	hud.brew_fuel_pressed.connect(func() -> void: feed_cauldron(builder.usable(player.position)))
+	hud.stove_fuel_pressed.connect(func() -> void: feed_stove(builder.usable(player.position)))
 	hud.slot_clicked.connect(func() -> void: sounds.play("click", Vector3.INF, -14.0))
 	if stage:
 		music.first = 1.5
@@ -465,7 +467,7 @@ func _process(delta: float) -> void:
 	_leaf()
 	player.show_gear(inventory.on_show(-1 if hands_full() else hud.selected))
 	hud.set_fuel(campfire.fuel)
-	if hud.station_open() == "cauldron":
+	if hud.station_open() in ["cauldron", "stove"]:
 		var brewer := builder.usable(player.position)
 		hud.set_brew_fuel(brewer.fuel if brewer else 0.0)
 	var pointer := aim_point()
@@ -484,6 +486,10 @@ func _process(delta: float) -> void:
 
 	_burn_torches(delta)
 	_update_cooking(delta)
+	_rot_wait += delta
+	if _rot_wait >= 1.0:
+		_grow_old(_rot_wait)
+		_rot_wait = 0.0
 	if hud.craft_open() and _chests_nearby().size() != _chests_seen:
 		_chests_seen = _chests_nearby().size()
 		hud.refresh()
@@ -508,6 +514,32 @@ func _process(delta: float) -> void:
 	var keeps_going := _action == "pickup" or (_action == "plot" and _job(_target as Soil) in ["pick", "water"] and _can_do(_target as Soil))
 	if keeps_going and _busy <= 0.0 and Input.is_action_pressed("interact") and not hud.menu_open():
 		interact()
+
+
+## Food goes bad, slowly: what she carries, what's in chests, and slowest in a larder. In a compost bin it's meant to.
+func _grow_old(seconds: float) -> void:
+	var days := seconds / Tuning.num("day_length")
+	var spoiled := Inventory.ripen(inventory.slots, days)
+	for s in builder.structures:
+		match s.kind:
+			"chest":
+				Inventory.ripen(s.items, days)
+			"larder":
+				Inventory.ripen(s.items, days / Tuning.num("larder_keeps"))
+			"compost_bin":
+				var had := s.items.map(func(i: Dictionary) -> int: return i.get("count", 0))
+				s.rot(seconds)
+				if hud.chest_open() and had != s.items.map(func(i: Dictionary) -> int: return i.get("count", 0)):
+					hud.refresh()
+	for p in scenery.pickups:
+		if p.item == "bag":
+			Inventory.ripen(p.contents, days)
+	if spoiled.is_empty():
+		hud.show_freshness()
+		return
+	inventory.changed.emit()
+	if not dead:
+		hud.message("Your %s went bad! Put it in a compost bin." % Items.title(spoiled[0]).to_lower() if spoiled.size() == 1 else "Some of your food went bad! Put it in a compost bin.")
 
 
 ## Being up and about wears her out, slowly; running and swimming a bit faster. Sitting down brings it back.
@@ -872,8 +904,10 @@ func _sleep(where: Structure) -> void:
 	player.running = false
 	hud.fade(true, "Good night...")
 	await get_tree().create_timer(2.6).timeout
+	var slept := fposmod(DayNight.START * 0.4 - day.time, 1.0)
 	day.days += 1
 	day.set_time(DayNight.START * 0.4)
+	_grow_old(slept * Tuning.num("day_length"))
 	bleeding = 0.0
 	warmth = 100.0
 	energy = 100.0
@@ -912,7 +946,7 @@ func _pick_up_bag(bag: Pickup) -> void:
 	var left: Array = []
 	var lines: PackedStringArray = []
 	for stack: Dictionary in bag.contents:
-		if inventory.add(stack["id"], int(stack["count"])):
+		if inventory.add(stack["id"], int(stack["count"]), int(stack.get("wear", 0)), float(stack.get("age", 0.0))):
 			lines.append("+%d %s" % [stack["count"], Items.title(stack["id"])])
 		else:
 			left.append(stack)
@@ -1243,7 +1277,7 @@ func _next_seed() -> void:
 
 ## The square of soil beside the camper, or null.
 func _soil_here() -> Soil:
-	return farm.nearest(player.position, player.body.rotation.y, seed_to_plant() != "", inventory.count_kind("can") > 0)
+	return farm.nearest(player.position, player.body.rotation.y, seed_to_plant() != "", inventory.count_kind("can") > 0, inventory.count("compost") > 0)
 
 
 ## Soil that X would dig up: only when it's empty, or with the hoe in hand, so plants are safe from a slip.
@@ -1283,7 +1317,7 @@ func _crow_came(at: Vector3) -> void:
 
 
 func _job(plot: Soil) -> String:
-	return farm.job(plot, seed_to_plant() != "", inventory.count_kind("can") > 0)
+	return farm.job(plot, seed_to_plant() != "", inventory.count_kind("can") > 0, inventory.count("compost") > 0)
 
 
 ## Has the camper got the right thing in hand for it?
@@ -1299,7 +1333,7 @@ func _soil_news(plot: Soil) -> String:
 		return "You need seeds. The trader sells them."
 	if plot.thirsty():
 		return "Thirsty! Make a watering can." if inventory.count_kind("can") == 0 else "Thirsty! Fill your can at the pond or river."
-	return "%s growing: %d%%" % [_crop_name(plot.plant).trim_prefix("your ").capitalize(), int(plot.growth * 100.0)]
+	return "%s growing%s: %d%%" % [_crop_name(plot.plant).trim_prefix("your ").capitalize(), " fast" if plot.fed else "", int(plot.growth * 100.0)]
 
 
 func _dig() -> void:
@@ -1346,6 +1380,14 @@ func _tend(plot: Soil) -> void:
 				sounds.play_later(0.12, "pick_berries", plot.position, -10.0)
 				plot.sow(seed_.trim_suffix("_seed"))
 				hud.message("%s planted. %s" % [Items.title(seed_), "Now water them!" if plot.wet <= 0.0 else ""])
+		"feed":
+			if inventory.remove("compost", 1):
+				_busy = 0.6
+				player.face(plot.position)
+				player.play("gather")
+				sounds.play_later(0.12, "dig", plot.position, -9.0)
+				plot.feed()
+				hud.message("Compost spread. %s will grow faster now!" % _crop_name(plot.plant).capitalize())
 		"water":
 			if held_kind() != "can":
 				hud.message("Hold your watering can first.")
@@ -1429,6 +1471,11 @@ func feed_fire() -> void:
 func feed_cauldron(pot: Structure) -> void:
 	if pot and pot.kind == "cauldron":
 		_feed(pot, "The fire under it has plenty of wood.")
+
+
+func feed_stove(stove: Structure) -> void:
+	if stove and stove.kind == "stove":
+		_feed(stove, "The stove has plenty of wood.")
 
 
 func _feed(fire: Node3D, plenty: String) -> void:
@@ -1635,6 +1682,8 @@ func _find_action() -> void:
 					hud.show_prompt("F  Pick %s" % _crop_name(soil.plant))
 				"plant":
 					hud.show_prompt("F  Plant %s" % Items.title(seed_to_plant()).to_lower())
+				"feed":
+					hud.show_prompt("F  Spread compost")
 				"water":
 					hud.show_prompt("F  Water" if held_kind() == "can" else "Water it: hold your watering can")
 		"structure":
@@ -1647,11 +1696,15 @@ func _find_action() -> void:
 			hud.show_prompt("F  %s the door" % ("Close" if (_target as Structure).open else "Open"))
 		"chest":
 			hud.show_prompt("F  Open the chest")
+		"larder":
+			hud.show_prompt("F  Open the larder")
+		"compost_bin":
+			hud.show_prompt("F  Open the compost bin")
 		"worktable":
 			hud.show_prompt("F  Use the crafting table")
-		"cauldron" when held_item() == "wood" and (_target as Structure).pot.ready.is_empty():
+		"cauldron", "stove" when held_item() == "wood" and (_target as Structure).pot.ready.is_empty():
 			hud.show_prompt("F  Add wood to the fire")
-		"furnace", "loom", "tanning_rack", "cauldron":
+		"furnace", "loom", "tanning_rack", "cauldron", "stove":
 			hud.show_prompt(_pot_prompt((_target as Structure).pot, "Use the " + Items.title(_action).to_lower()))
 		"bench":
 			hud.show_prompt("F  Use the repair bench")
@@ -1706,7 +1759,7 @@ func interact() -> void:
 			_busy = 0.3
 			if p.item == "bag":
 				_pick_up_bag(p)
-			elif _gain({p.item: p.amount}, p.position, not p.discarded, p.wear):
+			elif _gain({p.item: p.amount}, p.position, not p.discarded, p.wear, p.age):
 				if Items.kind_of(p.item) == "spear" and not p.discarded:
 					_return_spear()
 				player.face(p.position)
@@ -1734,14 +1787,17 @@ func interact() -> void:
 				_busy = 0.35
 				(_target as Structure).swing_door()
 				sounds.play("door_open" if (_target as Structure).open else "door_close", _target.position, -4.0)
-		"chest":
-			hud.open_chest((_target as Structure).items)
+		"chest", "larder", "compost_bin":
+			hud.open_chest((_target as Structure).items, _action)
 			sounds.play("open", _target.position, -5.0)
-		"worktable", "furnace", "bench", "loom", "tanning_rack", "cauldron":
+		"worktable", "furnace", "bench", "loom", "tanning_rack", "cauldron", "stove":
 			if _action in Structure.POTS and _collect((_target as Structure).pot, _target.position):
 				return
 			if _action == "cauldron" and held_item() == "wood":
 				feed_cauldron(_target as Structure)
+				return
+			if _action == "stove" and held_item() == "wood":
+				feed_stove(_target as Structure)
 				return
 			hud.open_station(_action)
 			if not _leaf():
@@ -1854,12 +1910,12 @@ func _say_full() -> void:
 
 
 ## Puts items in the backpack and floats a "+3 Wood" note over the spot.
-func _gain(loot: Dictionary, at: Vector3, bonus := true, wear := 0) -> bool:
+func _gain(loot: Dictionary, at: Vector3, bonus := true, wear := 0, age := 0.0) -> bool:
 	var lines: PackedStringArray = []
 	var before := inventory.slots.duplicate(true)
 	for id: String in loot:
 		var amount := int(loot[id] * (1.0 if Items.wears(id) or not bonus or id.ends_with("_seed") else Tuning.num("loot")))
-		if not inventory.add(id, amount, wear):
+		if not inventory.add(id, amount, wear, age):
 			if not lines.is_empty():  # all of it or none, or it could be picked twice
 				inventory.slots = before
 				inventory.changed.emit()
@@ -1902,7 +1958,9 @@ func discard(index: int) -> void:
 	var at := player.position + Vector3(sin(player.body.rotation.y), 0, cos(player.body.rotation.y)).rotated(Vector3.UP, randf_range(-0.9, 0.9)) * randf_range(0.7, 1.1)
 	if _terrain.pond_distance(at.x, at.z) < Terrain.POND_RADIUS + 0.3 or _terrain.in_river(at.x, at.z, 0.3):
 		at = player.position  # not into the water
-	scenery.discard(stack["id"], int(stack["count"]), at.x, at.z).wear = int(stack.get("wear", 0))
+	var thrown := scenery.discard(stack["id"], int(stack["count"]), at.x, at.z)
+	thrown.wear = int(stack.get("wear", 0))
+	thrown.age = float(stack.get("age", 0.0))
 	sounds.play("logs_drop", at, -12.0)
 
 
@@ -1919,7 +1977,7 @@ func _return_spear() -> void:
 ## What's in every chest close enough to craft from, nearest first.
 func _chests_nearby() -> Array:
 	var chests := builder.structures.filter(func(s: Structure) -> bool:
-		return s.kind == "chest" and _flat_distance(s.position, player.position) < CHEST_RANGE)
+		return s.kind in ["chest", "larder"] and _flat_distance(s.position, player.position) < CHEST_RANGE)
 	chests.sort_custom(func(a: Structure, b: Structure) -> bool:
 		return _flat_distance(a.position, player.position) < _flat_distance(b.position, player.position))
 	return chests.map(func(s: Structure) -> Array: return s.items)
@@ -2007,6 +2065,8 @@ func start_smelting(recipe: Dictionary, all := false) -> void:
 	var s := builder.usable(player.position)
 	if hud.station_open() == "cauldron" and s and not s.lit():
 		hud.message("There's no fire under it. Add some wood first.")
+	elif hud.station_open() == "stove" and s and not s.lit():
+		hud.message("The stove is cold. Add some wood first.")
 	else:
 		_put_on(recipe, all)
 
@@ -2040,7 +2100,7 @@ func _update_cooking(delta: float) -> void:
 	var pots: Array = [[campfire.pot, campfire.position, "sizzle"]] if campfire.lit() else []
 	for s: Structure in builder.structures:
 		if s.pot and s.lit():
-			pots.append([s.pot, s.position, s.kind])
+			pots.append([s.pot, s.position, "sizzle" if s.kind == "stove" else s.kind])
 	for each: Array in pots:
 		var pot: Cooker = each[0]
 		var id := pot.cook(delta)
@@ -2053,7 +2113,7 @@ func _update_cooking(delta: float) -> void:
 				hud.message("%s is ready!" % Items.title(id))
 				sounds.play("pick_stone" if id == "iron" else "pick_berries", Vector3.INF, -6.0)
 			elif pot.waiting.is_empty() and not dead:
-				hud.message({"iron": "Your iron is ready in the furnace!", "linen": "Your linen is ready on the loom!", "leather": "Your leather is ready on the rack!", "potion": "Your potion is ready in the cauldron!"}.get(id, "Your food is ready at the campfire!"))
+				hud.message({"iron": "Your iron is ready in the furnace!", "linen": "Your linen is ready on the loom!", "leather": "Your leather is ready on the rack!", "potion": "Your potion is ready in the cauldron!"}.get(id, "Your food is ready at the campfire!" if pot == campfire.pot else "Your meal is ready on the stove!"))
 		var nearest: Vector3 = busy_at[each[2]]
 		if not pot.waiting.is_empty() and (nearest == Vector3.INF or player.position.distance_to(each[1]) < player.position.distance_to(nearest)):
 			busy_at[each[2]] = each[1]
@@ -2109,7 +2169,9 @@ func _put_on_bandage(id: String) -> void:
 
 
 func eat(id: String) -> void:
-	if hunger > 99.0:
+	if Items.is_drink(id):
+		_drink_tea(id)
+	elif hunger > 99.0:
 		hud.message("You're full.")
 	elif inventory.remove(id, 1):
 		player.eat(id)
@@ -2117,8 +2179,30 @@ func eat(id: String) -> void:
 		hunger = minf(hunger + Items.food(id) * Tuning.num("food_gain"), 100.0)
 		var water := Items.water(id)
 		thirst = clampf(thirst + water, 0.0, 100.0)
+		energy = minf(energy + Items.energy(id), 100.0)
 		hud.message("You ate: %s%s" % [Items.title(id).to_lower(),
-				"" if water == 0 else ". Juicy!" if water > 0 else ". It made you a bit thirsty."])
+				". That gives you energy!" if Items.energy(id) >= 10 else "" if water == 0 else ". Juicy!" if water > 0 else ". It made you a bit thirsty."])
+
+
+## A hot drink: good against thirst, tiredness and the cold.
+func _drink_tea(id: String) -> void:
+	if _busy > 0.0:
+		return
+	if thirst > 99.0 and energy > 99.0 and warmth > 99.0:
+		hud.message("You don't need it now. Save it for a cold day.")
+	elif inventory.remove(id, 1):
+		_busy = 1.5
+		hud.close_menus()
+		player.sip(id)
+		sounds.play("drink", Vector3.INF, -6.0)
+		await get_tree().create_timer(0.95).timeout
+		if dead:
+			return
+		hunger = minf(hunger + Items.food(id), 100.0)
+		thirst = minf(thirst + Items.water(id), 100.0)
+		energy = minf(energy + Items.energy(id), 100.0)
+		warmth = minf(warmth + Items.warmth(id), 100.0)
+		hud.message("Mmm, %s! It warms you right through." % Items.title(id).to_lower())
 
 
 ## Left click: eat food in hand, or swing the tool in hand.

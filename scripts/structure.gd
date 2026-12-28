@@ -18,6 +18,9 @@ const KINDS := {
 	"tent": {"slot": "free", "footprint": 1.45, "spawn": true},
 	"bed": {"slot": "furniture", "footprint": 1.1, "half": Vector2(0.55, 1.0), "spawn": true},
 	"chest": {"slot": "furniture", "footprint": 0.7, "half": Vector2(0.5, 0.35)},
+	"larder": {"slot": "furniture", "footprint": 0.8, "half": Vector2(0.6, 0.32)},
+	"compost_bin": {"slot": "free", "footprint": 0.85},
+	"stove": {"slot": "furniture", "footprint": 0.95, "half": Vector2(0.72, 0.48)},
 	"worktable": {"slot": "furniture", "footprint": 1.0, "half": Vector2(0.8, 0.42)},
 	"furnace": {"slot": "furniture", "footprint": 0.95, "half": Vector2(0.6, 0.55)},
 	"bench": {"slot": "furniture", "footprint": 1.0, "half": Vector2(0.75, 0.42)},
@@ -40,9 +43,10 @@ const OLD_ROOFS: Array[String] = ["roof_corner", "roof_inner", "roof_peak", "roo
 # A roof with nothing round it: low all round, to a point in the middle.
 const LONE_ROOF := {"high": [0.0, 0.0, 0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 0.0], "around": 0, "gable": 0, "flat": 0}
 
-const POTS: Array[String] = ["furnace", "loom", "tanning_rack", "cauldron"]  # these take a while and hold what's ready
-const STATIONS: Array[String] = ["worktable", "furnace", "bench", "loom", "tanning_rack", "cauldron"]  # these open a panel
-const SCULPTED: Array[String] = ["loom", "tanning_rack", "cauldron", "carpet"]  # whole models from Blender
+const POTS: Array[String] = ["furnace", "loom", "tanning_rack", "cauldron", "stove"]  # these take a while and hold what's ready
+const STATIONS: Array[String] = ["worktable", "furnace", "bench", "loom", "tanning_rack", "cauldron", "stove"]  # these open a panel
+const STORES := {"chest": CHEST_SLOTS, "larder": CHEST_SLOTS, "compost_bin": 8}  # these hold things: how many places
+const SCULPTED: Array[String] = ["loom", "tanning_rack", "cauldron", "carpet", "stove", "larder", "compost_bin"]  # whole models from Blender
 
 static var _shapes := {}  # kind -> its mesh, shared by every one of them
 static var _stubs := {}  # kind -> just its lowest log, shown while the rest is hidden
@@ -53,7 +57,9 @@ var footprint := 1.45
 var ghost := false  # see-through preview while choosing a spot
 var open := false  # doors
 var items: Array[Dictionary] = []  # chests: like Inventory.slots
-var fuel := 0.0  # cauldrons: the wood under it, 0 to 100, just like the campfire's
+var turning := 0.0  # compost bins: how far the next thing has rotted, 0 to 1
+var crumbs := 0  # and how many have, toward the next compost
+var fuel := 0.0  # cauldrons and stoves: the wood in it, 0 to 100, just like the campfire's
 var pot: Cooker  # furnaces and looms: what's being made
 var faded := false
 var hidden := false  # taken out of view so you can see inside
@@ -85,8 +91,8 @@ static func create(new_kind: String, as_ghost := false) -> Structure:
 	s.kind = new_kind
 	s.ghost = as_ghost
 	s.footprint = KINDS[new_kind]["footprint"]
-	if new_kind == "chest":
-		for i in CHEST_SLOTS:
+	if STORES.has(new_kind):
+		for i in int(STORES[new_kind]):
 			s.items.append({})
 	elif new_kind in POTS:
 		s.pot = Cooker.new()
@@ -105,9 +111,47 @@ func is_empty() -> bool:
 	return items.all(func(i: Dictionary) -> bool: return i.is_empty()) and (pot == null or pot.is_empty())
 
 
-## Is it hot enough to work? Only a cauldron needs a fire of its own.
+## Is it hot enough to work? Only a cauldron and a stove need a fire of their own.
 func lit() -> bool:
-	return kind != "cauldron" or fuel > 0.0
+	return not burns() or fuel > 0.0
+
+
+func burns() -> bool:
+	return kind in ["cauldron", "stove"]
+
+
+## Lets what's in a compost bin rot for so many seconds: every two foods make one compost. Gives how many that made.
+func rot(seconds: float) -> int:
+	var made := 0
+	turning += seconds / Tuning.num("compost_time")
+	while turning >= 1.0:
+		var from := -1
+		var to := -1
+		for i in items.size():
+			var id: String = items[i].get("id", "")
+			if from < 0 and Items.rots(id):
+				from = i
+			if to < 0 and id == "compost" and int(items[i]["count"]) < Inventory.STACK:
+				to = i
+		for i in items.size():
+			if to < 0 and (items[i].is_empty() or (i == from and int(items[i]["count"]) == 1)):
+				to = i
+		if from < 0 or to < 0:  # nothing left to rot, or no room for what it makes
+			turning = 0.0
+			break
+		turning -= 1.0
+		items[from]["count"] -= 1
+		if items[from]["count"] <= 0:
+			items[from] = {}
+		crumbs += 1
+		if crumbs >= 2:
+			crumbs = 0
+			made += 1
+			if items[to].is_empty():
+				items[to] = {"id": "compost", "count": 1}
+			else:
+				items[to]["count"] += 1
+	return made
 
 
 ## False if there's no room for another log.
@@ -359,6 +403,14 @@ func _build() -> void:
 		add_child(_door)
 	if kind == "cauldron":
 		_fill_pot()
+	if kind == "stove" and not ghost:
+		var works := StoveWorks.new()
+		works.stove = self
+		add_child(works)
+	if kind == "compost_bin" and not ghost:
+		var works := CompostWorks.new()
+		works.bin = self
+		add_child(works)
 	if kind == "candle" and not ghost:
 		_candle = Candle.new()
 		add_child(_candle)
@@ -391,6 +443,13 @@ func _build() -> void:
 			_block(Vector3(1.32, 1.3, 0.95), Vector3(0, 0.65, 0))
 		"furnace":
 			_block(Vector3(1.15, 1.5, 1.0), Vector3(0, 0.75, 0))
+		"stove":
+			_block(Vector3(1.38, 1.0, 0.92), Vector3(0, 0.5, 0))
+			_block(Vector3(0.7, 1.0, 0.36), Vector3(0, 1.45, -0.26))
+		"larder":
+			_block(Vector3(1.1, 1.75, 0.56), Vector3(0, 0.875, 0))
+		"compost_bin":
+			_block(Vector3(1.16, 0.86, 0.96), Vector3(0, 0.43, 0))
 		"scarecrow":
 			_block(Vector3(0.3, 1.6, 0.3), Vector3(0, 0.8, 0))
 		"chest":

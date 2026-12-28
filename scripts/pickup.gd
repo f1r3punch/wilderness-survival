@@ -9,6 +9,7 @@ const BLINK_TIME := 10.0  # seconds of flickering before a discarded item vanish
 var item := "stick"
 var amount := 2
 var wear := 0  # how used a tool is
+var age := 0.0  # how far gone a food is, 0 to 1
 var once := false  # dropped by a tree or boulder: gone for good once taken
 var discarded := false  # thrown out of the backpack: vanishes after a while
 var contents: Array = []  # a "bag": the stacks dropped when the camper was knocked out
@@ -27,9 +28,9 @@ func _ready() -> void:
 		plant.rotation.y = fmod(absf(position.x) * 7.0, TAU)
 		plant.scale = Vector3.ONE * (1.1 + fmod(absf(position.z) * 3.0, 0.3))
 		add_child(plant)
-	elif item in ["herb", "cotton", "linen", "potion", "bandage", "leather"]:
+	elif Items.is_modelled(item):
 		var thing := HeldTool.build(item)
-		thing.position.y = {"herb": 0.06, "cotton": 0.15, "linen": 0.1, "potion": 0.11, "bandage": 0.05, "leather": 0.08}[item]
+		thing.position.y = {"herb": 0.06, "cotton": 0.15, "linen": 0.1, "potion": 0.11, "bandage": 0.05, "leather": 0.08, "compost": 0.16, "herb_tea": 0.09, "stuffed_pumpkin": 0.11, "spoiled_food": 0.09}.get(item, 0.08)
 		thing.scale = Vector3.ONE * 1.4
 		if item == "herb":  # lying on its side
 			thing.rotation.x = -1.35

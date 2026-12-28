@@ -15,6 +15,7 @@ signal help_pressed
 signal menu_pressed
 signal fuel_pressed
 signal brew_fuel_pressed
+signal stove_fuel_pressed
 signal discard_pressed(index: int)
 signal slot_clicked
 signal seed_pressed(id: String)
@@ -68,6 +69,9 @@ var _mirror_view: SubViewportContainer
 var _mirror_turn := 0.35
 var _clothes_note: Label
 var _chest: PanelContainer
+var _chest_kind := "chest"  # a "chest", "larder" or "compost_bin"
+var _chest_title: Label
+var _chest_note: Label
 var _chest_items: Array[Dictionary] = []  # what is in the chest that is open
 var _chest_hint: Label
 var _craft: Book
@@ -87,6 +91,7 @@ var _trade_hint: Label
 var _offers: Array[Dictionary] = []  # {"button", "all" (or null), "offer", "selling"}
 var _fire := {}  # the campfire's wood: its "label", "bar" and "button"
 var _brew_fire := {}  # and the cauldron's
+var _stove_fire := {}  # and the stove's
 var _map := Control.new()  # the big map's panel; WorldMap fills it in
 var minimap: Control  # set by WorldMap
 var _seeds: PanelContainer
@@ -498,7 +503,10 @@ func _say_clothes() -> void:
 func _build_chest() -> void:
 	_chest = _bubble(Control.PRESET_CENTER, Vector2(-310, -60))
 	var column := _column(_chest, 10)
-	_label(column, "Chest", 30)
+	_chest_title = _label(column, "Chest", 30)
+	_chest_note = _label(column, "", 17)
+	_chest_note.custom_minimum_size = Vector2(300, 0)
+	_chest_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var grid := GridContainer.new()
 	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 8)
@@ -514,9 +522,19 @@ func chest_open() -> bool:
 	return _chest.visible
 
 
-func open_chest(items: Array[Dictionary]) -> void:
+## Opens a chest, or a larder or compost bin, which work the same way but only take some things.
+func open_chest(items: Array[Dictionary], kind := "chest") -> void:
 	close_menus()
 	_chest_items = items
+	_chest_kind = kind
+	_chest_title.text = "Chest" if kind == "chest" else Items.title(kind)
+	_chest_note.text = {"larder": "Food stays good %s times as long in here." % String.num(Tuning.num("larder_keeps"), 1).trim_suffix(".0"),
+			"compost_bin": "Any food rots down in here, good or spoiled. Two make one compost, for the garden."}.get(kind, "")
+	_chest_note.visible = _chest_note.text != ""
+	for slot in _slots:
+		if slot.index >= CHEST:
+			slot.visible = slot.index - CHEST < items.size()
+	_chest.reset_size()
 	_chest.visible = true
 	_bag.visible = true
 	_wardrobe.visible = false  # no room beside a chest
@@ -524,6 +542,20 @@ func open_chest(items: Array[Dictionary]) -> void:
 	_bag.offset_left = 190
 	_bag.offset_right = 190
 	refresh()
+
+
+## May this go in what is open?
+func _accepts(id: String) -> bool:
+	match _chest_kind:
+		"larder":
+			return Items.food(id) > 0
+		"compost_bin":
+			return Items.rots(id) or id == "compost"
+	return true
+
+
+func _refuse() -> void:
+	message("Only food keeps in a larder." if _chest_kind == "larder" else "Only food can go in the compost bin.")
 
 
 ## What is in a backpack, hotbar or chest slot: {} when empty.
@@ -556,13 +588,18 @@ func _move(from: int, to: int) -> void:
 	if from == Inventory.BACK or to == Inventory.BACK:
 		_change_pack(from, to)
 		return
+	if to >= CHEST and from < CHEST and not _accepts(a["id"]):
+		_refuse()
+		return
+	if from >= CHEST and to < CHEST and not b.is_empty() and not _accepts(b["id"]):
+		return
 	if (to < CHEST and not inventory.fits(to, a["id"])) or (from < CHEST and not inventory.fits(from, b.get("id", ""))):
 		return
 	if (from in Inventory.WORN.values()) or (to in Inventory.WORN.values()):
 		dressed.emit()
 	if a["id"] == b.get("id", "") and not Items.wears(a["id"]):
 		var some := mini(Inventory.STACK - int(b["count"]), a["count"])
-		b["count"] += some
+		Inventory.pile(b, some, float(a.get("age", 0.0)))
 		a["count"] -= some
 		_set_stack(from, a if a["count"] > 0 else {})
 	else:
@@ -586,6 +623,9 @@ func _change_pack(from: int, to: int) -> void:
 func send_across(from: int) -> void:
 	var id: String = stack(from).get("id", "")
 	if id == "":
+		return
+	if from < CHEST and not _accepts(id):
+		_refuse()
 		return
 	var targets: Array = range(CHEST, CHEST + _chest_items.size()) if from < CHEST \
 			else range(Inventory.HOTBAR, inventory.room()) + range(Inventory.HOTBAR)
@@ -651,12 +691,12 @@ func show_seeds(list: Array, chosen: String) -> void:
 func _build_crafting() -> void:
 	var chapters := {}
 	for category in Items.CATEGORIES:
-		chapters[category] = (Items.CRAFT + Items.COOK).filter(func(r: Dictionary) -> bool: return r["category"] == category)
-	_craft = _book("Camp journal", "Everything we know how to make, with what we find in the forest.", "tent", chapters, "Food")
+		chapters[category] = (Items.CRAFT + Items.COOK + Items.STOVE).filter(func(r: Dictionary) -> bool: return r["category"] == category)
+	_craft = _book("Camp journal", "Everything we know how to make, with what we find in the forest.", "tent", chapters, {"Food": "at the fire", "Stove": "at the stove"})
 	_tabs = _craft.tabs
 
 
-func _book(title: String, words: String, picture: String, chapters: Dictionary, info := "") -> Book:
+func _book(title: String, words: String, picture: String, chapters: Dictionary, info := {}) -> Book:
 	var book := Book.new()
 	_root.add_child(book)
 	book.set_up(title, words, picture, chapters, inventory, info)
@@ -718,8 +758,9 @@ func _build_stations() -> void:
 			"bench": ["Repair bench", "Mend tools and clothes before they fall apart. It costs half of what making them did."],
 			"loom": ["Loom", "Weave cotton into linen. Sew it into clothes and a backpack at a crafting table."],
 			"tanning_rack": ["Tanning rack", "Turn hides into leather. Sew it into warm clothes and the biggest backpack at a crafting table."],
-			"cauldron": ["Cauldron", "Brew healing potions from herbs and berries. It needs a wood fire under it."]}
-	var uses := {"furnace": Items.SMELT, "loom": Items.WEAVE, "tanning_rack": Items.TAN, "cauldron": Items.BREW}
+			"cauldron": ["Cauldron", "Brew healing potions from herbs and berries. It needs a wood fire under it."],
+			"stove": ["Stove", "Big meals from meat, fruit and vegetables. They fill you up and give you energy."]}
+	var uses := {"furnace": Items.SMELT, "loom": Items.WEAVE, "tanning_rack": Items.TAN, "cauldron": Items.BREW, "stove": Items.STOVE}
 	for kind: String in words:
 		var panel := _bubble(Control.PRESET_CENTER, Vector2(0, -10))
 		var column := _column(panel, 12)
@@ -727,13 +768,15 @@ func _build_stations() -> void:
 		_label(column, words[kind][1], 18)
 		stations[kind] = panel
 		match kind:
-			"furnace", "loom", "tanning_rack", "cauldron":
+			"furnace", "loom", "tanning_rack", "cauldron", "stove":
 				if kind == "cauldron":
 					_brew_fire = _fuel_rows(column, brew_fuel_pressed)
-				var grid := _card_grid(column, 1)
+				if kind == "stove":
+					_stove_fire = _fuel_rows(column, stove_fuel_pressed)
+				var grid := _card_grid(column, 2 if kind == "stove" else 1)
 				for recipe: Dictionary in uses[kind]:
 					_recipe_with_all(grid, recipe, smelt_pressed)
-				_pot_row(column, {"furnace": "In the furnace", "loom": "On the loom", "tanning_rack": "On the rack", "cauldron": "In the cauldron"}[kind])
+				_pot_row(column, {"furnace": "In the furnace", "loom": "On the loom", "tanning_rack": "On the rack", "cauldron": "In the cauldron", "stove": "On the stove"}[kind])
 			"bench":
 				var scroll := ScrollContainer.new()
 				scroll.custom_minimum_size = Vector2(620, 310)
@@ -1025,7 +1068,7 @@ func refresh() -> void:
 			many = inventory.count("arrow") + inventory.count("iron_arrow")
 		elif tool == "can" and can_water.is_valid():
 			many = can_water.call()
-		slot.show_item(id, many, Inventory.left_in(data) if Items.wears(id) and not Items.is_pack(id) else -1.0)
+		slot.show_item(id, many, Inventory.left_in(data) if Items.wears(id) and not Items.is_pack(id) else -1.0, freshness(data))
 		if index >= Inventory.HOTBAR and index < Inventory.SIZE:
 			slot.visible = index < inventory.room()
 	_say_clothes()
@@ -1050,6 +1093,18 @@ func refresh() -> void:
 		if entry["all"]:
 			entry["all"].disabled = button.disabled
 		button.queue_redraw()
+
+
+## How fresh a stack of food is, 1 down to 0, or -1 for what never spoils.
+static func freshness(of: Dictionary) -> float:
+	return clampf(1.0 - float(of.get("age", 0.0)), 0.0, 1.0) if Items.keeps(of.get("id", "")) > 0.0 else -1.0
+
+
+## Redraws only the little bars under food, which is all that changes as it gets older.
+func show_freshness() -> void:
+	for slot in _slots:
+		if slot.fresh >= 0.0 and slot.is_visible_in_tree():
+			slot.show_item(slot.item, slot.amount, slot.left, freshness(stack(slot.index)))
 
 
 func select(index: int) -> void:
@@ -1122,8 +1177,8 @@ func set_fuel(value: float) -> void:
 
 
 func set_brew_fuel(value: float) -> void:
-	if station_open() == "cauldron":
-		_show_fuel(_brew_fire, value)
+	if station_open() in ["cauldron", "stove"]:
+		_show_fuel(_brew_fire if station_open() == "cauldron" else _stove_fire, value)
 
 
 func _show_fuel(rows: Dictionary, value: float) -> void:

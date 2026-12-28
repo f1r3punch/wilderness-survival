@@ -7,14 +7,14 @@ const INFO := {
 	"wood": {"name": "Wood"},
 	"berries": {"name": "Berries", "food": 6, "water": 4},
 	"fish": {"name": "Raw fish", "food": 8},
-	"cooked_fish": {"name": "Cooked fish", "food": 45},
-	"roast_berries": {"name": "Roasted berries", "food": 40},
+	"cooked_fish": {"name": "Cooked fish", "food": 25, "energy": 4},
+	"roast_berries": {"name": "Roasted berries", "food": 32, "water": 4, "energy": 3},
 	"meat": {"name": "Raw rabbit", "food": 8, "water": -3},
-	"cooked_meat": {"name": "Roast rabbit", "food": 40, "water": 5},
+	"cooked_meat": {"name": "Roast rabbit", "food": 28, "water": 3, "energy": 4},
 	"venison": {"name": "Raw venison", "food": 10, "water": -3},
-	"cooked_venison": {"name": "Venison", "food": 55, "water": 15},
+	"cooked_venison": {"name": "Venison", "food": 34, "water": 5, "energy": 6},
 	"steak": {"name": "Raw steak", "food": 12, "water": -8},
-	"cooked_steak": {"name": "Steak", "food": 85, "water": -10},
+	"cooked_steak": {"name": "Steak", "food": 42, "water": -5, "energy": 8},
 	"fur": {"name": "Fur"},
 	"hide": {"name": "Hide"},
 	"pelt": {"name": "Wolf pelt"},
@@ -56,11 +56,11 @@ const INFO := {
 	"carrot": {"name": "Carrot", "food": 10, "water": 3},
 	"potato": {"name": "Potato", "food": 6},
 	"pumpkin": {"name": "Pumpkin", "food": 12, "water": 4},
-	"baked_potato": {"name": "Baked potato", "food": 35},
-	"roast_pumpkin": {"name": "Roast pumpkin", "food": 50, "water": 5},
-	"stew": {"name": "Vegetable stew", "food": 70, "water": 20},
+	"baked_potato": {"name": "Baked potato", "food": 24, "energy": 4},
+	"roast_pumpkin": {"name": "Roast pumpkin", "food": 50, "water": 5, "energy": 10},
+	"stew": {"name": "Vegetable stew", "food": 70, "water": 20, "energy": 14},
 	"turkey": {"name": "Raw turkey", "food": 9, "water": -3},
-	"cooked_turkey": {"name": "Roast turkey", "food": 60},
+	"cooked_turkey": {"name": "Roast turkey", "food": 36, "energy": 6},
 	"feather": {"name": "Feather"},
 	"herb": {"name": "Healing herb"},
 	"potion": {"name": "Health potion", "use": "potion"},
@@ -84,6 +84,17 @@ const INFO := {
 	"carpet": {"name": "Cozy carpet", "structure": true},
 	"candle": {"name": "Wall candle", "structure": true},
 	"coin": {"name": "Coin", "keep": true},
+	"stove": {"name": "Stove", "structure": true},
+	"larder": {"name": "Larder", "structure": true},
+	"compost_bin": {"name": "Compost bin", "structure": true},
+	"pot_pie": {"name": "Rabbit pie", "food": 75, "water": 5, "energy": 18, "dish": true},
+	"fish_bake": {"name": "Baked fish supper", "food": 78, "water": 10, "energy": 20, "dish": true},
+	"berry_venison": {"name": "Berry venison", "food": 82, "water": 12, "energy": 22, "dish": true},
+	"turkey_roast": {"name": "Turkey dinner", "food": 88, "water": 8, "energy": 24, "dish": true},
+	"stuffed_pumpkin": {"name": "Stuffed pumpkin", "food": 95, "water": 12, "energy": 28, "dish": true},
+	"herb_tea": {"name": "Herb tea", "food": 2, "water": 30, "energy": 15, "warmth": 25, "dish": true, "drink": true},
+	"spoiled_food": {"name": "Spoiled food"},
+	"compost": {"name": "Compost"},
 	"bag": {"name": "Your things"},
 }
 
@@ -104,7 +115,7 @@ const BUY: Array[Dictionary] = [
 	{"id": "bandage", "count": 1, "coins": 15}, {"id": "potion", "count": 1, "coins": 20},
 ]
 
-const CATEGORIES: Array[String] = ["Tools", "Weapons", "Workshop", "Structures", "House", "Food", "Medicine"]
+const CATEGORIES: Array[String] = ["Tools", "Weapons", "Workshop", "Structures", "House", "Food", "Stove", "Medicine"]
 
 ## Made anywhere, from the Make menu: stone and wood, quick to make and quick to wear out.
 const CRAFT: Array[Dictionary] = [
@@ -114,6 +125,7 @@ const CRAFT: Array[Dictionary] = [
 	{"makes": "loom", "category": "Workshop", "needs": {"wood": 6, "stick": 6}},
 	{"makes": "tanning_rack", "category": "Workshop", "needs": {"stick": 6, "wood": 4}},
 	{"makes": "cauldron", "category": "Workshop", "needs": {"iron": 2, "stone": 6, "stick": 3}},
+	{"makes": "stove", "category": "Workshop", "needs": {"stone": 16, "iron": 3, "wood": 4}},
 	{"makes": "axe", "category": "Tools", "needs": {"stick": 3, "stone": 2}},
 	{"makes": "pickaxe", "category": "Tools", "needs": {"stick": 3, "stone": 3}},
 	{"makes": "spear", "category": "Weapons", "needs": {"stick": 4, "stone": 1}},
@@ -121,6 +133,8 @@ const CRAFT: Array[Dictionary] = [
 	{"makes": "bow", "category": "Weapons", "needs": {"stick": 5, "wood": 1}},
 	{"makes": "arrow", "category": "Weapons", "needs": {"stick": 2, "stone": 1, "feather": 1}, "count": 4},
 	{"makes": "chest", "category": "Structures", "needs": {"wood": 5, "stone": 1}},
+	{"makes": "larder", "category": "Structures", "needs": {"wood": 8, "stone": 6, "stick": 4}},
+	{"makes": "compost_bin", "category": "Structures", "needs": {"wood": 5, "stick": 4}},
 	{"makes": "floor", "category": "House", "needs": {"wood": 2}},
 	{"makes": "wall", "category": "House", "needs": {"wood": 3}},
 	{"makes": "window", "category": "House", "needs": {"wood": 2, "stick": 2}},
@@ -185,6 +199,7 @@ const BREW: Array[Dictionary] = [
 ## How much of an outfit's good each piece does.
 const SHARE := {"body": 0.5, "legs": 0.35, "feet": 0.15, "back": 0.0}
 
+## Simple things, cooked at the campfire. They fill you up a little.
 const COOK: Array[Dictionary] = [
 	{"makes": "cooked_fish", "category": "Food", "needs": {"fish": 1}},
 	{"makes": "roast_berries", "category": "Food", "needs": {"berries": 5}},
@@ -193,8 +208,18 @@ const COOK: Array[Dictionary] = [
 	{"makes": "cooked_steak", "category": "Food", "needs": {"steak": 1}},
 	{"makes": "cooked_turkey", "category": "Food", "needs": {"turkey": 1}},
 	{"makes": "baked_potato", "category": "Food", "needs": {"potato": 1}},
-	{"makes": "roast_pumpkin", "category": "Food", "needs": {"pumpkin": 1}},
-	{"makes": "stew", "category": "Food", "needs": {"carrot": 2, "potato": 1}},
+]
+
+## Proper dishes, cooked on a stove: they fill you up far more, and give you energy.
+const STOVE: Array[Dictionary] = [
+	{"makes": "herb_tea", "category": "Stove", "needs": {"herb": 3}},
+	{"makes": "roast_pumpkin", "category": "Stove", "needs": {"pumpkin": 1}},
+	{"makes": "stew", "category": "Stove", "needs": {"carrot": 2, "potato": 1}},
+	{"makes": "pot_pie", "category": "Stove", "needs": {"meat": 1, "carrot": 1, "potato": 1}},
+	{"makes": "fish_bake", "category": "Stove", "needs": {"fish": 2, "potato": 1, "carrot": 1}},
+	{"makes": "berry_venison", "category": "Stove", "needs": {"venison": 1, "berries": 3, "carrot": 1}},
+	{"makes": "turkey_roast", "category": "Stove", "needs": {"turkey": 1, "pumpkin": 1, "berries": 3}},
+	{"makes": "stuffed_pumpkin", "category": "Stove", "needs": {"pumpkin": 1, "steak": 1, "berries": 3}},
 ]
 
 
@@ -300,6 +325,40 @@ static func water(id: String) -> int:
 	return INFO[id].get("water", 0) if INFO.has(id) else 0
 
 
+## How much a food peps you up.
+static func energy(id: String) -> int:
+	return INFO[id].get("energy", 0) if INFO.has(id) else 0
+
+
+## How much a hot drink warms you.
+static func warmth(id: String) -> int:
+	return INFO[id].get("warmth", 0) if INFO.has(id) else 0
+
+
+## Something that is drunk rather than eaten.
+static func is_drink(id: String) -> bool:
+	return INFO.has(id) and INFO[id].has("drink")
+
+
+## Held, shown and dropped as a model of its own from Blender.
+static func is_modelled(id: String) -> bool:
+	return INFO.has(id) and (INFO[id].has("dish") or id in ["herb", "potion", "bandage", "cotton", "linen", "leather", "spoiled_food", "compost"])
+
+
+## How many days a food stays good, or 0 for anything that never spoils.
+static func keeps(id: String) -> float:
+	if food(id) <= 0:
+		return 0.0
+	if id in ["fish", "meat", "venison", "steak", "turkey"]:
+		return Tuning.num("raw_keeps")
+	return Tuning.num("plant_keeps" if id in ["berries", "carrot", "potato", "pumpkin"] else "cooked_keeps")
+
+
+## Can it go in a compost bin?
+static func rots(id: String) -> bool:
+	return food(id) > 0 or id == "spoiled_food"
+
+
 static var _icons := {}
 
 
@@ -321,7 +380,7 @@ static func draw_icon(ci: CanvasItem, id: String, c: Vector2, s: float) -> void:
 
 ## What a cooked dish looks like before it's cooked.
 static func raw_of(id: String) -> String:
-	for recipe in COOK:
+	for recipe in COOK + STOVE:  # old games may still have stew on the campfire
 		if recipe["makes"] == id and recipe["needs"].size() == 1:
 			return recipe["needs"].keys()[0]
 	return id

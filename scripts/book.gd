@@ -34,8 +34,10 @@ const CHAPTERS := {
 		"tip": "Stand a scarecrow by the garden and the crows stay away. What's in a chest nearby can be used for making things."},
 	"House": {"color": Color(0.22, 0.47, 0.50), "icon": "wall", "line": "Floors first, then walls, then a roof", "plant": "leaf",
 		"tip": "Everything clicks together. Changed your mind? Any piece can be packed up again."},
-	"Food": {"color": Color(0.80, 0.45, 0.12), "icon": "stew", "line": "All of it is cooked at the campfire", "plant": "daisy",
-		"tip": "Food waits by the fire and never burns, so you can walk away while it cooks."},
+	"Food": {"color": Color(0.80, 0.45, 0.12), "icon": "cooked_meat", "line": "Simple food, cooked at the campfire", "plant": "daisy",
+		"tip": "Raw meat and fish go bad in two days, fruit and vegetables in four. A larder keeps them good three times as long."},
+	"Stove": {"color": Color(0.46, 0.34, 0.30), "icon": "pot_pie", "line": "Big meals, cooked on a stove", "plant": "leaf",
+		"tip": "Meals from the stove fill you up and give you energy too. Herb tea warms you on cold days."},
 	"Medicine": {"color": Color(0.70, 0.30, 0.42), "icon": "bandage", "line": "For scrapes and bites", "plant": "daisy",
 		"tip": "The pink flowers in the woods are healing herbs. A cauldron turns them into potions."},
 	"Camp and garden": {"color": Color(0.38, 0.52, 0.20), "icon": "tent", "line": "A place to sleep, fish and grow things", "plant": "daisy",
@@ -76,8 +78,8 @@ var _bold := FontVariation.new()
 var _paper: Texture2D = load("res://icons/book/book.png")
 
 
-## `chapters` is chapter name -> its recipes; `info` names the chapter that is only for reading.
-func set_up(title: String, words: String, picture: String, chapters: Dictionary, inventory: Inventory, info := "") -> void:
+## `chapters` is chapter name -> its recipes; `info` has the chapters that are only for reading, and where those things are made.
+func set_up(title: String, words: String, picture: String, chapters: Dictionary, inventory: Inventory, info := {}) -> void:
 	_inventory = inventory
 	_bold.base_font = ThemeDB.fallback_font
 	_bold.variation_embolden = 0.55
@@ -109,7 +111,7 @@ func set_up(title: String, words: String, picture: String, chapters: Dictionary,
 		_first[name_] = _spreads.size()
 		var list: Array = chapters[name_]
 		for from in range(0, list.size(), ON_PAGE * 2):
-			_chapter(name_, list.slice(from, from + ON_PAGE * 2), from == 0, name_ == info)
+			_chapter(name_, list.slice(from, from + ON_PAGE * 2), from == 0, info.has(name_))
 
 	_foot.position = _under.position
 	_foot.size = Vector2(PAGE.x * 2.0, PAGE.y)
@@ -220,8 +222,10 @@ func _wheel(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and _going == null:
 		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			go(spread + 1)
+			accept_event()
 		elif event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			go(spread - 1)
+			accept_event()
 
 
 ## Redraws what can be made now.
@@ -497,7 +501,7 @@ func _slip(on: CanvasItem, box: Rect2, recipe: Dictionary, id: String) -> void:
 
 
 ## The first pages: a title, and every chapter with how much of it can be made now.
-func _contents(title: String, words: String, picture: String, names: Array, info: String) -> void:
+func _contents(title: String, words: String, picture: String, names: Array, info: Dictionary) -> void:
 	_first["Contents"] = 0
 	var both := _spread("Contents")
 	var drawing: Texture2D = load("res://icons/book/ink_%s.png" % picture)
@@ -540,7 +544,7 @@ func _contents(title: String, words: String, picture: String, names: Array, info
 			while from < to:
 				row.draw_circle(Vector2(from, mid + 7), 1.5, Color(INK, 0.45), true, -1.0, true)
 				from += 9.0
-			var say := "at the fire" if name_ == info else "%d ready" % many if many > 0 else "nothing yet"
+			var say: String = info[name_] if info.has(name_) else "%d ready" % many if many > 0 else "nothing yet"
 			_fit(row, say, Vector2(CARD.x - 116, mid + 8), 108, 19, ENOUGH if many > 0 else FAINT, false, HORIZONTAL_ALIGNMENT_RIGHT))
 		both[1].add_child(row)
 

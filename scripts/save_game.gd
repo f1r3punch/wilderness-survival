@@ -69,7 +69,7 @@ static func write(game: Node3D) -> void:
 	var built: Array = []
 	for s: Structure in game.builder.structures:
 		built.append([s.kind, s.position, s.rotation.y, {"ends": s.ends, "open": s.open, "items": s.items.duplicate(true),
-				"pot": s.pot.save() if s.pot else {}, "fuel": s.fuel}])
+				"pot": s.pot.save() if s.pot else {}, "fuel": s.fuel, "turning": s.turning, "crumbs": s.crumbs}])
 	data["built"] = built
 	var gone := {}
 	for h: Harvestable in game.scenery.harvestables:
@@ -88,7 +88,7 @@ static func write(game: Node3D) -> void:
 		if p.item == "bag":
 			bags.append([p.contents.duplicate(true), p.position, p._waited])
 		elif p.once:
-			dropped.append([p.item, p.amount, p.position, p.discarded, p._waited, p.wear])
+			dropped.append([p.item, p.amount, p.position, p.discarded, p._waited, p.wear, p.age])
 		elif not p.ready_to_take:
 			taken[_spot(p)] = p._waited
 	# A spear still in the air counts as already landed.
@@ -244,6 +244,7 @@ static func restore(game: Node3D) -> bool:
 		var p: Pickup = game.scenery.discard(d[0], d[1], d[2].x, d[2].z) if d[3] else game.scenery.leave(d[0], d[1], d[2].x, d[2].z)
 		p._waited = d[4]
 		p.wear = d[5] if d.size() > 5 else 0
+		p.age = d[6] if d.size() > 6 else 0.0
 	for b: Array in data.get("bags", []):
 		var bag: Pickup = game.scenery.drop_bag(b[0], b[1].x, b[1].z)
 		bag._waited = b[2]

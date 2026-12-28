@@ -22,12 +22,15 @@ static var winter := false  # nothing grows then; set by Weather
 
 var plant := ""  # "" when nothing is planted
 var growth := 0.0  # 1 = ripe
+var fed := false  # compost has been spread on it, for what grows there now
 var wet := 0.0  # 1 = just watered, 0 = dry
 var mask := -1  # which sides have more soil next to them: +x, -x, +z, -z
 var _ground := MeshInstance3D.new()
 var _leaves := MeshInstance3D.new()
 var _fruit := MeshInstance3D.new()
 var _drop := MeshInstance3D.new()  # a water drop above a thirsty plant
+var _food := MeshInstance3D.new()  # the compost lying on it
+var _motes: GPUParticles3D  # and the little green sparkles while it helps
 var _time := randf() * 5.0
 
 
@@ -47,8 +50,9 @@ func _ready() -> void:
 	join(maxi(mask, 0))
 	_drop.mesh = _shapes["drop"]
 	_drop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for part: MeshInstance3D in [_ground, _leaves, _fruit, _drop]:
+	for part: MeshInstance3D in [_ground, _leaves, _fruit, _drop, _food]:
 		add_child(part)
+	_food.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_show()
 
 
@@ -66,6 +70,16 @@ func sow(kind: String) -> void:
 	_show()
 
 
+## Spreads compost on it: what grows here now grows faster, until it's picked.
+func feed() -> void:
+	fed = true
+	_show()
+
+
+func hungry() -> bool:
+	return plant != "" and growth < 1.0 and not fed
+
+
 func water() -> void:
 	wet = 1.0
 	_show()
@@ -75,6 +89,7 @@ func water() -> void:
 func clear() -> void:
 	plant = ""
 	growth = 0.0
+	fed = false
 	_show()
 
 
@@ -85,7 +100,7 @@ func grow(delta: float) -> void:
 	if wet > 0.0 and not winter:
 		var all := Tuning.num("crop_grow")
 		if plant != "" and growth < 1.0:
-			growth = minf(growth + delta / all, 1.0)
+			growth = minf(growth + delta / all * (Tuning.num("compost_boost") if fed else 1.0), 1.0)
 		wet = maxf(wet - delta * WATERINGS / all, 0.0)
 		# So the last drop of the last watering is always enough.
 		if wet <= 0.0 and growth > 0.985:
@@ -99,6 +114,24 @@ func grow(delta: float) -> void:
 func _show() -> void:
 	_ground.material_override = _wet if wet > 0.0 else _dry
 	_drop.visible = thirsty()
+	_food.visible = fed
+	if fed and _food.mesh == null:
+		_food.mesh = HeldTool.mesh("compost_spread")
+	var helping := fed and wet > 0.0 and growth < 1.0 and not winter
+	if helping and _motes == null:
+		_motes = Make.particles(7, 1.8, 0.055, PackedColorArray([Color(0.7, 1.0, 0.4, 0.0), Color(0.72, 1.0, 0.42, 0.85), Color(0.9, 1.0, 0.6, 0.0)]))
+		var rise: ParticleProcessMaterial = _motes.process_material
+		rise.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+		rise.emission_box_extents = Vector3(0.5, 0.03, 0.5)
+		rise.direction = Vector3.UP
+		rise.spread = 14.0
+		rise.gravity = Vector3.ZERO
+		rise.initial_velocity_min = 0.20
+		rise.initial_velocity_max = 0.42
+		_motes.position.y = 0.15
+		add_child(_motes)
+	if _motes and _motes.emitting != helping:
+		_motes.emitting = helping
 	_leaves.visible = plant != ""
 	_fruit.visible = plant != "" and growth > 0.6
 	if plant == "":

@@ -9,6 +9,7 @@ var index := 0
 var item := ""
 var amount := 0
 var left := -1.0  # how much is left in a tool, 0 to 1; below 0 for anything else
+var fresh := -1.0  # how fresh a food is, 1 down to 0; below 0 for anything else
 var number := 0  # hotbar key shown in the corner (0 = none)
 var selected := false
 var held := false  # being dragged right now
@@ -28,13 +29,21 @@ func _init() -> void:
 		add_theme_stylebox_override(state, style)
 
 
-func show_item(id: String, how_many: int, tool_left := -1.0) -> void:
+func show_item(id: String, how_many: int, tool_left := -1.0, food_left := -1.0) -> void:
 	left = tool_left
+	fresh = food_left
 	item = id
 	amount = how_many
 	tooltip_text = "" if id == "" else Items.title(id)
 	if left >= 0.0:
 		tooltip_text += "\n%d of %d %s left" % [roundi(left * Items.uses(id)), Items.uses(id), "bites" if Items.clothes_part(id) != "" else "uses"]
+	if fresh >= 0.0:
+		var days := fresh * Items.keeps(id)
+		tooltip_text += "\nStays good for %s" % ("less than a day" if days < 1.0 else "about %d day%s" % [roundi(days), "" if roundi(days) == 1 else "s"])
+	elif id == "spoiled_food":
+		tooltip_text += "\nPut it in a compost bin"
+	elif id == "compost":
+		tooltip_text += "\nFertilizer: spread it on a garden bed"
 	queue_redraw()
 
 
@@ -84,11 +93,13 @@ func _draw() -> void:
 	if item != "":
 		Items.draw_icon(self, item, size / 2.0, size.x * 0.62)
 		if amount > 1 or Items.kind_of(item) in ["bow", "can"]:
-			var at := Vector2(0, size.y - (15 if left >= 0.0 else 8))
+			var at := Vector2(0, size.y - (15 if left >= 0.0 or fresh >= 0.0 else 8))
 			draw_string_outline(font, at, str(amount), HORIZONTAL_ALIGNMENT_RIGHT, size.x - 8, 20, 7, Look.INK)
 			draw_string(font, at, str(amount), HORIZONTAL_ALIGNMENT_RIGHT, size.x - 8, 20, Color.WHITE)
 	if item != "" and left >= 0.0:
 		draw_wear(self, Rect2(12, size.y - 14, size.x - 24, 7), left)
+	elif item != "" and fresh >= 0.0:
+		draw_wear(self, Rect2(12, size.y - 12, size.x - 24, 4), fresh)
 	if number > 0:
 		draw_string(font, Vector2(9, 20), str(number), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(Look.CREAM, 0.75))
 
