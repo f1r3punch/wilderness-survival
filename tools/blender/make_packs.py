@@ -99,7 +99,23 @@ def around(f, edge, wide, sides, up=0.0):
     return a + [onto(f, (x, edge(x), -0.32), (0, 0, 1), up) for x in xs * wide] + [q * V(-1, 1, 1) for q in reversed(a)]
 
 
-def quilt(y, z, r, half, stripes, base):
+HINGE, DROP, UP = 0.972, 0.079, 0.035  # where a bedroll hangs from, how far down, and how much higher the packs sit to leave room for it
+
+
+def hung(made, r, name, color=CORD):
+    """A bedroll on two straps under the pack. Its origin is where the straps leave the pack, so that it can swing."""
+    made += bands(-DROP, 0, r + 0.001, color)
+    for x in (-0.085, 0.085):
+        for z in (-0.010, 0.010):
+            made.append(cords([[(x, 0.012, z * 0.8), (x, -0.012, z), (x, -DROP + r * 0.90, z * 1.5), (x, -DROP + r * 0.84, z * 2.3)]], color, 0.0018, 6, wide=3.8, out=(0, 0, 1)))
+    return join(made, name)
+
+
+def handle(y, z, color=CORD):
+    a = np.linspace(-1, 1, 15); return cords([[(q * 0.030, y - 0.012 + 0.026 * (1 - q ** 4), z) for q in a]], color, 0.0026, 6, wide=2.6, out=(0, 0, 1))
+
+
+def quilt(y, z, r, half, stripes, base, ends=None, tex="weave"):
     """The striped quilt, built ring by ring so that its stripes stay crisp. stripes: (middle, half width, colour)."""
     cuts = sorted({round(v, 5) for a, w, _ in stripes for m in (-1, 1) for v in (m * a - w, m * a + w)} | {round(v, 5) for v in np.linspace(-half + .006, half - .006, 26)})
     n = 28; rings, col = [], []
@@ -111,11 +127,12 @@ def quilt(y, z, r, half, stripes, base):
         t = np.arange(n) * 2 * np.pi / n
         dip = 0.0045 * np.exp(-((abs(x) - 0.085) / 0.010) ** 2); rr = rad - dip * (rad / r) + 0.0009 * np.sin(t * 5 + x * 70) * (rad / r)
         rings.append(np.stack([x + np.sign(x) * wave * np.sin(rad / r * 19 - t), y + np.cos(t) * rr, z + np.sin(t) * rr], 1)); col.append(c)
-    for q in np.linspace(0.02, 0.93, 9): add(-half, q * r, base * (0.80 + 0.2 * np.sin(q * 19)), 0.0022)
+    ends = base if ends is None else ends
+    for q in np.linspace(0.02, 0.93, 9): add(-half, q * r, ends * (0.80 + 0.2 * np.sin(q * 19)), 0.0022)
     for i, x in enumerate(cuts):
         before, after = hue(x - 1e-4), hue(x + 1e-4); add(x, r, before)
         if before is not after: add(x + 2e-5, r, after)
-    for q in np.linspace(0.93, 0.02, 9): add(half, q * r, base * (0.80 + 0.2 * np.sin(q * 19)), 0.0022)
+    for q in np.linspace(0.93, 0.02, 9): add(half, q * r, ends * (0.80 + 0.2 * np.sin(q * 19)), 0.0022)
     P = np.concatenate(rings); F = [(i * n + k, i * n + (k + 1) % n, (i + 1) * n + (k + 1) % n, (i + 1) * n + k) for i in range(len(rings) - 1) for k in range(n)]
     me = bpy.data.meshes.new("quilt"); me.from_pydata([(a, -c, b) for a, b, c in P.astype(float)], [], F)
     import bmesh
@@ -124,8 +141,8 @@ def quilt(y, z, r, half, stripes, base):
     shade = 0.80 + 0.20 * np.clip((P[:, 1] - y) / r * 0.8 + 0.9, 0, 1); c = np.repeat(np.array(col), n, 0) * shade[:, None]
     me.color_attributes.new("Color", "FLOAT_COLOR", "POINT").data.foreach_set("color", np.column_stack([lin(c), np.ones(len(P))]).astype(np.float32).ravel())
     uv = me.uv_layers.new(name="UVMap"); at = np.array([l.vertex_index for l in me.loops]); ang = np.arctan2(P[:, 2] - z, P[:, 1] - y) * r
-    uv.data.foreach_set("uv", (np.column_stack([P[at, 0], ang[at]]) / TILE["weave"]).astype(np.float32).ravel())
-    o = bpy.data.objects.new("quilt", me); bpy.context.scene.collection.objects.link(o); me.materials.append(material(0.85, 0.0, "weave")); return o
+    uv.data.foreach_set("uv", (np.column_stack([P[at, 0], ang[at]]) / TILE[tex]).astype(np.float32).ravel())
+    o = bpy.data.objects.new("quilt", me); bpy.context.scene.collection.objects.link(o); me.materials.append(material(0.85, 0.0, tex)); return o
 
 
 def bands(y, z, r, color):
@@ -133,40 +150,61 @@ def bands(y, z, r, color):
     return [cords([[(x, y + np.cos(t) * r, z + np.sin(t) * r) for t in a]], color, 0.0022, 6, wide=3.4, out=out) for x in (-0.085, 0.085)]
 
 
-# ---------------------------------------------------------------- level 1: deer hide on a frame of two sticks
+# ---------------------------------------------------------------- level 1: old white hide, patched, on a frame of two sticks
+
+WHITE, SNOW, GRIME, SAGE, DENIM, MUSTARD, BRICK = C("e6dfd0"), C("f0ebdf"), C("a8967a"), C("8fa488"), C("6f8ba6"), C("d3a34a"), C("b8604c")
+
+
+def worn(P, color, low=1.02):
+    """White that has seen some weather: smudges, scuffs, and mud along the bottom."""
+    c = mix(color, GRIME, 0.16 + 0.55 * np.clip(noise(P, 0.085, 2), 0, 1) + 0.45 * np.clip(noise(P, 0.03, 6) - 0.2, 0, 1) + 0.75 * step(low, low - 0.075, P[:, 1] + 0.012 * noise(P, 0.03, 9)))
+    return mix(c, C("fbf8f0"), 0.5 * np.clip(noise(P * V(1, 0.4, 1), 0.02, 12) - 0.35, 0, 1))
+
+
+def patch(f, x, y, w, h, turn, color, thread, heart=False, seed=1):
+    """A piece of cloth sewn on by hand, a bit crooked."""
+    rng = np.random.default_rng(seed); k, i = np.cos(turn), np.sin(turn)
+    if heart:
+        t = np.linspace(0, 2 * np.pi, 27)[:-1]; line = np.column_stack([np.sin(t) ** 3 * w, (13 * np.cos(t) - 5 * np.cos(2 * t) - 2 * np.cos(3 * t) - np.cos(4 * t)) / 15 * h + 0.1 * h])
+    else:
+        line = np.array([(-w, -h), (0, -h * 1.05), (w, -h), (w * 1.04, 0), (w, h), (0, h * 0.96), (-w, h), (-w * 0.97, 0)]) + rng.uniform(-0.0016, 0.0016, (8, 2))
+    at = lambda q: np.column_stack([x + q[:, 0] * k - q[:, 1] * i, y + q[:, 0] * i + q[:, 1] * k]); rim = at(line); c = onto(f, (x, y, -0.32), (0, 0, 1)); s = max(w, h) * 1.5
+    out = [part(cut(lambda P: f(P) - 0.0024, lambda P: np.maximum(poly2([tuple(q) for q in rim], P[:, 0], P[:, 1]) - 0.0010, P[:, 2] - c[2] - 0.05)), c - V(s, s, 0.03), c + V(s, s, 0.055), lambda P, N: mix(color, color * 0.78, 0.35 + 0.5 * noise(P, 0.02, seed)), 0.0014, 420, tex="weave", dark=0.75)]
+    inner = at(np.concatenate([line, line[:1]]) * 0.84); return out + [stitches(lambda P: f(P) - 0.0024, inner, thread, 0.0055, 0.0040, 0.0011)]
+
+
+def mended(f, line, color):
+    """A tear, pulled together with cross stitches."""
+    p = np.array(line, float); out = [cords([lying(f, p, 0.0)], C("6b5a45"), 0.0011, 5)]; s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
+    for a in np.arange(0.003, s[-1], 0.0065):
+        q = V(np.interp(a, s, p[:, 0]), np.interp(a, s, p[:, 1])); d = V(np.interp(a + .001, s, p[:, 0]), np.interp(a + .001, s, p[:, 1])) - q; d = V(-d[1], d[0]) / np.linalg.norm(d) * 0.0062
+        out.append(cords([lying(f, [q - d + V(0.0012, 0), q, q + d - V(0.0012, 0)], 0.0008)], color, 0.0010, 5))
+    return out
+
 
 def small():
     made = []
     body = lumpy(blend(0.05, box((0, 1.115, -0.168), (0.128, 0.152, 0.066), 0.05), ball((0, 1.06, -0.180), (0.138, 0.095, 0.074))), 0.09, 0.0035)
     seam = lambda P: body(P) + 0.0035 * np.exp(-((np.abs(P[:, 0]) - 0.108) / 0.0035) ** 2)
-    made.append(part(seam, LO, HI, lambda P, N: mix(TAN, RUST, 0.30 + 0.35 * noise(P, 0.07, 2) + 0.5 * step(1.02, 0.95, P[:, 1])), tris=2600, tex="leather"))
+    made.append(part(seam, LO, HI, lambda P, N: worn(P, WHITE), tris=2600, tex="leather"))
     edge = lambda x: 1.108 + 0.050 * np.minimum(np.abs(x / 0.13), 1.05) ** 3
     flap = cut(lambda P: body(P) - 0.0085, lambda P: np.maximum(edge(P[:, 0]) - P[:, 1], P[:, 2] + 0.112))
-    rng = np.random.default_rng(5); dots = []
-    while len(dots) < 17:
-        q = np.array([rng.uniform(-0.115, 0.115), rng.uniform(1.15, 1.262)])
-        if all(np.linalg.norm(q - d) > 0.027 for d in dots) and abs(abs(q[0]) - 0.062) > 0.014 and np.hypot(max(abs(q[0]) - 0.078, 0), max(q[1] - 1.217, 0)) < 0.038: dots.append(q)
-    def fawn(P, N):
-        c = mix(RUST, C("7d4322"), 0.4 + 0.5 * noise(P, 0.05, 7))
-        return mix(c, C("b06a38"), 0.5 * step(1.17, 1.12, P[:, 1]))
-    made.append(part(flap, LO, HI, fawn, tris=2400, tex="leather"))
-    # A fawn's spots, laid on so they stay crisp.
-    for q in dots:
-        c = onto(flap, (q[0], q[1], -0.32), (0, 0, 1)); s = rng.uniform(0.0055, 0.0085)
-        blob = cut(lambda P, c=c, s=s: np.linalg.norm((P - c)[:, :2], axis=1) - s, lambda P: flap(P) - 0.0012)
-        made.append(part(both(blob, lambda P, c=c: np.linalg.norm(P - c, axis=1) - 0.02, 0.0005), c - 0.012, c + 0.012, flat(CREAM), 0.0010, 60, shade=0.004, dark=0.85))
+    made.append(part(flap, LO, HI, lambda P, N: worn(P, SNOW, 1.13), tris=2400, tex="leather"))
+    made += patch(flap, -0.012, 1.212, 0.025, 0.022, 0.13, DENIM, CREAM, seed=3) + patch(flap, 0.026, 1.160, 0.0165, 0.0155, -0.22, BRICK, CREAM, True, 4) + patch(flap, -0.098, 1.200, 0.0165, 0.021, -0.10, MUSTARD, BARK, seed=5)
+    made += patch(body, 0.090, 1.012, 0.0175, 0.022, 0.12, SAGE, CREAM, seed=6) + patch(body, -0.090, 1.010, 0.0165, 0.018, -0.16, BRICK, CREAM, seed=7)
+    made += mended(flap, [(0.086, 1.236), (0.094, 1.222), (0.092, 1.206), (0.101, 1.190), (0.100, 1.178)], BARK)
     # Soft fur along the flap's edge.
     trim = path(around(flap, lambda x: edge(x) + 0.004, 0.122, (-0.122, -0.150, -0.180, -0.200)), 0.0105)
     def fur(P):
         return trim(P) + 0.0034 * noise(P * V(1, 0.55, 1), 0.012, 9) + 0.0012 * noise(P * V(1, 0.5, 1), 0.007, 4)
-    made.append(part(fur, LO, HI, lambda P, N: mix(CREAM, C("c9a878"), 0.35 + 0.6 * noise(P, 0.012, 6)), 0.0018, 3800, shade=0.008))
+    made.append(part(fur, LO, HI, lambda P, N: mix(C("e9ddc4"), C("b79c74"), 0.35 + 0.6 * noise(P, 0.012, 6)), 0.0018, 3800, shade=0.008))
     # A pouch on the front, laced round its edge, with an antler toggle.
     pouch = lumpy(box((0, 1.022, -0.246), (0.066, 0.040, 0.018), 0.015), 0.05, 0.0015)
-    made.append(part(pouch, LO, (0.19, 1.09, -0.19), lambda P, N: mix(C("a56c3c"), RUST, 0.3 + 0.4 * noise(P, 0.04, 8)), 0.0022, 700, tex="leather"))
+    made.append(part(pouch, LO, (0.19, 1.09, -0.19), lambda P, N: worn(P, WHITE * 0.96, 1.015), 0.0022, 700, tex="leather"))
     lid = cut(lambda P: pouch(P) - 0.004, lambda P: 1.026 + 3.2 * P[:, 0] ** 2 - P[:, 1])
-    made.append(part(lid, LO, (0.19, 1.09, -0.19), lambda P, N: mix(RUST, C("7d4322"), 0.4 + 0.4 * noise(P, 0.04, 2)), 0.0020, 600, tex="leather"))
-    made.append(stitches(pouch, [(-0.056, 1.045), (-0.057, 1.000), (-0.046, 0.989), (0.046, 0.989), (0.057, 1.000), (0.056, 1.045)], CREAM))
-    made.append(stitches(lid, [(x, 1.031 + 3.2 * x * x) for x in xs * 0.055], CREAM))
+    made.append(part(lid, LO, (0.19, 1.09, -0.19), lambda P, N: worn(P, SNOW, 0.95), 0.0020, 600, tex="leather"))
+    made.append(stitches(pouch, [(-0.056, 1.045), (-0.057, 1.000), (-0.046, 0.989), (0.046, 0.989), (0.057, 1.000), (0.056, 1.045)], BARK))
+    made.append(stitches(lid, [(x, 1.031 + 3.2 * x * x) for x in xs * 0.055], BARK))
     # Straps over the flap, each held by an antler toggle.
     whole = union(body, flap, fur, pouch)
     for x in (-0.062, 0.062):
@@ -177,15 +215,12 @@ def small():
     # The frame: a stick up each side, tied on.
     for s in (-1, 1):
         x = s * 0.150
-        stick = lumpy(blend(0.006, limb((x, 0.965, -0.150), (x + s * 0.003, 1.352, -0.146), 0.0115, 0.0100), limb((x, 1.23, -0.147), (x + s * 0.012, 1.247, -0.152), 0.007, 0.0055)), 0.02, 0.0012)
-        made.append(part(stick, (x - .03, .94, -.18), (x + .03, 1.38, -.12), lambda P, N: mix(mix(BARK, C("8d6846"), 0.5 + 0.6 * noise(P * V(1, 0.12, 1), 0.008, 2)), C("dcb888"), step(1.3575, 1.3595, P[:, 1]) + step(0.9575, 0.9555, P[:, 1])), 0.0020, 500, shade=0.008))
+        stick = lumpy(blend(0.006, limb((x, 0.965, -0.150), (x + s * 0.003, 1.300, -0.146), 0.0115, 0.0100), limb((x, 1.23, -0.147), (x + s * 0.012, 1.247, -0.152), 0.007, 0.0055)), 0.02, 0.0012)
+        made.append(part(stick, (x - .03, .94, -.18), (x + .03, 1.38, -.12), lambda P, N: mix(mix(BARK, C("8d6846"), 0.5 + 0.6 * noise(P * V(1, 0.12, 1), 0.008, 2)), C("dcb888"), step(1.3055, 1.3075, P[:, 1]) + step(0.9575, 0.9555, P[:, 1])), 0.0020, 500, shade=0.008))
         for y in (1.030, 1.205):
             a = np.linspace(0, 2 * np.pi, 13)
             made.append(cords([[(x + np.cos(t) * 0.0135 - s * 0.002, y + k * 0.0055 + s * np.cos(t) * 0.002, -0.149 + np.sin(t) * 0.0135) for t in a] for k in (-1, 0, 1)] + [[(x - s * 0.010, y, -0.150), (x - s * 0.036, y - 0.002, -0.160)]], CREAM * 0.88, 0.0026))
-    # A soft fleece rolled up on top.
-    y, z, r = 1.311, -0.165, 0.044
-    _, o = roll(y, z, r, 0.136, lambda P, N: mix(mix(CREAM, C("d8bd92"), 0.35 + 0.6 * noise(P, 0.022, 4)), RUST, step(0.1295, 0.1325, np.abs(P[:, 0])) * (0.35 + 0.4 * np.sin(np.hypot(P[:, 1] - y, P[:, 2] - z) / r * 19))), 0.0045, None)
-    made.append(o); made += bands(y, z, r + 0.001, CORD)
+    made.append(handle(1.268, -0.150))
     return join(made, "small_backpack")
 
 
@@ -234,11 +269,39 @@ def linen():
     for x in (-0.084, 0.084):
         p = lying(union(body, flap), [(x, y) for y in np.linspace(1.262, 1.098, 14)], 0.0020)
         made.append(cords([p], CORD, 0.0019, 6, wide=4.4, out=(0, 0, -1))); made += button(p[-3] + V(0, 0, -0.0035), 0.0082)
-    # A striped quilt rolled up on top.
-    y, z, r = 1.309, -0.165, 0.045
-    o = quilt(y, z, r, 0.160, [(0.0, 0.011, ROSE), (0.022, 0.0025, GOLD), (0.042, 0.007, BLUE), (0.056, 0.0025, BLUE), (0.114, 0.007, BLUE), (0.130, 0.0025, GOLD), (0.145, 0.007, ROSE)], CREAM)
-    made.append(o); made += bands(y, z, r + 0.001, CORD)
+    made.append(handle(1.266, -0.150))
     return join(made, "linen_backpack")
+
+
+# ---------------------------------------------------------------- the bedrolls, which swing under the packs
+
+def small_roll():
+    r = 0.044; y = -DROP
+    _, o = roll(y, 0, r, 0.136, lambda P, N: mix(mix(C("dcc6a0"), C("a98a5f"), 0.35 + 0.6 * noise(P, 0.022, 4)), RUST, step(0.1295, 0.1325, np.abs(P[:, 0])) * (0.35 + 0.4 * np.sin(np.hypot(P[:, 1] - y, P[:, 2]) / r * 19))), 0.0032, None)
+    return hung([o], r, "small_roll")
+
+
+def linen_roll():
+    return hung([quilt(-DROP, 0, 0.045, 0.160, [(0.0, 0.011, ROSE), (0.022, 0.0025, GOLD), (0.042, 0.007, BLUE), (0.056, 0.0025, BLUE), (0.114, 0.007, BLUE), (0.130, 0.0025, GOLD), (0.145, 0.007, ROSE)], CREAM)], 0.045, "linen_roll")
+
+
+def leather_roll():
+    return hung([quilt(-DROP, 0, 0.046, 0.160, [(0.150, 0.004, C("ead9b8"))], C("a9683a"), C("ead9b8"), "leather")], 0.046, "leather_roll", C("5d3a25"))
+
+
+def leather():
+    """The leather pack as it was, without the roll it had on top."""
+    with bpy.data.libraries.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), "blonde", "her.blend")) as (_, to): to.objects = ["leather_backpack"]
+    o = to.objects[0]; bpy.context.scene.collection.objects.link(o); o.parent = None; o.modifiers.clear(); o.vertex_groups.clear(); me = o.data; n = len(me.vertices); e = np.array([tuple(q.vertices) for q in me.edges])
+    same = np.unique(np.round([tuple(v.co) for v in me.vertices], 4), axis=0, return_inverse=True)[1].ravel(); first = np.full(same.max() + 1, n); np.minimum.at(first, same, np.arange(n)); tag = np.arange(n); e = np.concatenate([e, np.column_stack([np.arange(n), first[same]])])  # corners in the same place belong together
+    while True:
+        low = np.minimum(tag[e[:, 0]], tag[e[:, 1]]); new = tag.copy(); np.minimum.at(new, e[:, 0], low); np.minimum.at(new, e[:, 1], low)
+        if (new == tag).all(): break
+        tag = new
+    z = np.array([v.co.z for v in me.vertices]); gone = np.isin(tag, [t for t in np.unique(tag) if z[tag == t].max() > 1.30])
+    import bmesh
+    bm = bmesh.new(); bm.from_mesh(me); bm.verts.ensure_lookup_table(); bmesh.ops.delete(bm, geom=[bm.verts[i] for i in np.nonzero(gone)[0]], context="VERTS"); bm.to_mesh(me); bm.free(); print("MADE roll taken off:", int(gone.sum()), "corners, top now", round(max(v.co.z for v in me.vertices), 3))
+    return join([o, handle(1.274, -0.150, C("5d3a25"))], "leather_backpack")
 
 
 # ---------------------------------------------------------------- the charms: hung by a string from (0, 0, 0)
@@ -334,14 +397,26 @@ def star():
 # which pack each hangs from, and the point it hangs by
 CHARMS = {"small_backpack": [(acorn, (0.110, 1.128, -0.258)), (feather, (0.152, 1.198, -0.168)), (paw, (-0.112, 1.128, -0.256))],
           "linen_backpack": [(bunny, (0.113, 1.128, -0.250)), (bell, (-0.104, 1.128, -0.254)), (tassel, (-0.147, 1.152, -0.200))],
-          "leather_backpack": [(mug, (0.118, 1.128, -0.258)), (mushroom, (-0.108, 1.132, -0.258)), (star, (-0.140, 1.158, -0.205))]}
+          "leather_backpack": [(mug, (0.104, 1.176, -0.258)), (mushroom, (-0.098, 1.178, -0.258)), (star, (-0.140, 1.176, -0.190))]}
 
 
 if __name__ == "__main__":
     clear()
-    for f in (small, linen):
-        o = f(); o.data.calc_loop_triangles(); c = np.array([v.co for v in o.data.vertices]); print("MADE", o.name, len(o.data.loop_triangles), c.min(0).round(3), c.max(0).round(3))
+    made = {}
+    for f in (small, linen, leather):
+        o = f(); made[o.name] = o; o.data.transform(__import__("mathutils").Matrix.Translation((0, 0, UP))); o.data.calc_loop_triangles(); c = np.array([v.co for v in o.data.vertices]); print("MADE", o.name, len(o.data.loop_triangles), c.min(0).round(3), c.max(0).round(3))
+    for f in (small_roll, linen_roll, leather_roll):
+        o = f(); o.location = (0, 0.172, HINGE + UP); o["pack"] = f.__name__.replace("roll", "backpack"); o.data.calc_loop_triangles(); print("MADE", o.name, len(o.data.loop_triangles))
     for pack, many in CHARMS.items():
+        tree = __import__("mathutils.bvhtree").bvhtree.BVHTree.FromPolygons([v.co for v in made[pack].data.vertices], [p.vertices for p in made[pack].data.polygons])
         for f, (x, y, z) in many:
-            o = join(f(), "charm_" + f.__name__); o.location = (x, -z, y); o["pack"] = pack; o.data.calc_loop_triangles(); print("MADE", o.name, len(o.data.loop_triangles), "%.0f mm long" % (o.dimensions.z * 1000))
+            if f is not feather:  # hooked onto the pack where it really is; z is only for the ones on its sides
+                deep = {star: 0.006, paw: 0.006, acorn: 0.012, mushroom: 0.014, mug: 0.012, bunny: 0.011}.get(f, 0.009); long = np.linspace(0, 0.040 if f is tassel else 0.055, 9); far = []
+                for d in long:  # clear of whatever bulges out below the hook
+                    for e in (-0.010, 0, 0.010):
+                        hit = tree.ray_cast((np.sign(x) * 0.3, -z + e, y + UP - d), (-np.sign(x), 0, 0))[0] if z > -0.21 else tree.ray_cast((x + e, 0.4, y + UP - d), (0, -1, 0))[0]
+                        if hit is not None: far.append((abs(hit.x) if z > -0.21 else hit.y) + (deep if d > 0.018 else 0.004))
+                if z > -0.21: x = float(np.sign(x)) * max(far)
+                else: z = -max(far)
+            o = join(f(), "charm_" + f.__name__); o.location = (x, -z, y + UP); o["pack"] = pack; o.data.calc_loop_triangles(); print("MADE", o.name, len(o.data.loop_triangles), "%.0f mm long" % (o.dimensions.z * 1000))
     bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(sys.argv[sys.argv.index("--") + 1]), compress=True)

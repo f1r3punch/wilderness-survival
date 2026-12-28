@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import blonde_body as bb
 import make_woman as mw
 from make_woman import *
+import straight
 from mathutils import Vector
 SKIN = bb.SKIN; mw.SKIN = SKIN; ARM = bb.ARM
 # ---- the colours
@@ -388,7 +389,7 @@ def straps(name, top):
 
 
 def everything(parts):
-    z = np.load(parts); shirt, jeans, shoes = (filled(came_with(z, k, [0])) for k in (1, 2, 3)); obs = []; shirt = tidied(shirt)
+    z = np.load(parts); shirt, jeans, shoes = (filled(came_with(z, k, [0])) for k in (1, 2, 3)); obs = []; shirt = tidied(shirt); jeans = straight.legs(jeans); shoes = straight.shoes(shoes, BONES)
     head = came_with(z, 0, [0]); obs.append(taken("head", head, "body", False)); obs.append(taken("face", came_with(z, None, [1]), "face", False)); obs.append(taken("hands", came_with(z, None, [3]), "hands", False))
     y, a = MID_Y, MID_ARM; out = []; HEAD[:] = [head]; JEANS[:] = [jeans]
     out.append(taken("arms", came_with(z, None, [2]), "arms", False)); out.append(skin_only("legs", (a < 0.02) & (y < 0.80) & (y >= 0.235), True)); out.append(skin_only("ankles", (a < 0.02) & (y < 0.235) & (y >= 0.095), True)); out.append(feet())
