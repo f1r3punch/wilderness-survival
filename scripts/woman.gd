@@ -39,6 +39,8 @@ func _ready() -> void:
 	var shape := model.instantiate()
 	add_child(shape)
 	_bones = shape.find_children("*", "Skeleton3D", true, false)[0]
+	for loose: Node3D in shape.find_children("*", "MeshInstance3D", true, false).filter(_hangs):
+		loose.free()  # Gear hangs these
 	_free_packs()
 	for i in _bones.get_bone_count():
 		var id := _bones.get_bone_name(i)
@@ -116,6 +118,22 @@ func wear(clothes: Dictionary) -> void:
 
 
 static var _garments := {}
+static var _dangling := {}  # backpack -> what hangs from it
+
+
+static func _hangs(mesh: Node) -> bool:
+	return String(mesh.name).begins_with("charm_") or String(mesh.name).ends_with("_roll")
+
+
+## The bedroll and trinkets of a backpack: {id, mesh, at}, where `at` is the point each hangs from.
+static func dangling(pack: String) -> Array:
+	if _dangling.is_empty():
+		var her := MODEL.instantiate()
+		for each: MeshInstance3D in her.find_children("*", "MeshInstance3D", true, false).filter(_hangs):
+			var of: String = each.get_meta("extras")["pack"]
+			_dangling.get_or_add(of, []).append({"id": String(each.name), "mesh": each.mesh, "at": each.position})
+		her.free()
+	return _dangling.get(pack, [])
 
 
 ## One piece of clothing on its own, as it lies there: for pictures and for the ground.
@@ -128,6 +146,11 @@ static func garment(id: String) -> MeshInstance3D:
 		her.free()
 	var out := MeshInstance3D.new()
 	out.mesh = _garments[id]
+	for each: Dictionary in dangling(id):
+		var bit := MeshInstance3D.new()
+		bit.mesh = each["mesh"]
+		bit.position = each["at"]
+		out.add_child(bit)
 	return out
 
 

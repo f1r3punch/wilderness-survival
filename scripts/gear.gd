@@ -34,7 +34,12 @@ const TAKEN := {
 	"pack": {"hand": "r", "grab": 0.0, "elbow": Vector3(-0.8, 0.75, 0.25), "move": "over"},  # out of the backpack, or nowhere special
 }
 const THICK := {"leather_jacket": 0.030, "linen_shirt": 0.008}  # clothes push things out
-const DEEP := {"small_backpack": 0.095, "linen_backpack": 0.120, "leather_backpack": 0.118}  # and so does a pack
+const DEEP := {"small_backpack": 0.138, "linen_backpack": 0.134, "leather_backpack": 0.118}  # and so does a pack
+## How the things on a backpack hang, on top of what `at` says: the bedroll under it, and the trinkets.
+const ROLL := {"bone": "pack", "down": Vector3.DOWN, "long": 0.079, "pull": 95.0, "calm": 3.0, "loose": true, "far": 0.95, "thick": 0.046}
+const CHARM := {"bone": "pack", "down": Vector3.DOWN, "long": 0.045, "pull": 120.0, "calm": 2.0, "loose": true, "far": 1.1}
+const WIDE := {"linen_backpack": 0.024, "leather_backpack": 0.024}  # tools at her hips hang clear of the bedroll's ends
+const BEHIND := {"leather_jacket": 0.137, "undershirt": 0.121}  # how far back her clothes reach where the bedroll hangs
 
 var woman: Woman
 var hanging := {}  # spot -> Swing
@@ -166,7 +171,7 @@ func hung(id: String, spot: String) -> Dictionary:
 	var out: float = THICK.get(woman.outfit.get("body", ""), 0.0)
 	var place: Vector3 = how["at"]
 	if spot.begins_with("hip"):
-		place.x += signf(place.x) * out
+		place.x += signf(place.x) * maxf(out, WIDE.get(woman.outfit.get("back", ""), 0.0))
 	else:
 		place.z -= maxf(out, DEEP.get(woman.outfit.get("back", ""), 0.0))
 	var bone: String = how["bone"]
@@ -217,11 +222,19 @@ func swing(delta: float) -> void:
 			rattled.emit("back" if _on_back() else "hip", 0.1)
 	_still += delta
 	var pack: String = woman.outfit.get("back", "")
-	if (pack != "") != hanging.has("pack"):
-		if pack == "":
-			drop("pack")
-		else:
+	if pack != (hanging["pack"].id if hanging.has("pack") else ""):
+		for spot: String in hanging.keys():
+			if spot == "pack" or spot.begins_with("on_pack"):
+				drop(spot)
+		if pack != "":
 			hang("pack", pack, null)
+			for each: Dictionary in Woman.dangling(pack):
+				var thing := MeshInstance3D.new()
+				thing.mesh = each["mesh"]
+				var how: Dictionary = (ROLL if each["id"].ends_with("_roll") else CHARM).duplicate()
+				how["at"] = each["at"]
+				how["pull"] *= randf_range(0.8, 1.25)  # so that they don't all swing together
+				hang("on_pack_" + each["id"], each["id"], thing, how)
 	var out: float = THICK.get(woman.outfit.get("body", ""), 0.0)
 	var frame := woman.global_transform
 	var turned := frame.basis.orthonormalized()
@@ -229,10 +242,12 @@ func swing(delta: float) -> void:
 	for spot: String in hanging:
 		var s: Swing = hanging[spot]
 		var bone: String = s.spot["bone"]
+		if bone == "pack":  # after the pack itself
+			continue
 		var place: Vector3 = s.spot["at"]
 		var down: Vector3 = (s.spot["down"] as Vector3).normalized()
 		if s.side != 0.0:
-			place.x += s.side * out
+			place.x += s.side * maxf(out, WIDE.get(pack, 0.0))
 		elif spot != "pack":
 			place.z -= maxf(out, DEEP.get(pack, 0.0))
 			place.y += _bob if pack != "" else _bob * 0.6
@@ -253,6 +268,35 @@ func swing(delta: float) -> void:
 	if hanging.has("pack"):
 		var s: Swing = hanging["pack"]
 		woman.sway_pack(Basis(Quaternion((woman.turned("chest") * Vector3.DOWN).normalized(), s.way)) * woman.turned("chest"), _bob)
+		var on := woman.turned("pack")
+		var lift := on * Vector3(0, _bob, 0)
+		for spot: String in hanging:
+			s = hanging[spot]
+			if s.spot["bone"] == "pack":  # straight down by their own weight, wherever the pack leans
+				var hook := woman.spot("pack", s.spot["at"]) + lift
+				var straight := _clear(s, hook, turned.inverse() * Vector3.DOWN, on)
+				_move(s, spot, frame * hook, turned * straight, turned, delta, straight)
+				s.node.transform = Transform3D(Basis(Quaternion(on * Vector3.DOWN, s.way)) * on, hook)
+
+
+## The nearest way something on the backpack can hang without going into the pack or into her.
+func _clear(s: Swing, hook: Vector3, way: Vector3, on: Basis) -> Vector3:
+	var mine := on.inverse() * way
+	mine.y = minf(mine.y, -0.15)
+	if s.spot.has("thick"):  # on two straps, so it hardly goes sideways
+		mine.x = clampf(mine.x, -0.06, 0.06)
+		mine = mine.normalized()
+		var hips := woman.turned("hips").inverse()
+		var middle := hips * (hook + on * mine * float(s.spot["long"]) - woman.spot("hips", woman.rest("hips")))
+		var back := -float(BEHIND.get(woman.outfit.get("body", "undershirt"), 0.112)) - float(s.spot["thick"]) - woman.rest("hips").z
+		var into := middle.z - back
+		if into > 0.0:  # her bottom is in the way
+			mine = (mine + on.inverse() * (hips.inverse() * Vector3(0, 0, -into)) / float(s.spot["long"])).normalized()
+	elif absf(s.spot["at"].x) > 0.125:  # on the side of the pack
+		mine.x = s.side * maxf(mine.x * s.side, 0.0)
+	else:
+		mine.z = minf(mine.z, 0.0)
+	return on * mine.normalized()
 
 
 ## Directions for something hanging along `down`: its own length is y, and its front stays to her front.
@@ -286,7 +330,9 @@ func _move(s: Swing, spot: String, hook: Vector3, straight: Vector3, turned: Bas
 	var way := (turned.inverse() * (s.at - hook)).normalized()
 	# Not into her, and not further than it could go.
 	var stopped := false
-	if s.spot["loose"]:
+	if s.spot["bone"] == "pack":
+		way = _clear(s, woman.global_transform.affine_inverse() * hook, way, woman.turned("pack"))
+	elif s.spot["loose"]:
 		var least := absf(mine.x) * 0.35
 		if way.x * s.side < least:
 			way.x = least * s.side

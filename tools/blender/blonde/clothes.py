@@ -2,7 +2,9 @@
 cut out of her.blend's one mesh) and leather (level 3).
 Run in this order:
   blender -b -P split.py   -- <her.blend> <parts.npz>
-  blender -b -P clothes.py -- <her.blend> <parts.npz> <out.blend> [out.glb]"""
+  blender -b --factory-startup -P ../make_packs.py -- <packs.blend>
+  blender -b -P clothes.py -- <her.blend> <parts.npz> <out.blend> <out.glb> <packs.blend>
+Without the last one she keeps her.blend's old backpacks, which the game no longer knows how to hang things from."""
 import bpy, sys, os
 if __name__ == "__main__":
     ARGS = [os.path.abspath(p) for p in sys.argv[sys.argv.index("--") + 1:]]; bpy.ops.wm.open_mainfile(filepath=ARGS[0])
@@ -405,8 +407,26 @@ def everything(parts):
     out += [straps(n, t) for n, t in (("linen_straps", shirt), ("worn_straps", TEE_SHAPE[0] if TEE_SHAPE else None), ("leather_straps", JACKET[0] if JACKET else None)) if t]; return out
 
 
+def new_packs(file, sk):
+    """The backpacks from make_packs.py in place of the old ones, and the bedrolls and trinkets that hang from them.
+    Those stay loose, each with its origin where it hangs: the game swings them (woman.gd, gear.gd)."""
+    for o in [o for o in bpy.data.objects if o.name.endswith("_backpack")]: bpy.data.objects.remove(o)
+    bpy.ops.outliner.orphans_purge(do_recursive=True)
+    with bpy.data.libraries.load(file) as (have, to): to.objects = [n for n in have.objects if n.endswith(("_backpack", "_roll")) or n.startswith("charm_")]
+    for o in to.objects:
+        bpy.context.scene.collection.objects.link(o)
+        if o.name.endswith("_backpack"):
+            o.vertex_groups.clear(); o.vertex_groups.new(name="chest").add(range(len(o.data.vertices)), 1.0, "REPLACE"); o.parent = sk; o.modifiers.new("bones", "ARMATURE").object = sk
+        o.data.calc_loop_triangles(); print("MADE", o.name, len(o.data.loop_triangles), "triangles")
+    for kind in (bpy.data.images, bpy.data.materials):  # one of each picture and colour is enough
+        for d in sorted(kind, key=lambda d: d.name):
+            plain = kind.get(d.name.split(".0")[0])
+            if plain and plain != d and (d.name.startswith("paint_") or kind == bpy.data.images and d.name.split(".0")[0] in ("leather", "weave", "fleece") and tuple(plain.size) == tuple(d.size)): d.user_remap(plain)
+
+
 if __name__ == "__main__":
     sk = bpy.data.objects["bones"]
+    if len(ARGS) > 4: new_packs(ARGS[4], sk)
     for o in everything(ARGS[1]):
         o.parent = sk; m = o.modifiers.new("bones", "ARMATURE"); m.object = sk; o.data.calc_loop_triangles(); print("MADE", o.name, len(o.data.loop_triangles), "triangles", [m_.name for m_ in o.data.materials])
     bpy.ops.outliner.orphans_purge(do_recursive=True)
@@ -415,4 +435,4 @@ if __name__ == "__main__":
             plain = d.name.split(".0")[0]
             if plain not in kind: d.name = plain
     bpy.ops.wm.save_as_mainfile(filepath=ARGS[2], compress=True)
-    if len(ARGS) > 3: bpy.ops.export_scene.gltf(filepath=ARGS[3], export_format="GLB", export_yup=True, export_animations=False, export_image_format="JPEG", export_jpeg_quality=92)
+    if len(ARGS) > 3: bpy.ops.export_scene.gltf(filepath=ARGS[3], export_format="GLB", export_yup=True, export_extras=True, export_animations=False, export_image_format="JPEG", export_jpeg_quality=92)

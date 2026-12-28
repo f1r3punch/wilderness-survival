@@ -41,6 +41,8 @@ func _ready() -> void:
 		var garment := Woman.garment(item)
 		var box := garment.get_aabb()
 		var flat := Node3D.new()
+		for bit: MeshInstance3D in garment.get_children():  # its bedroll and trinkets
+			box = box.merge(bit.transform * bit.get_aabb())
 		if Items.is_pack(item):  # sitting up, its back to a tree that isn't there
 			garment.position = -box.get_center() + Vector3(0, box.size.y / 2.0, 0)
 			flat.rotation = Vector3(0.12, PI, 0)

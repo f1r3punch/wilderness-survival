@@ -118,7 +118,7 @@ def handle(y, z, color=CORD):
 def quilt(y, z, r, half, stripes, base, ends=None, tex="weave"):
     """The striped quilt, built ring by ring so that its stripes stay crisp. stripes: (middle, half width, colour)."""
     cuts = sorted({round(v, 5) for a, w, _ in stripes for m in (-1, 1) for v in (m * a - w, m * a + w)} | {round(v, 5) for v in np.linspace(-half + .006, half - .006, 26)})
-    n = 28; rings, col = [], []
+    n = 28; rings, col, split = [], [], set()  # split: rings that only start a new colour, in the same place as the one before
     def hue(x):
         for a, w, k in stripes:
             if abs(abs(x) - a) < w: return k
@@ -131,9 +131,9 @@ def quilt(y, z, r, half, stripes, base, ends=None, tex="weave"):
     for q in np.linspace(0.02, 0.93, 9): add(-half, q * r, ends * (0.80 + 0.2 * np.sin(q * 19)), 0.0022)
     for i, x in enumerate(cuts):
         before, after = hue(x - 1e-4), hue(x + 1e-4); add(x, r, before)
-        if before is not after: add(x + 2e-5, r, after)
+        if before is not after: split.add(len(rings) - 1); add(x, r, after)
     for q in np.linspace(0.93, 0.02, 9): add(half, q * r, ends * (0.80 + 0.2 * np.sin(q * 19)), 0.0022)
-    P = np.concatenate(rings); F = [(i * n + k, i * n + (k + 1) % n, (i + 1) * n + (k + 1) % n, (i + 1) * n + k) for i in range(len(rings) - 1) for k in range(n)]
+    P = np.concatenate(rings); F = [(i * n + k, i * n + (k + 1) % n, (i + 1) * n + (k + 1) % n, (i + 1) * n + k) for i in range(len(rings) - 1) if i not in split for k in range(n)]
     me = bpy.data.meshes.new("quilt"); me.from_pydata([(a, -c, b) for a, b, c in P.astype(float)], [], F)
     import bmesh
     bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.triangulate(bm, faces=bm.faces); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(me); bm.free()

@@ -1071,11 +1071,8 @@ func _moves(inv) -> void:
 	await _wait(0.4)
 	Input.action_press("move_left")
 	await _wait(1.0)
-	_check(player.position.x > 2.3, "the log is in the way (%s)" % player.position)
-	await _press(KEY_SPACE)
-	await _wait(0.9)
+	_check(player.position.x < 1.9 and absf(player.position.z) < 1.0, "she steps over the log by the fire (%s)" % player.position)
 	Input.action_release("move_left")
-	_check(player.position.x < 1.9 and absf(player.position.z) < 1.0, "but she can jump over it (%s)" % player.position)
 	_game.turn_view(yaw)
 
 	await _go(Vector3(2.0, 0.2, 5.5))
@@ -1938,6 +1935,13 @@ func _build(id: String, at: Vector3) -> bool:
 	return _game.builder.structures.size() == before + 1
 
 
+## Moves bushes, trees, boulders and things lying about out of the way of a spot by the camp, whichever land this is.
+func _clear_ground(x: float, z: float, far := 7.0) -> void:
+	for it in _game.bushes + _game.scenery.harvestables + _game.scenery.pickups:
+		if is_instance_valid(it) and Vector2(it.position.x, it.position.z).distance_to(Vector2(x, z)) < far:
+			it.position += Vector3(60.0, -50.0, 0.0)
+
+
 ## A two-room cabin, a bed and a chest.
 func _house(inv) -> void:
 	var player = _game.player
@@ -2671,9 +2675,10 @@ func _saving(inv) -> void:
 	inv.add("arrow", 7)
 	inv.add("tent", 1)
 	inv.add("berries", 5)
-	await _go(Vector3(3.0, 0.2, 5.5))
+	var open := _open_ground(3.5)
+	await _go(open + Vector3(0, 0, 3.0))
 	await _hold("tent")
-	_game._aim_override = Vector3(6.5, 0.0, 5.5)
+	_game._aim_override = open
 	await _wait(0.2)
 	await _press(KEY_F)
 	await _wait(0.6)
@@ -3693,6 +3698,20 @@ func _effects(inv) -> void:
 	_check(gear.hanging.has("back_a") and gear.hanging["back_a"].id == "spear" and gear.hanging["back_b"].id == "bow", "the spear and the bow are crossed on her back")
 	_check(gear.hanging["hip_l"].id == "iron_axe" and gear.hanging["hip_r"].id == "iron_pickaxe", "the best axe and pickaxe hang at her hips")
 	_check(gear.hanging.has("pack"), "and the backpack is on")
+	_check(gear.hanging.has("on_pack_leather_roll") and gear.hanging.has("on_pack_charm_mug") and gear.hanging.keys().filter(func(k): return k.begins_with("on_pack")).size() == 4, "with its bedroll underneath and three trinkets")
+	for pack: String in ["small_backpack", "linen_backpack", "leather_backpack"]:
+		inv.slots[inv.WORN["back"]] = {"id": pack, "count": 1}
+		inv.changed.emit()
+		await _wait(0.15)
+		var on_it: Array = gear.hanging.keys().filter(func(k): return k.begins_with("on_pack"))
+		_check(on_it.size() == 4 and gear.hanging.has("on_pack_" + pack.replace("backpack", "roll")), "the %s has only its own things on it" % pack.replace("_", " "))
+	inv.slots[inv.WORN["back"]] = {}
+	inv.changed.emit()
+	await _wait(0.15)
+	_check(not gear.hanging.keys().any(func(k): return "pack" in k), "and they come off with it")
+	inv.slots[inv.WORN["back"]] = {"id": "leather_backpack", "count": 1}
+	inv.changed.emit()
+	await _wait(0.2)
 	_game.hud.select(2)
 	await _wait(0.12)
 	_check(gear.hanging.has("back_a") and player._tool == null and player.body.handling(), "she reaches for the spear first")
@@ -3716,7 +3735,7 @@ func _effects(inv) -> void:
 	await _wait(0.1)
 	_game.hud.select(2)
 	await _wait(1.8)
-	_check(player.body.tool_kind == "spear" and gear.hanging.size() == 4 and player.body.hand.get_child_count() == 1, "changing her mind quickly leaves one tool in her hand and the rest in their places")
+	_check(player.body.tool_kind == "spear" and gear.hanging.keys().filter(func(k): return not k.begins_with("on_pack")).size() == 4 and player.body.hand.get_child_count() == 1, "changing her mind quickly leaves one tool in her hand and the rest in their places")
 	inv.take_slot(2)
 	await _wait(0.1)
 	_check(player._tool == null and not gear.hanging.has("back_a") and not player.body.handling(), "a thrown spear isn't put away")
@@ -3728,6 +3747,10 @@ func _effects(inv) -> void:
 	var from: Vector3 = player.position
 	var most := 0.0
 	var pack_most := 0.0
+	var roll_still: Vector3 = gear.hanging["on_pack_leather_roll"].way
+	var mug_still: Vector3 = gear.hanging["on_pack_charm_mug"].way
+	var roll_most := 0.0
+	var mug_most := 0.0
 	_game._zoom = 0.45
 	var quiet: int = _heard("gear_pack")
 	Input.action_press("move_right")
@@ -3746,14 +3769,18 @@ func _effects(inv) -> void:
 		await _wait(0.05)
 		most = maxf(most, still.angle_to(gear.hanging["hip_l"].way))
 		pack_most = maxf(pack_most, absf(gear._bob))
+		roll_most = maxf(roll_most, roll_still.angle_to(gear.hanging["on_pack_leather_roll"].way))
+		mug_most = maxf(mug_most, mug_still.angle_to(gear.hanging["on_pack_charm_mug"].way))
 	await _shot("e2_run.png")
 	Input.action_release("run")
 	Input.action_release("move_right")
 	_check(_heard("gear_hip") > 0 and _heard("gear_back") > 0, "her tools clink and jingle (%d, %d)" % [_heard("gear_hip"), _heard("gear_back")])
 	_check(absf(walked - Player.SPEED * Player.WALK) < 0.3, "she walks at a stroll (%.1f m/s)" % walked)
 	_check(most > 0.10 and pack_most > 0.002, "things swing as she goes (%.2f, pack %.3f)" % [most, pack_most])
+	_check(roll_most > 0.12 and mug_most > 0.12, "her bedroll and trinkets dangle (%.2f, %.2f)" % [roll_most, mug_most])
 	await _wait(3.0)
 	_check(still.angle_to(gear.hanging["hip_l"].way) < 0.15, "and settle when she stops")
+	_check(roll_still.angle_to(gear.hanging["on_pack_leather_roll"].way) < 0.12 and mug_still.angle_to(gear.hanging["on_pack_charm_mug"].way) < 0.15, "and so do they")
 	await _shot("e3_stand.png")
 	quiet = _heard("gear_pack") + _heard("gear_hip") + _heard("gear_back")
 	await _wait(1.0)
@@ -3988,6 +4015,8 @@ func _packs(inv) -> void:
 	inv = _game.inventory
 	var player = _game.player
 	var hud = _game.hud
+	_clear_ground(0.0, 9.0)
+	_clear_ground(6.0, 11.0)
 	var seen := func() -> Array: return player.body._woman._bones.find_children("*", "MeshInstance3D", true, false).filter(func(m): return m.visible).map(func(m): return String(m.name))
 	_empty(inv)
 	inv.slots[inv.BACK] = {}
@@ -4208,6 +4237,7 @@ func _clothes(inv) -> void:
 		pieces.sort()
 		return there == pieces
 	_check(inv.outfit().size() == 1 and shows.call(["undershirt", "arms", "shorts", "legs", "feet"]) and "worn_straps" in seen.call(), "she starts with only a backpack to her name")
+	_clear_ground(3.0, 8.0)
 	await _go(_ground(3.0, 6.0))
 	player.body.rotation.y = player.camera_yaw + 0.4
 	_game._zoom = 0.24
@@ -4321,7 +4351,7 @@ func _healing(inv) -> void:
 	inv.add("berries", 2)
 	await _press(KEY_C)
 	await _click(hud._tabs["Medicine"])
-	await _wait(0.2)
+	await _wait(0.9)  # until the page has turned
 	await _shot("h2_medicine.png")
 	await _click_recipe("bandage")
 	await _press(KEY_C)
