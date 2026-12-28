@@ -156,7 +156,7 @@ Birds, wind, waterfall, river, pond, campfire, faint crickets, footsteps for eac
 
 **Speed and clean-up (2026-12-26).** Killing a rabbit froze the game for almost 2 seconds, and other animals and rocks hitched a little, because the things they leave were put together on the spot. They are now made once while the game loads. Animals, berry bushes, the camp, the cliff and the shore are drawn in far fewer pieces, and look the same. The rules for this are under "Keeping it quick" at the end of "For Claude".
 
-**Last GitHub upload:** 2026-12-27, everything up to commit bad6c89, including the camp journal, the new balance, the new character with her clothes and backpacks, berry bushes and wading, and the prettier world with idle habits and s'mores. Nothing since the upload of 2026-12-26 has been tried on an iPad yet: check that it still runs smoothly there.
+**Last GitHub upload:** 2026-12-28, everything, with the lighter leaf grass. It includes the camp journal, the new balance, the new character with her clothes and backpacks, berry bushes and wading, and the prettier world with idle habits and s'mores. Nothing since the upload of 2026-12-26 has been tried on an iPad yet: check that it still runs smoothly there.
 
 **Rain and snow** now come 1,300 seconds (a little over two game days) after the last ones stop: `dry_time` in `tuning.gd`. **The F1 menu** is in fold-out categories: a new slider goes in `SLIDERS` in `tuning.gd` next to others of its kind, and `GROUPS` names the first slider of each category.
 
