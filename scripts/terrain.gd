@@ -271,6 +271,11 @@ func natural_height(x: float, z: float) -> float:
 	h += smoothstep(Player.LIMIT - 3.0, Player.LIMIT + 16.0, camp) * 5.0
 	var u := from_falls.dot(cliff_back)
 	h += smoothstep(0.0, 1.2, u) * (1.0 - smoothstep(4.0, 10.0, absf(from_falls.dot(cliff_side)))) * CLIFF_HEIGHT
+	# The lake's water is one flat square, a little bigger than the lake. No hollow in the hills under it may reach
+	# down to the water, or the water shows there, on dry land. The first land has no such hollow, and stays as it was.
+	if Land.number != 0:
+		var off := maxf(absf(x - POND.x), absf(z - POND.y)) - POND_RADIUS
+		h = maxf(h, lerpf(WATER_LEVEL + 0.12, -4.0, smoothstep(2.8, 6.0, off)))
 	h -= (1.0 - smoothstep(POND_RADIUS - 2.99, POND_RADIUS + 0.4, pd)) * 1.5
 
 	# Dig the river channel, with low banks that always hold the water in.

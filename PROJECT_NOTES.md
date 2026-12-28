@@ -119,6 +119,8 @@ Birds, wind, waterfall, river, pond, campfire, faint crickets, footsteps for eac
 
 ## Next
 
+**Water on dry land, fixed (2026-12-28).** Most new maps had patches of water with straight edges near the lake: the lake's water is one flat square, and it showed in hollows in the ground. `natural_height()` in `terrain.gd` now keeps the ground under the square above the water. 235 of 242 maps checked had the fault, none after. Saved worlds are fixed too when opened (except under anything already built in such a hollow). Not on GitHub yet.
+
 **Lighter grass (2026-12-28, picked by the user).** The dense grass was too heavy, so the user chose sample A, "storybook leaves", from three. It is in the game: 420 clumps of five broad leaves in each 6 metre square instead of 1250 clumps of six blades, drawn to 31 metres instead of 37, with colour worked out at the leaf corners. In snow the leaves shrink so the ground stays clean. A whole picture on the PC at full HD now takes about 7.5 to 9 ms of graphics work, down from about 10.5. Not tried on an iPad, where the "Grass" slider still starts at 40%. The other two samples are in commit history if wanted.
 
 **Prettier world, idle habits and s'mores (2026-12-27).** The user asked for a richer storybook look: dense ankle-to-shin grass that bends in the wind and round her feet; painted grass, earth, rock, bark and wood surfaces; new Blender models for boulders, stones, iron veins, berry bushes, pier, campfire and logs; a trader's road with wheel ruts, puddles, pebbles, fences, a signpost and lamps lit at night. She also has idle habits, a real sit-down and get-up, and s'mores or hand warming by season. Not tried on a real iPad.
