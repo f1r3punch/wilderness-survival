@@ -505,7 +505,60 @@ def ice_skates():
     return _boot((-0.062, -0.05, -0.012), ry(0.10)) + _boot((0.062, -0.05, 0.030), ry(-0.16))
 
 
-ALL = [stove, stove_door, stove_lid, compost_bin, compost_heap, compost_spread, larder, pot_pie, berry_venison, turkey_roast, fish_bake, stuffed_pumpkin, herb_tea, compost, spoiled_food, skate_blade, ice_skates]
+# ---- the chimney of a stove that stands in a house
+
+LEAD = (0.40, 0.37, 0.34)
+
+
+def flue_course():
+    """Two rows of stones, 0.34 high, that stack into a chimney. Its middle is over (0, 0, 0)."""
+    out = [piece(box((0, 0.17, 0), (0.165, 0.170, 0.085), 0.004), (-0.18, -0.01, -0.10), (0.18, 0.35, 0.10), 60, flat((0.38, 0.34, 0.32), 2), 0.95, voxel=0.016)]
+    for r in range(2):
+        y0 = 0.170 * r
+        for s in (-1, 1):
+            _cobbles(out, 1, 0.170, y0, (-0.205, 0.205), 0.20 if r else 0.25, lambda a, y, w, h: ((a, y, s * 0.098), (w, h, 0.046)), 90 + r * 2 + s, 60)
+            _cobbles(out, 1, 0.170, y0, (-0.115, 0.115), 0.30, lambda a, y, w, h: ((s * 0.178, y, a), (0.046, h, w)), 96 + r * 2 + s, 50)
+    return out
+
+
+def flue_top():
+    """What stands out of the roof at the end of it: a slab with a clay pot for the smoke."""
+    slab = box((0, 0.040, 0), (0.285, 0.040, 0.205), 0.024)
+    out = [piece(lambda P: slab(P) + noise(P, 0.12, 4) * 0.008, (-0.33, -0.02, -0.25), (0.33, 0.11, 0.25), 320, stone((0.55, 0.51, 0.48), 4), 0.92, voxel=0.0115, sharp=0.7)]
+    mortar = blend(0.03, ball((0, 0.075, 0), (0.17, 0.055, 0.135)), ball((0, 0.09, 0), (0.12, 0.06, 0.11)))
+    out.append(piece(mortar, (-0.20, 0.03, -0.16), (0.20, 0.17, 0.16), 200, flat((0.60, 0.56, 0.51), 6), 0.95, voxel=0.010, sharp=None))
+    rims = union(ring((0, 0.375, 0), 1, 0.094, 0.018), ring((0, 0.300, 0), 1, 0.090, 0.010))
+    def pot(P):
+        w = np.interp(P[:, 1], [0.10, 0.34, 0.38], [0.112, 0.084, 0.088])
+        return np.minimum(np.maximum(np.abs(np.hypot(P[:, 0], P[:, 2]) - w + 0.012) - 0.014, np.abs(P[:, 1] - 0.24) - 0.14), rims(P)) * 0.85
+    def baked(P, N):
+        c = mix(np.array(CLAY) * 0.85, np.array(CLAY) * 1.15, 0.5 + 0.5 * noise(P, 0.06, 8))
+        return mix(c, (0.09, 0.07, 0.06), np.maximum(step(0.33, 0.40, P[:, 1]) * 0.75, step(0.080, 0.070, np.hypot(P[:, 0], P[:, 2]))))
+    out.append(piece(pot, (-0.14, 0.08, -0.14), (0.14, 0.41, 0.14), 560, baked, 0.85, voxel=0.0075, sharp=0.8))
+    return out
+
+
+def _square(P, x, z):
+    """How far outside a square hole, x and z half its size, looking down."""
+    a, b = np.abs(P[:, 0]) - x, np.abs(P[:, 2]) - z
+    return np.hypot(np.maximum(a, 0), np.maximum(b, 0)) + np.minimum(np.maximum(a, b), 0)
+
+
+def flue_collar():
+    """The sheet of lead round the chimney where it leaves the roof, 1 high here: the game makes it as high as it must be."""
+    f = lambda P: np.maximum(np.abs(_square(P, 0.240, 0.162)) - 0.010, np.abs(P[:, 1] - 0.5) - 0.5)
+    return [piece(f, (-0.27, -0.03, -0.19), (0.27, 1.03, 0.19), 260, iron(31, LEAD, 0.0), 0.6, 0.3, voxel=0.0085, sharp=0.7)]
+
+
+def flue_plate():
+    """And the plate of lead that lies on the boards round it, tipped the way the roof slopes."""
+    plate = lambda P: np.maximum(box((0, 0, 0), (0.365, 0.012, 0.335), 0.010)(P), -_square(P, 0.235, 0.160))
+    nails = union(*[ball((x, 0.013, z), (0.012, 0.007, 0.012)) for x in (-0.335, 0.0, 0.335) for z in (-0.305, 0.305)])
+    return [piece(plate, (-0.38, -0.025, -0.35), (0.38, 0.025, 0.35), 360, iron(33, LEAD, 0.0), 0.6, 0.3, voxel=0.0085, sharp=0.7),
+            piece(nails, (-0.36, 0.0, -0.33), (0.36, 0.025, 0.33), 160, iron(3), 0.5, 0.4, voxel=0.0055, sharp=None)]
+
+
+ALL = [stove, stove_door, stove_lid, compost_bin, compost_heap, compost_spread, larder, pot_pie, berry_venison, turkey_roast, fish_bake, stuffed_pumpkin, herb_tea, compost, spoiled_food, skate_blade, ice_skates, flue_course, flue_top, flue_collar, flue_plate]
 
 if __name__ == "__main__":
     want = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []

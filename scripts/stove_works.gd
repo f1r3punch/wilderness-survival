@@ -91,6 +91,9 @@ func _process(delta: float) -> void:
 			each[0].emitting = each[1]
 	_flame.amount_ratio = 1.0 if stove.fuel > 25.0 else 0.5
 	_smoke.amount_ratio = 1.0 if cooking else 0.45
+	var tall := stove.flue != null and stove.flue.top > 0.0
+	_smoke.position = Vector3(FLUE.x, stove.flue.top, FLUE.z) if tall else FLUE
+	_smoke.visible = not tall or stove.flue.smokes()
 	var flicker := 1.0 + 0.16 * sin(_time * 11.0) + 0.11 * sin(_time * 17.3)
 	_glow.visible = _heat > 0.02
 	_glow.light_energy = _heat * (1.5 + 0.7 * clampf(_swing, 0.0, 1.0)) * flicker

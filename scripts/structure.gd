@@ -78,6 +78,7 @@ var _embers: StandardMaterial3D
 var _puffs: Array[GPUParticles3D] = []
 var _glow: OmniLight3D
 var _candle: Candle
+var flue: Flue  # stoves: the chimney up through the roof of the house
 
 
 static func slot_of(what: String) -> String:
@@ -170,6 +171,19 @@ func front() -> Vector3:
 ## How high a roof's boards are over a spot on it, above the tops of the walls.
 func roof_height(p: Vector3) -> float:
 	return Roofs.height(roof, inside(p) / (CELL / 2.0)) if kind == "roof_slope" and not roof.is_empty() else 0.0
+
+
+## Takes a stove's chimney up through the roof over it: how high the boards are over its middle and corners (see Flue).
+func reach(over: Structure, high: Array[float]) -> void:
+	if flue == null:
+		if high.is_empty():
+			return
+		flue = Flue.new()
+		flue.stove = self
+		if ghost:
+			flue.paint = _mat(Color.WHITE)
+		add_child(flue)
+	flue.fit(over, high)
 
 
 ## Gives a sloped roof the shape that fits the roofs round it.

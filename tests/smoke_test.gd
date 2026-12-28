@@ -397,6 +397,121 @@ func _kitchen(inv) -> void:
 	_check(not fed.fed, "it's used up once picked")
 
 
+## A picture of the chimney from close by.
+func _near_flue(stove, name_: String) -> void:
+	var was := root.get_viewport().get_camera_3d()
+	var eye := Camera3D.new()
+	_game.add_child(eye)
+	var at: Vector3 = stove.flue.global_position + stove.basis * Flue.BASE
+	at.y = stove.position.y + stove.flue.top - 0.6
+	eye.position = at + Vector3(1.6, 1.5, -2.6)
+	eye.look_at(at)
+	eye.fov = 45
+	eye.make_current()
+	await _wait(0.1)
+	await _shot(name_)
+	was.make_current()
+	eye.queue_free()
+
+
+## A stove's chimney goes up through whatever roof is over it.
+func _chimney() -> void:
+	var b = _game.builder
+	_game.hunting.truce = true
+	for s in b.structures.duplicate():
+		b.pack_up(s)
+	var c := Structure.CELL
+	var at := _open_ground(5.4) + Vector3(-c, 0.3, -c / 2)
+	for x in [0, 1, 2]:
+		for z in [0, 1]:
+			b._add("floor", at + Vector3(x, 0, z) * c, 0.0)
+	for x in [0, 1, 2]:
+		b._add("wall", at + Vector3(x * c, 0, -c / 2), 0.0)
+		b._add("door" if x == 1 else "wall", at + Vector3(x * c, 0, c * 1.5), 0.0)
+	for z in [0, 1]:
+		b._add("wall", at + Vector3(-c / 2, 0, z * c), PI / 2)
+		b._add("wall", at + Vector3(c * 2.5, 0, z * c), PI / 2)
+	_game._yaw = 0.35
+	_game._zoom = 0.9
+	await _wait(0.3)
+	var inside: Vector3 = at + Vector3(c, 0.1, c * 0.6)
+	await _go(inside)
+	await _wait(0.3)
+	_check(await _build("stove", at + Vector3(0.9, 0, -0.5)), "a stove goes in the house")
+	var stove = b.structures[-1]
+	_game._aim_override = Vector3.INF
+	stove.fuel = 100.0
+	await _wait(0.4)
+	_check(stove.flue == null or stove.flue.top == 0.0, "without a roof it keeps its short chimney")
+	for x in [0, 1, 2]:
+		for z in [0, 1]:
+			b._add("roof_slope", at + Vector3(x, 0, z) * c, 0.0)
+	await _wait(0.8)
+	_check(stove.flue != null and stove.flue.top > Structure.WALL + 0.6, "with a roof it goes up through it (%.2f m)" % (stove.flue.top if stove.flue else 0.0))
+	_check(stove.flue.away() and not stove.flue.smokes() and stove.flue._above.all(func(m): return not m.visible), "what is above the walls is out of the way indoors")
+	await _shot("c1_inside.png")
+	# The ghost of a stove shows its chimney too.
+	b.preview("stove", at + Vector3(c * 2, 0, c * 0.9))
+	_check(b._ghost.flue != null and b._ghost.flue.top > Structure.WALL, "you see the chimney before you put a stove down")
+	b.preview("", Vector3.ZERO)
+	await _go(_ground(at.x + c, at.z + c * 1.5 + 4.0) + Vector3(0, 0.2, 0))
+	await _wait(2.6)
+	_check(stove.flue.smokes() and stove.flue._above.all(func(m): return m.visible), "from outside it stands on the roof and smokes")
+	await _shot("c2_slope.png")
+	# Everywhere under the roof: it always comes out above the boards all round it.
+	var fine := true
+	for x in 11:
+		for z in 7:
+			for turn in 4:
+				stove.position = Vector3(at.x - 0.6 + x * 0.6, stove.position.y, at.z - 0.6 + z * 0.6)
+				stove.rotation.y = turn * PI / 2
+				b._reach_roof(stove)
+				var p: Vector3 = stove.position + Basis(Vector3.UP, stove.rotation.y) * Flue.BASE
+				var most := -INF
+				for r in b._of("roof"):
+					for corner in Flue.CORNERS:
+						var q: Vector3 = p + Basis(Vector3.UP, stove.rotation.y) * Vector3(corner.x, 0, corner.y)
+						if r.covers(q):
+							most = maxf(most, r.position.y + Structure.WALL + 0.06 + r.roof_height(q))
+				if most > -INF and stove.position.y + stove.flue.top - Flue.POT < most + 0.3:
+					fine = false
+	_check(fine, "wherever it stands it clears the roof")
+	for spot in [["ridge", Vector3(2.5, 0, 1.45), 0.0], ["corner", Vector3(-0.4, 0, 0.0), PI / 2], ["side", Vector3(4.6, 0, 1.0), -PI / 2]]:
+		stove.position = Vector3(at.x, stove.position.y, at.z) + spot[1]
+		stove.rotation.y = spot[2]
+		b._reach_roof(stove)
+		await _wait(1.6)
+		await _near_flue(stove, "c3_%s.png" % spot[0])
+	_game._yaw += PI
+	await _go(_ground(at.x + c, at.z - c * 0.5 - 4.0) + Vector3(0, 0.2, 0))
+	stove.position = Vector3(at.x + 0.9, stove.position.y, at.z - 0.5)
+	stove.rotation.y = 0.0
+	b._reach_roof(stove)
+	await _wait(1.6)
+	await _shot("c4_behind.png")
+	await _near_flue(stove, "c4_near.png")
+	# Pointed ends, then a flat roof.
+	var tall: float = stove.flue.top
+	b.switch_end(b._at("roof", at), 3)
+	await _wait(0.8)
+	await _near_flue(stove, "c5_pointed.png")
+	for r in b._of("roof"):
+		b.pack_up(r)
+	await _wait(0.2)
+	_check(stove.flue.top == 0.0 and stove.flue.get_child_count() == 0, "taking the roof away takes the chimney down")
+	for x in [0, 1, 2]:
+		for z in [0, 1]:
+			b._add("roof_flat", at + Vector3(x, 0, z) * c, 0.0)
+	await _wait(1.6)
+	_check(stove.flue.top > Structure.WALL + 0.6, "a flat roof gets one too (%.2f m, on the slope %.2f)" % [stove.flue.top, tall])
+	await _near_flue(stove, "c6_flat.png")
+	_game.save_game()
+	await _reopen()
+	await _wait(1.0)
+	var again = _game.builder.structures.filter(func(s): return s.kind == "stove")
+	_check(again.size() == 1 and again[0].flue != null and again[0].flue.top > Structure.WALL, "and it's there again after loading")
+
+
 ## Holds the way she should go, in the world, with the keys or with a finger on the stick.
 func _steer_to(way: Vector2, fast := false) -> void:
 	for a in ["move_left", "move_right", "move_up", "move_down", "run"]:
@@ -970,6 +1085,8 @@ func _run() -> void:
 		await _kitchen(inv)
 	if part in ["all", "skate"]:
 		await _skating(inv)
+	if part in ["all", "chimney"]:
+		await _chimney()
 	if part in ["all", "book"]:
 		await _journal(inv)
 	if part in ["all", "camp"]:

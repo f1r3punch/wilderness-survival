@@ -58,6 +58,8 @@ func preview(kind: String, aim: Vector3) -> void:
 			problem = _aim_roof(aim, ground)
 		"furniture":
 			problem = _aim_furniture(aim)
+			if _ghost.kind == "stove":
+				_reach_roof(_ghost)
 		"rug":
 			problem = _aim_rug(aim)
 		"wall":
@@ -372,6 +374,28 @@ func _shape_roofs() -> void:
 				break
 	for r: Structure in roofs:
 		r.reshape(roof_shape(r.position, r.basis, r.ends))
+	for s in structures:
+		if s.kind == "stove":
+			_reach_roof(s)
+
+
+## Takes the chimney of a stove up through the roof over it, if there is one.
+func _reach_roof(stove: Structure) -> void:
+	var lids := _of("roof").filter(func(r: Structure) -> bool: return _flat(r.position, stove.position) < Structure.CELL * 1.6)
+	var high: Array[float] = []
+	var over: Structure = null
+	for corner: Vector2 in [Vector2.ZERO] + Flue.CORNERS:
+		var p := stove.position + Basis(Vector3.UP, stove.rotation.y) * Vector3(Flue.BASE.x + corner.x, 0, Flue.BASE.z + corner.y)
+		var on := lids.filter(func(r: Structure) -> bool: return r.covers(p))
+		if on.is_empty():
+			if over == null:
+				break
+			high.append(high[0])  # past the edge of the roof
+			continue
+		if over == null:
+			over = on[0]
+		high.append(on[0].position.y + Structure.WALL + (0.10 if on[0].kind == "roof_slope" else 0.12) + on[0].roof_height(p) - stove.position.y)
+	stove.reach(over, high)
 
 
 func _shape_later() -> void:
@@ -651,7 +675,7 @@ func _add(kind: String, at: Vector3, turned: float) -> Structure:
 	if kind == "floor":
 		_level(s, true)
 	scenery.settle(at, s)
-	if s.slot() in ["floor", "roof"]:
+	if s.slot() in ["floor", "roof"] or kind == "stove":
 		_shape_later()
 	return s
 
