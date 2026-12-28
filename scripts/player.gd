@@ -23,6 +23,8 @@ var camera_yaw := 0.0
 var speed_scale := 1.0
 var running := false
 var tired := false  # worn out: no running
+var tangled := 0.0  # how deep in a bush she is, 0 to 1; set by the game
+const THICKET := 0.7  # how much of her speed is left in the middle of one
 var swimming := false
 var sitting := false
 var _foamless := false  # the lake has been told not to foam round her
@@ -123,6 +125,7 @@ func _physics_process(delta: float) -> void:
 		swimming = false
 		body.swimming = false
 		pace *= lerpf(1.0, 0.5, clampf(deep / DEEP, 0.0, 1.0))  # wading
+		pace *= lerpf(1.0, THICKET, tangled)
 	velocity.x = move_toward(velocity.x, dir.x * pace, grip)
 	velocity.z = move_toward(velocity.z, dir.z * pace, grip)
 	var grounded := is_on_floor() or _on_boards

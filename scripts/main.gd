@@ -72,6 +72,7 @@ var _chests_seen := 0
 var _spin := 0.0  # how fast Q or E is turning the camera
 var touch: TouchControls
 var _target: Node3D  # the bush, pickup, tree or rock in reach
+var _rustle_wait := 0.0  # until the next rustle of a bush she is pushing through
 var _action := ""  # "bush", "pickup", "harvest", "fire", "fish", "drink", "build", "hunt", "structure" or ""
 var _aim_override := Vector3.INF  # the automatic test points here instead of using the mouse
 var _was_starving := false
@@ -453,6 +454,7 @@ func _process(delta: float) -> void:
 		hud.set_brew_fuel(brewer.fuel if brewer else 0.0)
 	var pointer := aim_point()
 	var above := _camera.position - pointer
+	_rustle(delta)
 	builder.sight = Vector3.ZERO if touch or _aim_override != Vector3.INF or above.y < 1.0 else Vector3(above.x, 0, above.z) / above.y
 	builder.preview(held_item() if Items.is_structure(held_item()) and not hud.menu_open() and not hands_full() else "", pointer)
 	farm.preview(held_kind() == "hoe" and not hud.menu_open(), aim_point())
@@ -1124,6 +1126,24 @@ func _remove(what: Node3D) -> void:
 		_gain({"wood": 1}, what.position, false)
 		scenery.remove(what)
 		hud.message("Stump removed.")
+
+
+## Pushing through bushes: they bend, rustle and slow her down a little.
+func _rustle(delta: float) -> void:
+	player.tangled = 0.0
+	var way := Vector2(player.velocity.x, player.velocity.z)
+	_rustle_wait = maxf(_rustle_wait - delta, 0.0)
+	for bush in bushes:
+		var deep := bush.around(player.position)
+		if deep <= 0.0:
+			continue
+		player.tangled = maxf(player.tangled, deep)
+		if way.length() < 0.4 or player.sitting:
+			continue
+		bush.brush(way.normalized() * deep)
+		if _rustle_wait <= 0.0 and sounds.has("bush"):
+			_rustle_wait = 0.38 if player.running else 0.55
+			sounds.play("bush", bush.position, -6.0 if player.running else -9.0, 0.08)
 
 
 func clear_bush(bush: BerryBush) -> void:

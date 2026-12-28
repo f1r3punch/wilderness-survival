@@ -549,6 +549,8 @@ func _run() -> void:
 		await _bear(inv)
 	if part in ["all", "house"]:
 		await _house(inv)
+	if part in ["all", "bush"]:
+		await _bush_walk()
 	if part in ["all", "roof"]:
 		await _roof_gap()
 	if part in ["all", "wild"]:
@@ -1208,7 +1210,7 @@ func _gathering(inv) -> void:
 	for h in _game.scenery.harvestables:
 		if h.kind == "tree" and tree == null and Vector2(h.position.x, h.position.z).length() < 14.0:
 			tree = h
-		if h.kind == "rock" and rock == null:
+		if h.kind == "rock" and rock == null and _game.scenery.harvestables.all(func(o): return o == h or _game.builder._flat(o.position, h.position) > 4.0):
 			rock = h
 	await _go(tree.position + Vector3(0.3, 0.2, 1.0))
 	await _press(KEY_F)
@@ -2167,6 +2169,56 @@ func _house(inv) -> void:
 	await _shot("h_roofs.png")
 	await _l_house(row)
 	_game._aim_override = Vector3.INF
+
+
+## Straight through a berry bush: it gives way, slows her a little and springs back.
+func _bush_walk() -> void:
+	var player = _game.player
+	# One with nothing else beside it.
+	var free: Array = _game.bushes.filter(func(b): return _game.bushes.all(func(o): return o == b or _game.builder._flat(o.position, b.position) > 4.0) \
+			and _game.scenery.harvestables.all(func(h): return _game.builder._flat(h.position, b.position) > 4.0) and _game.builder._flat(_game.campfire.position, b.position) > 5.0)
+	_check(not free.is_empty(), "a bush stands on its own")
+	if free.is_empty():
+		return
+	var bush = free[0]
+	_game._yaw = 0.0
+	_game._zoom = 0.7
+	for run in [false, true]:
+		await _go(_ground(bush.position.x - 2.6, bush.position.z))
+		var rustles := _heard("bush")
+		var quick := 0.0
+		var slow := INF
+		var bent := 0.0
+		var shot := false
+		var t := 0.0
+		while player.position.x < bush.position.x + 1.8 and t < 6.0:
+			_head_for(Vector2(bush.position.x + 3.0, bush.position.z))
+			if run:
+				Input.action_press("run")
+			await physics_frame
+			t += 1.0 / 60.0
+			var v := Vector2(player.velocity.x, player.velocity.z).length()
+			if absf(player.position.x - bush.position.x) < 0.2:
+				slow = minf(slow, v)
+				if not shot:
+					shot = true
+					await _shot("b_through_%s.png" % ("run" if run else "walk"))
+			else:
+				quick = maxf(quick, v)
+			bent = maxf(bent, bush._leaves.rotation.length())
+		_let_go()
+		_check(player.position.x > bush.position.x + 1.7 and absf(player.position.z - bush.position.z) < 0.4, "she %s straight through a bush" % ("runs" if run else "walks"))
+		_check(slow < quick * 0.8 and slow > quick * 0.6, "it slows her a little (%.1f, then %.1f m a second)" % [quick, slow])
+		_check(bent > 0.15 and bent < 0.8, "the branches bend (%.2f)" % bent)
+		if _game.sounds.has("bush"):
+			_check(_heard("bush") > rustles, "it rustles (%d)" % (_heard("bush") - rustles))
+		await _wait(1.6)
+		_check(bush._leaves.rotation == Vector3.ZERO and player.tangled == 0.0, "and it springs back up")
+	await _go(bush.position + Vector3(0.0, 0.2, 0.0))
+	var had: int = _game.inventory.count("berries")
+	await _press(KEY_F)
+	await _wait(0.6)
+	_check(_game.inventory.count("berries") == had + 3, "berries can be picked from inside it")
 
 
 ## A big house whose slopes all climb to the middle: the gap at the top can be closed, up where they meet.

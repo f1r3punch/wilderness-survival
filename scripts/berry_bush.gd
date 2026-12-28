@@ -1,8 +1,9 @@
 class_name BerryBush
 extends Node3D
-## A bush you can pick. The berries grow back after a while.
+## A bush you can pick, and push through. The berries grow back after a while.
 
 const BERRIES_PER_PICK := 3
+const WIDE := 0.85  # how close to its middle she is in among the leaves
 
 static var winter := false  # bushes are bare all winter, and nothing grows on them; set by Weather
 
@@ -11,6 +12,9 @@ var ripe := true  # has berries, or will again as soon as winter is over
 var _waited := 0.0
 var _berries := Node3D.new()
 var _leaves := Node3D.new()
+var _lean := Vector2.ZERO  # how far it is pushed over, and which way
+var _sway := Vector2.ZERO  # and how fast that is changing
+var _push := Vector2.ZERO
 
 
 func _ready() -> void:
@@ -34,9 +38,31 @@ func _ready() -> void:
 			var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(0.0, 1.0), rng.randf_range(-1, 1)).normalized()
 			Make.part(_berries, Make.sphere(0.085, 8), berry, centre + dir * r)
 	Make.bundle(_berries)
-	var shape := SphereShape3D.new()
-	shape.radius = 0.55
-	Make.solid(self, shape, Vector3(0, 0.4, 0))
+
+
+## How deep in the bush someone standing here is, 0 to 1.
+func around(at: Vector3) -> float:
+	return clampf((WIDE - Vector2(at.x - position.x, at.z - position.z).length()) / 0.35, 0.0, 1.0) if absf(at.y - position.y) < 0.8 else 0.0
+
+
+## Someone is pushing through it this way: the branches go with them, then spring back.
+func brush(way: Vector2) -> void:
+	_push = way.limit_length(1.0) * 0.38
+
+
+## Only worked out while it's moving.
+func _bend(delta: float) -> void:
+	if _push == Vector2.ZERO and _lean == Vector2.ZERO:
+		return
+	delta = minf(delta, 0.04)
+	_sway += ((_push - _lean) * 130.0 - _sway * 9.0) * delta
+	_lean += _sway * delta
+	if _push == Vector2.ZERO and _lean.length() < 0.004 and _sway.length() < 0.03:
+		_lean = Vector2.ZERO
+		_sway = Vector2.ZERO
+	_push = Vector2.ZERO  # she has to keep pushing
+	for part: Node3D in [_leaves, _berries]:
+		part.rotation = Vector3(_lean.y, 0, -_lean.x)
 
 
 func can_pick() -> bool:
@@ -64,6 +90,7 @@ func restore_picked(waited: float) -> void:
 
 
 func _process(delta: float) -> void:
+	_bend(delta)
 	_berries.visible = can_pick()
 	if ripe or winter:
 		return
