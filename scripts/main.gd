@@ -31,6 +31,7 @@ var dead := false
 var hunger := 100.0
 var thirst := 100.0
 var _unzipped := false  # the backpack
+var _reading := false  # the journal
 var bleeding := 0.0  # seconds of it left
 var warmth := 100.0
 var energy := 100.0
@@ -253,6 +254,9 @@ func _ready() -> void:
 	hud.menu_pressed.connect(_toggle_settings)
 	set_touch(settings.wants_touch())
 	hud.craft_pressed.connect(craft)
+	hud.page_turned.connect(func() -> void:
+		if sounds.has("page_turn"):
+			sounds.play("page_turn", Vector3.INF, -9.0, 0.05))
 	hud.cook_pressed.connect(start_cooking)
 	hud.smelt_pressed.connect(start_smelting)
 	hud.repair_pressed.connect(repair)
@@ -441,6 +445,7 @@ func _process(delta: float) -> void:
 	player.speed_scale = (0.6 if hunger <= 0.0 or thirst <= 0.0 or warmth <= 0.0 else 1.0) * (0.65 if tired else 1.0) * Tuning.num("walk_speed")
 	player.hold("" if hands_full() else held_item(), inventory.in_hotbar(player._held_id))
 	_zip()
+	_leaf()
 	player.show_gear(inventory.on_show(-1 if hands_full() else hud.selected))
 	hud.set_fuel(campfire.fuel)
 	if hud.station_open() == "cauldron":
@@ -1641,7 +1646,7 @@ func interact() -> void:
 		return
 	if hud.chest_open() or hud.trade_open() or hud.station_open() != "":
 		hud.close_menus()
-		sounds.play("close", Vector3.INF, -10.0)
+		_menu_sound()
 		return
 	_find_action()
 	match _action:
@@ -1701,7 +1706,8 @@ func interact() -> void:
 				feed_cauldron(_target as Structure)
 				return
 			hud.open_station(_action)
-			sounds.play("open", _target.position, -7.0)
+			if not _leaf():
+				sounds.play("open", _target.position, -7.0)
 		"hunt":
 			_stab()
 		"sit":
@@ -2133,7 +2139,22 @@ func _zip() -> bool:
 	return true
 
 
+## The journal opening or shutting, however it happened. True if it was heard just now.
+func _leaf() -> bool:
+	var open := hud.open_book() != null
+	if open == _reading:
+		return false
+	_reading = open
+	if dead or not sounds.has("book_open"):
+		return false
+	sounds.play("book_open" if open else "book_close", Vector3.INF, -9.0, 0.03)
+	return true
+
+
 func _menu_sound() -> void:
+	if _leaf():
+		_zip()
+		return
 	if _zip() and (hud.bag_open() or not hud.menu_open()):
 		return
 	sounds.play("open" if hud.menu_open() else "close", Vector3.INF, -10.0)

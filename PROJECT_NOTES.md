@@ -23,7 +23,7 @@ A cosy forest survival game made in Godot 4.8.
 | M, or click the small map | Open or close the big map |
 | X | Pack up what you built, or remove a stump, bush or square of soil |
 | Tab (or I) | Open the backpack; drag items to move them |
-| C | Open the crafting menu |
+| C | Open the camp journal to make things |
 | Right click in backpack | Eat food |
 | H, or the ? button | Show or hide the list of controls |
 | Esc, or the Menu button | Close a menu, or open the game menu (sound, keys, debug sliders) |
@@ -99,6 +99,7 @@ The game saves by itself every 10 seconds and when it is closed. Menu, then Star
 50. You can swim. Tools are put away while you do, and the water chills you. An alligator that spots a swimmer hisses first, then comes after them: head for the shore or the pier right away and you nearly always get out. Dawdling far out gets you bitten.
 51. The fifth bar is energy. It runs down very slowly (about three days from full; running and swimming use more). When it's empty she yawns, walks slower, can't run, and the screen goes dark now and then like heavy eyelids. It never hurts her. Sitting on a log by the campfire fills it in about half a minute, and a night's sleep fills it completely.
 52. Below 35% food her stomach growls, and below 35% water her mouth sounds dry, now and then until she eats or drinks.
+53. The Make menu and the crafting table are a leather camp journal. Bookmarks along the top open each chapter, and so do the names on its contents page, which also say how many things in each you can make right now. The arrows at the bottom, or the mouse wheel over the book, turn a page. Every recipe has an ink drawing and slips of paper showing what it takes: green when you have enough, red when you don't. Press a card marked Make to make it. The book opens where you left it.
 
 ## Direction
 
@@ -114,7 +115,7 @@ Birds, wind, waterfall, river, pond, campfire, faint crickets, footsteps for eac
 
 ## Next
 
-**Pick the candle sound.** Lighting a wall candle is silent until the user picks one of two on `tools/sounds/samples/more.html` (made by `tools/sounds/gear.py -- samples`; not in Git). Put the pick in `PICKED` in `gear.py`, run it with `-- use`, then import.
+**The camp journal (2026-12-27).** The user asked for the crafting menu to look like the book in The Forest and chose: a big book on the screen, a handmade camp journal, for the Make menu and the crafting table only, with the game still running. It replaced the old list with its All button. Its sounds are ElevenLabs recordings the user picked from samples (`tools/sounds/book.py`), and so is lighting a wall candle (`gear.py`). Built and tested, not yet played by the user, not on GitHub and not tried on an iPad. Ask the user: do the pages turn at the right speed, and would they like a handwritten font (a free one would have to be downloaded)?
 
 **Lake, pier, swimming, energy (2026-12-27).** Built and tested, on GitHub since 2026-12-27, not yet played by the user and not tried on an iPad. Ask the user:
 - Does energy run down at the right speed? "Energy drain" and "Energy from sitting" are under F1, in the Energy group; "Energy now" sets the bar. "Swimming speed" is there too.
@@ -151,7 +152,7 @@ Birds, wind, waterfall, river, pond, campfire, faint crickets, footsteps for eac
 - Leave alone: grass footsteps, the user's own reel, the older sounds the user prefers for tool swings, fish biting, landing from a jump and watering, and the ElevenLabs drinking, wolf howl and growl, crow and gobble.
 - The bleeding sound is Hurt_woman_3 from the user's own pack (MyCustomSoundPack in their Downloads), which has more sounds for later.
 - Music: one 90 second clarinet piece, `sounds/music_1.ogg`. A second would be saved as `music_2.ogg`.
-- ElevenLabs: about 3,900 credits used (of 10,000 on the free plan). Ask before spending more. Take one at a time; if it is busy, try again automatically. Never layer old recordings instead. Model `eleven_text_to_sound_v3`, node type `sfx`, flow `K10HkYEv9hlF7vSBlWZT`.
+- ElevenLabs: about 4,020 credits used (of 10,000 on the free plan). Ask before spending more. Take one at a time; if it is busy, try again automatically. Never layer old recordings instead. Model `eleven_text_to_sound_v3`, node type `sfx`, flow `K10HkYEv9hlF7vSBlWZT`.
 - The birds test failed once in five runs (its arrow missed the turkey). If it happens again, look at how that test aims.
 
 **Waiting for the user** (from the 2026-12-26 playtest):
@@ -238,6 +239,7 @@ Carved wood and cream, set in `scripts/look.gd`. Health, food and water sit top 
 - `scripts/weather.gd` decides the season, the weather and how cold it is (`LOOKS` has a row for each season), and tells the shaders through `shaders/seasons.gdshaderinc`. `main.gd` (`chill`, `_keep_warm`) works out the warmth bar. Snow on stones and roofs is `shaders/frost.gdshader`, laid over them only while there is snow.
 - **The camper is the blonde woman in `tools/blender/blonde/`** (read its README; `her.blend` is the finished model). Do not run `make_woman.py`: it would put the old dark-haired woman back over `models/camper.glb`. `clothes.py` there cuts her outfit into linen pieces, makes the worn-out and leather clothes and writes `models/camper.glb`. `woman.gd` `wear()` picks which pieces show: skin under thick clothes isn't drawn, and there are three sets of straps, one for each top. Check them with `preview.gd`: `25 outfits` for ten mixes from both sides, or add clothes after `poses 0` or `stride 0`. Worn things live in `inventory.slots[32]` to `[35]`; the last is the backpack, and `inventory.room()` is how many places can be used. `change_pack()` puts one on or off. `scripts/vitals.gd` draws the red and frosty screen edges.
 - Herbs, bottles, bandages, cotton, linen and the loom are made by `tools/blender/make_items.py`.
+- `scripts/book.gd` is the camp journal: `CHAPTERS` has each chapter's colour, bookmark picture and tip, and `hud.gd` (`_book()`) fills it from the recipes in `items.gd`. A new recipe turns up by itself but needs an ink drawing: `tools/make_icons.gd -- big <folder> <id>`, then `make_book.py -- ink <folder>`, then import with mipmaps on, as the others in `icons/book` have. A turning page is a `CanvasGroup` bent by `shaders/page_turn.gdshader`; the new pages can be pressed before it lands. The `book` part of the test checks it, also with `--touch`.
 - `scripts/main_menu.gd` (`menu.tscn`, where the game starts) shows `main.tscn` with `stage` on as its background. The title picture is made by `tools/blender/make_title.py`. Test it with `godot --path . -s res://tests/menu_test.gd -- <folder>`.
 - `scripts/save_game.gd` saves to `user://saved_game.dat` (world 1), `saved_game_2.dat` and `saved_game_3.dat`. Trees, bushes and loose things are remembered by position, so don't move existing ones in an update; add new ones instead. Anything new that should be remembered has to be added there.
 - The outer woods, meadow and cave are made by `_outer_woods()` in `scenery.gd`, after the first forest, so the first forest stays put. The far woods, three more meadows and the stone circle are made last by `_far_woods()`. The player can walk 80 metres from camp (`Player.LIMIT`) in the first land, 113 in new ones.
@@ -252,7 +254,7 @@ Carved wood and cream, set in `scripts/look.gd`. Health, food and water sit top 
 - **Keeping it quick:** the slow part is drawing, not the scripts. Every separate piece is drawn again for each shadow, so after building something with `Make.part()`, call `Make.bundle()` on it: it joins the pieces under each joint. Join shapes with `Make.merged()`, never `SurfaceTool.append_from()` or `get_mesh_arrays()` during play: those wait for the graphics card, a whole frame for each shape. Anything new that animals or rocks leave goes in `Pickup.prepare()` if it uses `_heap()`. Two shadow bands instead of four was tried and only made shadows blurry.
 - `scripts/world_map.gd` is both maps and the fog; the uncovered area is saved.
 - Automatic play test (saves screenshots):
-  `godot --path . -s res://tests/smoke_test.gd -- <screenshot folder> [gather|camp|world|moves|sound|survive|discard|wild|bear|house|save|farm|trader|birds|wolves|iron|touch --touch|farmtouch --touch|irontouch --touch|night|torch|heal|cotton|clothes|weather|winter|packs|stuck|effects|land|lake]`  (add `--audio-driver Dummy` before `-s`, not after the `--`, so tests stay silent; run the parts side by side, about four at a time, to save time)
+  `godot --path . -s res://tests/smoke_test.gd -- <screenshot folder> [book|gather|camp|world|moves|sound|survive|discard|wild|bear|house|save|farm|trader|birds|wolves|iron|touch --touch|farmtouch --touch|irontouch --touch|night|torch|heal|cotton|clothes|weather|winter|packs|stuck|effects|land|lake]`  (add `--audio-driver Dummy` before `-s`, not after the `--`, so tests stay silent; run the parts side by side, about four at a time, to save time)
 
 ## Discarding items (added 2026-12-25)
 - Drag an item out of the hotbar (any time) or the open backpack to drop the whole stack in front of you. F picks it up again.

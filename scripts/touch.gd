@@ -54,7 +54,10 @@ func buttons() -> Dictionary:
 	out["make"] = {"at": Vector2(s.x - 66, 266), "r": 44.0, "text": "Make", "icon": ""}
 	var big := Vector2(s.x - 250, s.y - 330)  # where a thumb rests while looking around
 	if _hud.menu_open():
-		out["close"] = {"at": big, "r": 84.0, "text": "Close", "icon": ""}
+		if _hud.open_book():  # the journal is wide: stay beside it
+			out["close"] = {"at": Vector2(s.x - 84, 392), "r": 68.0, "text": "Close", "icon": ""}
+		else:
+			out["close"] = {"at": big, "r": 84.0, "text": "Close", "icon": ""}
 		return out
 	var plan := _plan()
 	out["action"] = {"at": big, "r": 84.0, "text": plan[0], "icon": plan[1]}

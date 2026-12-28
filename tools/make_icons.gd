@@ -3,10 +3,11 @@ extends SceneTree
 ## Run after changing a model (it needs a window, so not --headless):
 ##   godot --path . -s res://tools/make_icons.gd
 ##   godot --path . --headless --import
-## Add `-- axe stew` to redo only some.
+## Add `-- axe stew` to redo only some, or `-- big <folder>` for big plain photos, which make_book.py turns into ink drawings.
 
 const SHOT := 512
 const ICON := 128
+const BIG := 320
 const EXTRA := ["heart", "water"]  # not items: the meters and the Drink button
 
 var _view := SubViewport.new()
@@ -21,6 +22,12 @@ func _run() -> void:
 	_set_up()
 	DirAccess.make_dir_recursive_absolute("res://icons")
 	var ids: Array = OS.get_cmdline_user_args()
+	var big := ""
+	if ids.size() > 1 and ids[0] == "big":
+		big = ids[1]
+		ids = ids.slice(2)
+		if ids.is_empty():
+			ids = (Items.CRAFT + Items.TABLE + Items.COOK).map(func(r: Dictionary) -> String: return r["makes"])
 	if ids.is_empty():
 		ids = Items.INFO.keys() + EXTRA
 	await process_frame
@@ -32,7 +39,16 @@ func _run() -> void:
 		_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 		await RenderingServer.frame_post_draw
 		await process_frame
-		_finish(_view.get_texture().get_image()).save_png("res://icons/%s.png" % id)
+		var shot := _view.get_texture().get_image()
+		if big != "":
+			shot.convert(Image.FORMAT_RGBA8)
+			shot.fix_alpha_edges()
+			shot.resize(BIG - 24, BIG - 24, Image.INTERPOLATE_LANCZOS)
+			var art := Image.create_empty(BIG, BIG, false, Image.FORMAT_RGBA8)
+			art.blit_rect(shot, Rect2i(0, 0, BIG - 24, BIG - 24), Vector2i(12, 12))
+			art.save_png(big.path_join(id + ".png"))
+		else:
+			_finish(shot).save_png("res://icons/%s.png" % id)
 		_view.remove_child(model)
 		model.queue_free()
 	print("made %d icons" % ids.size())

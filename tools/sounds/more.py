@@ -392,7 +392,7 @@ document.getElementById('copy').onclick=e=>{const r=document.createRange();r.sel
 e.target.textContent=document.execCommand('copy')?'Copied':'Press Ctrl+C'};show()"""
 
 
-def page():
+def page(file="more.html"):
     rows = ""
     waiting = {k: v for k, v in SETS.items() if k not in PICKS}  # only what is still to be picked
     for key, (heading, where, _, _) in waiting.items():
@@ -401,7 +401,7 @@ def page():
             for letter, title, words, sound in json.load(f):
                 mark = "<i>&ndash;</i>" if letter == "now" else '<button data-of="%s" aria-pressed="false" aria-label="Pick %s, %s">%s</button>' % (heading, letter, title, letter)
                 rows += '<section>%s<div><h3>%s</h3><p>%s</p><audio controls preload="none" src="data:audio/mpeg;base64,%s"></audio></div></section>' % (mark, title, words, sound)
-    with open(os.path.join(OUT, "more.html"), "w", encoding="utf-8", newline="\n") as f:
+    with open(os.path.join(OUT, file), "w", encoding="utf-8", newline="\n") as f:
         f.write('<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Pick the new sounds</title><style>' + STYLE +
                 "</style><h1>Pick the new sounds</h1><p>Start with the volume low. Press a letter to pick it, then copy your picks at the bottom and paste them to Claude. Skip any you want to leave as they are.</p>" + rows +
                 '<footer><div><div id="picks" aria-live="polite"></div><button id="copy">Copy</button></div></footer><script>' + SCRIPT + "</script></html>")

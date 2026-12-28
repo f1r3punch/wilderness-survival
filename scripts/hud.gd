@@ -10,6 +10,7 @@ signal eat_pressed(id: String)
 signal sell_pressed(offer: Dictionary, all: bool)
 signal buy_pressed(offer: Dictionary)
 
+signal page_turned
 signal help_pressed
 signal menu_pressed
 signal fuel_pressed
@@ -69,10 +70,8 @@ var _clothes_note: Label
 var _chest: PanelContainer
 var _chest_items: Array[Dictionary] = []  # what is in the chest that is open
 var _chest_hint: Label
-var _craft_hint: Label
-var _craft: PanelContainer
-var _sections := {}  # category name -> its block in the crafting menu
-var _tabs := {}  # category name -> its button
+var _craft: Book
+var _tabs := {}  # category name -> its bookmark in the Make menu
 var _cook: PanelContainer
 var _pot: Cooker  # what the open campfire or furnace has in it
 var _pot_rows: Array[Control] = []
@@ -168,6 +167,8 @@ func apply_controls() -> void:
 	_chest_hint.text = "%s something to move it across." % ("Tap" if touch else "Click")
 	_trade_hint.text = "Tap Close when done" if touch else "F or Esc to close"
 	_cook_hint.text = "Tap Close when done" if touch else "F or Esc to close"
+	_craft.hint = "Tap Close when done" if touch else "%s or Esc to close" % SettingsMenu.key_name("craft")
+	stations["worktable"].hint = "Tap Close when done" if touch else "%s or Esc to close" % SettingsMenu.key_name("interact")
 	for hint in _station_hints:
 		hint.text = _cook_hint.text
 	refresh()
@@ -646,57 +647,34 @@ func show_seeds(list: Array, chosen: String) -> void:
 	_seeds.reset_size()
 
 
-## Crafting menu: category buttons on the left, everything you can make on the right.
+## The Make menu: a journal with a bookmark for each category.
 func _build_crafting() -> void:
-	_craft = _bubble(Control.PRESET_CENTER, Vector2(0, -60))
-	var column := _column(_craft, 12)
-	_label(column, "Crafting", 30)
-	_craft_hint = _label(column, "Things in your nearby chests count too.", 18)
-	var row := _row(column, 22)
-	var side := _column(row, 10)
-	for tab: String in ["All"] + Items.CATEGORIES:
-		var button := Button.new()
-		button.text = tab
-		button.focus_mode = Control.FOCUS_NONE
-		button.custom_minimum_size = Vector2(150, 54)
-		button.add_theme_font_size_override("font_size", 22)
-		button.pressed.connect(_show_category.bind(tab))
-		side.add_child(button)
-		_tabs[tab] = button
-
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(750, 500)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	row.add_child(scroll)
-	var list := _column(scroll, 14)
+	var chapters := {}
 	for category in Items.CATEGORIES:
-		var section := _column(list, 8)
-		_label(section, category, 22)
-		var grid := GridContainer.new()
-		grid.columns = 2
-		grid.add_theme_constant_override("h_separation", 12)
-		grid.add_theme_constant_override("v_separation", 10)
-		section.add_child(grid)
-		for recipe in Items.CRAFT:
-			if recipe["category"] == category:
-				_recipe(grid, recipe, craft_pressed)
-		for recipe in Items.COOK:
-			if recipe["category"] == category:
-				_recipe(grid, recipe, cook_pressed, true)
-		_sections[category] = section
-	_show_category("All")
-	_craft.visible = false
+		chapters[category] = (Items.CRAFT + Items.COOK).filter(func(r: Dictionary) -> bool: return r["category"] == category)
+	_craft = _book("Camp journal", "Everything we know how to make, with what we find in the forest.", "tent", chapters, "Food")
+	_tabs = _craft.tabs
 
 
-func _show_category(tab: String) -> void:
-	for category: String in _sections:
-		_sections[category].visible = tab == "All" or tab == category
-	for name_: String in _tabs:
-		var on := name_ == tab
-		if on:
-			Look.button(_tabs[name_], Look.FRAME.darkened(0.15), Look.FRAME.darkened(0.15), Look.GOLD)
-		else:
-			Look.button(_tabs[name_], Look.INSET, Look.INSET_HOVER)
+func _book(title: String, words: String, picture: String, chapters: Dictionary, info := "") -> Book:
+	var book := Book.new()
+	_root.add_child(book)
+	book.set_up(title, words, picture, chapters, inventory, info)
+	book.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_KEEP_SIZE)
+	book.position += Vector2(12, -26)  # clear of the bars on the left and the hotbar below
+	book.visible = false
+	book.picked.connect(func(recipe: Dictionary) -> void: craft_pressed.emit(recipe))
+	book.turned.connect(func() -> void: page_turned.emit())
+	_recipe_buttons.append_array(book.cards)
+	return book
+
+
+## The journal being read, or null.
+func open_book() -> Book:
+	for book: Book in [_craft, stations["worktable"]]:
+		if book.visible:
+			return book
+	return null
 
 
 func _build_cooking() -> void:
@@ -732,8 +710,11 @@ func _fuel_rows(column: Node, pressed: Signal) -> Dictionary:
 
 ## The crafting table, the furnace and the repair bench.
 func _build_stations() -> void:
-	var words := {"worktable": ["Crafting table", "Things in your nearby chests count too. Iron tools are twice as strong as stone ones."],
-			"furnace": ["Furnace", "Melts iron ore into bars. Look for ore where the wolves and the bear live."],
+	var chapters := {}
+	for category in Items.TABLE_CATEGORIES:
+		chapters[category] = Items.TABLE.filter(func(r: Dictionary) -> bool: return r["category"] == category)
+	stations["worktable"] = _book("Crafting table", "Iron tools are twice as strong as stone ones. Things in your nearby chests count too.", "worktable", chapters)
+	var words := {"furnace": ["Furnace", "Melts iron ore into bars. Look for ore where the wolves and the bear live."],
 			"bench": ["Repair bench", "Mend tools and clothes before they fall apart. It costs half of what making them did."],
 			"loom": ["Loom", "Weave cotton into linen. Sew it into clothes and a backpack at a crafting table."],
 			"tanning_rack": ["Tanning rack", "Turn hides into leather. Sew it into warm clothes and the biggest backpack at a crafting table."],
@@ -746,19 +727,6 @@ func _build_stations() -> void:
 		_label(column, words[kind][1], 18)
 		stations[kind] = panel
 		match kind:
-			"worktable":
-				var scroll := ScrollContainer.new()
-				scroll.custom_minimum_size = Vector2(750, 420)
-				scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-				column.add_child(scroll)
-				var list := _column(scroll, 14)
-				for category in Items.TABLE_CATEGORIES:
-					var section := _column(list, 8)
-					_label(section, category, 22)
-					var grid := _card_grid(section, 2)
-					for recipe in Items.TABLE:
-						if recipe["category"] == category:
-							_recipe(grid, recipe, craft_pressed)
 			"furnace", "loom", "tanning_rack", "cauldron":
 				if kind == "cauldron":
 					_brew_fire = _fuel_rows(column, brew_fuel_pressed)
@@ -923,8 +891,8 @@ func open_trade() -> void:
 	refresh()
 
 
-## One recipe card. campfire_only cards are for information: cooking happens at the fire.
-func _recipe(parent: Node, recipe: Dictionary, what: Signal, campfire_only := false) -> void:
+## One recipe card for the campfire, the furnace and the others that work on their own.
+func _recipe(parent: Node, recipe: Dictionary, what: Signal) -> void:
 	var button := Button.new()
 	button.focus_mode = Control.FOCUS_NONE
 	button.custom_minimum_size = Vector2(360, 66)
@@ -935,9 +903,6 @@ func _recipe(parent: Node, recipe: Dictionary, what: Signal, campfire_only := fa
 		Items.draw_icon(button, recipe["makes"], Vector2(36, 33), 42)
 		button.draw_string(font, Vector2(72, 29), Items.title(recipe["makes"]) + ("  x%d" % recipe["count"] if recipe.has("count") else ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, fade)
 		var x := 72.0
-		if campfire_only:
-			button.draw_string(font, Vector2(x, 53), "At the campfire:", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1.0, 0.75, 0.45))
-			x += font.get_string_size("At the campfire:  ", HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 		# What you have / what it takes, in orange when you're short. Squeezed up if there's a lot.
 		var needs: Array = recipe["needs"].keys()
 		var words := func(id: String) -> String:
@@ -954,12 +919,9 @@ func _recipe(parent: Node, recipe: Dictionary, what: Signal, campfire_only := fa
 			button.draw_string(font, Vector2(x, 53), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_,
 					Color(0.90, 0.98, 0.74) if have >= need else Look.SHORT)
 			x += font.get_string_size(text + "    ", HORIZONTAL_ALIGNMENT_LEFT, -1, size_).x)
-	if what == craft_pressed:
-		button.pressed.connect(func() -> void: what.emit(recipe))
-	else:
-		button.pressed.connect(func() -> void: what.emit(recipe, false))
+	button.pressed.connect(func() -> void: what.emit(recipe, false))
 	parent.add_child(button)
-	_recipe_buttons.append({"button": button, "recipe": recipe, "info": campfire_only, "all": null})
+	_recipe_buttons.append({"button": button, "recipe": recipe, "info": false, "all": null})
 
 
 ## A recipe card with an "All" button beside it, which puts on as many as will fit.
@@ -1049,7 +1011,8 @@ func _use_slot(index: int) -> void:
 
 
 func refresh() -> void:
-	_craft_hint.visible = not inventory._chests().is_empty()
+	_craft.refresh()
+	stations["worktable"].refresh()
 	for slot in _slots:
 		var index := slot.index
 		var data := stack(index)
@@ -1230,6 +1193,8 @@ func show_prompt(text: String) -> void:
 
 func message(text: String) -> void:
 	_toast.text = text
+	_toast.offset_top = 14 if open_book() else 110  # above the journal's bookmarks
+	_toast.offset_bottom = _toast.offset_top + 40
 	_toast_time = 2.5 + maxf(text.length() - 45, 0.0) * 0.05  # longer ones stay up longer
 
 

@@ -368,9 +368,97 @@ func _touching(inv) -> void:
 	_check(cfg.load(SettingsMenu.path) == OK and cfg.get_value("touch", "on") == true, "the choice is saved")
 
 
+## The Make menu and the crafting table as a book: bookmarks, turning pages, and making things from it.
+func _journal(inv) -> void:
+	var hud = _game.hud
+	_empty(inv)
+	inv.add("stick", 9)
+	inv.add("stone", 4)
+	inv.add("cotton", 1)
+	if TouchControls.on:
+		await _tap("make")
+	else:
+		await _press(KEY_C)
+	await _wait(0.4)
+	var book: Book = hud._craft
+	_check(hud.open_book() == book and book.chapter == "Contents", "the journal opens at its contents")
+	await _shot("j0_contents.png")
+	var every: Array = Items.CRAFT + Items.TABLE + Items.COOK
+	_check(every.all(func(r): return ResourceLoader.exists("res://icons/book/ink_%s.png" % r["makes"])), "everything has an ink drawing")
+	_check(book.cards.size() == Items.CRAFT.size() + Items.COOK.size() and hud.stations["worktable"].cards.size() == Items.TABLE.size(), "every recipe has a card")
+	_check(root.get_visible_rect().encloses(book.get_global_rect()) and not hud._hotbar.get_global_rect().intersects(book.get_global_rect()), "the book fits above the hotbar %s" % [book.get_global_rect()])
+
+	# A page caught half way over, first one way and then the other.
+	book.turn_to("Tools")
+	await _wait(0.14)
+	await _shot("j1_lifting.png")
+	await _wait(0.12)
+	await _shot("j1_landing.png")
+	await _wait(0.4)
+	await _shot("j2_tools.png")
+	var flips := [0]
+	book.turned.connect(func(): flips[0] += 1)
+	await _click(book.tabs["House"])
+	_check(book.chapter == "House", "a bookmark opens its chapter")
+	await _click(book.tabs["Tools"])
+	_check(book.chapter == "Tools" and flips[0] == 2, "and the pages turn back")
+	var axe: Dictionary = book.cards.filter(func(c): return c["recipe"]["makes"] == "axe")[0]
+	await _click(axe["button"])
+	_check(inv.count("axe") == 1 and inv.count("stick") == 6, "a card can be used while the page is still turning")
+	await _wait(0.6)
+	_check(book._going == null and book._spreads.filter(func(e): return e["left"].visible or e["right"].visible).size() == 1, "then the pages lie flat")
+	var torch: Dictionary = book.cards.filter(func(c): return c["recipe"]["makes"] == "torch")[0]
+	_check(not torch["button"].disabled, "cotton will do for a torch")
+	for i in book._spreads.size():
+		book.go(i)
+		await _wait(0.55)
+		await _shot("j3_page_%d.png" % i)
+	_check(not book._next.visible, "the last page has no next")
+	await _click(book._back)
+	await _wait(0.5)
+	_check(book.spread == book._spreads.size() - 2, "the arrow goes back a page")
+	# Many quick taps never leave it stuck.
+	for name_: String in ["Food", "Tools", "House", "Contents", "Weapons"]:
+		book.turn_to(name_)
+		await _wait(0.05)
+	await _wait(0.7)
+	_check(book.chapter == "Weapons" and book._spreads[book.spread]["left"].visible and book._spreads[book.spread]["left"].material == null, "quick taps end on the right page")
+	if TouchControls.on:
+		await _tap("close")
+	else:
+		await _press(KEY_C)
+	_check(hud.open_book() == null, "it shuts")
+	inv.add("iron", 6)
+	inv.add("wood", 9)
+	inv.add("hide", 2)
+	_game.set_process(false)  # nobody is standing at a table here, so the game would shut it
+	hud.open_station("worktable")
+	var table: Book = hud.stations["worktable"]
+	await _wait(0.3)
+	_check(hud.open_book() == table and table.chapter == "Contents", "the crafting table is a book too")
+	_check(["book_open", "page_turn", "book_close", "candle"].all(func(n: String) -> bool: return _game.sounds.has(n)), "the book and the candle have their sounds")
+	for i in table._spreads.size():
+		table.go(i)
+		table._settle()
+		await RenderingServer.frame_post_draw
+		await _shot("j4_table_%d.png" % i)
+	hud.close_menus()
+	_game.set_process(true)
+	if TouchControls.on:
+		await _tap("make")
+	else:
+		await _press(KEY_C)
+	_check(book.chapter == "Weapons", "it opens where it was left")
+	hud.close_menus()
+	_empty(inv)
+
+
 ## Clicks the button for a recipe in whichever menu is open.
 func _click_recipe(makes: String) -> void:
 	for entry in _game.hud._recipe_buttons:
+		if entry.has("book") and entry["recipe"]["makes"] == makes and not entry["info"] and entry["book"].is_visible_in_tree():
+			entry["book"].go(entry["spread"])
+			await _wait(0.1)
 		if entry["recipe"]["makes"] == makes and entry["button"].is_visible_in_tree():
 			var up: Node = entry["button"]
 			while up and not up is ScrollContainer:
@@ -442,6 +530,8 @@ func _run() -> void:
 			inv.add(item[0], item[1])
 	if part in ["all", "gather"]:
 		await _gathering(inv)
+	if part in ["all", "book"]:
+		await _journal(inv)
 	if part in ["all", "camp"]:
 		await _camp_life(inv)
 	if part in ["all", "world"]:

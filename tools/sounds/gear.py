@@ -12,7 +12,7 @@ import more
 from hits import GAME, HERE, OUT, RATE, add, as_wav, band
 import breaks
 
-PICKED = {}  # name -> letter, once the user has chosen. Only the candle is still open: the gear uses the user's own recordings (foley.py)
+PICKED = {"candle": "A"}  # chosen by the user on 2026-12-27; the gear uses the user's own recordings (foley.py)
 # name: (heading, where it plays, longest cut in seconds, how loud beside a footstep, highest pitch, when each plays on the page,
 #        letter -> (title, words, recording))
 SETS = {
