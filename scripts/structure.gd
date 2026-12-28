@@ -118,6 +118,23 @@ func front() -> Vector3:
 	return position + basis.z * (footprint + 0.6)
 
 
+## How high a roof's boards are over a spot on it, above the tops of the walls it was made for.
+func roof_height(p: Vector3) -> float:
+	var at := inside(p) / (CELL / 2.0)
+	match kind:
+		"roof_slope":
+			return RISE * (1.0 - at.y) / 2.0
+		"roof_corner":
+			return RISE * minf(1.0 - at.y, 1.0 - at.x) / 2.0
+		"roof_inner":
+			return RISE * maxf(1.0 - at.y, 1.0 + at.x) / 2.0
+		"roof_peak":
+			return RISE * (1.0 - absf(at.y))
+		"roof_point":
+			return RISE * (1.0 - maxf(absf(at.x), absf(at.y)))
+	return 0.0
+
+
 ## A spot on the ground, seen from this piece: x across it, y along it.
 func inside(p: Vector3) -> Vector2:
 	var d := (p - position).rotated(Vector3.UP, -rotation.y)

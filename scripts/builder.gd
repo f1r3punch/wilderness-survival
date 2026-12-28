@@ -40,6 +40,7 @@ func preview(kind: String, aim: Vector3) -> void:
 		_quarters = 0
 		_twist = 0.0
 		add_child(_ghost)
+	var ground := aim
 	var pointed := aim + sight * Candle.HIGH  # what the pointer is on at that height, instead of on the ground
 	# Within reach.
 	var away := Vector2(aim.x - player.position.x, aim.z - player.position.z).limit_length(REACH)
@@ -50,7 +51,7 @@ func preview(kind: String, aim: Vector3) -> void:
 		"edge":
 			problem = _aim_edge(aim)
 		"roof":
-			problem = _aim_roof(aim)
+			problem = _aim_roof(aim, ground)
 		"furniture":
 			problem = _aim_furniture(aim)
 		"rug":
@@ -67,7 +68,7 @@ func turn(little := false) -> void:
 	_turn = wrapf(_turn + (LITTLE if little else PI / 4.0), 0.0, TAU)
 	_twist = wrapf(_twist + LITTLE, 0.0, TAU) if little else wrapf((floorf(_twist / (PI / 2.0) + 0.01) + 1.0) * PI / 2.0, 0.0, TAU)
 	if not little:
-		_quarters = (_quarters + 1) % 4
+		_quarters = (_quarters + 1) % 48
 
 
 func _flat(a: Vector3, b: Vector3) -> float:
@@ -184,20 +185,106 @@ func _aim_edge(aim: Vector3) -> String:
 	return "Build a wooden floor first. Walls go on its sides."
 
 
-func _aim_roof(aim: Vector3) -> String:
+## Over the nearest square of floor without a roof. `ground` is where the pointer is on the ground, however far away.
+func _aim_roof(aim: Vector3, ground: Vector3) -> String:
 	var best := CLICKS
 	var base: Structure = null
-	for f in _of("floor"):
+	var free := _of("floor").filter(func(f: Structure) -> bool: return _at("roof", f.position) == null and _holds_roof(f))
+	for f: Structure in free:
 		var d := _flat(f.position, aim)
-		if d < best and _at("roof", f.position) == null and _holds_roof(f):
+		if d < best:
 			best = d
 			base = f
+	if base == null or not base.covers(aim):
+		# Pointing at a gap up in the roof itself: on the ground that is somewhere behind the house.
+		for high: float in [Structure.WALL + Structure.RISE, Structure.WALL]:
+			var over := free.filter(func(f: Structure) -> bool: return f.covers(ground + sight * high) and _flat(f.position, player.position) < REACH + CLICKS)
+			if not over.is_empty():
+				base = over[0]
+				break
 	if base == null:
 		_put_ghost(aim, 1.2)
 		return "A roof needs a floor with a wall."
-	_ghost.position = base.position
-	_ghost.rotation.y = base.rotation.y + (_best_roof_turn(base) + _quarters) * PI / 2.0
+	# Usually there's one height it can go at. Where there are more, R goes through those as well.
+	var levels := _roof_levels(base)
+	var fits := _best_roof_fit(base, levels)
+	var turns := _quarters
+	var level: int = fits[0]
+	if _ghost.kind in ["roof_flat", "roof_point"]:  # these look much the same whichever way they're turned
+		turns = _quarters / levels.size()
+		level += _quarters
+	else:
+		level += _quarters / 4
+	level %= levels.size()
+	_ghost.position = base.position + Vector3(0, levels[level], 0)
+	_ghost.rotation.y = base.rotation.y + (fits[1][level] + turns) * PI / 2.0
 	return ""
+
+
+## The heights a roof could go at over this floor: on the walls, or up on the high edge of a roof beside it.
+func _roof_levels(f: Structure) -> Array[float]:
+	var out: Array[float] = [0.0]
+	for side in SIDES:
+		var next := _at("roof", f.position + f.basis * side * Structure.CELL)
+		if next == null:
+			continue
+		var edge := _roof_edge(next, f, side)
+		var high := edge[1]
+		if high > 0.1 and absf(edge[0] - high) < 0.05 and absf(edge[2] - high) < 0.05 and not out.any(func(l: float) -> bool: return absf(l - high) < 0.05):
+			out.append(high)
+	out.sort()
+	return out
+
+
+## How high a roof is along one side of a square of floor: at both ends and in the middle, above the walls there.
+func _roof_edge(roof: Structure, f: Structure, side: Vector3) -> Array[float]:
+	var out: Array[float] = []
+	var along := side.cross(Vector3.UP)
+	for i in [-1.0, 0.0, 1.0]:
+		out.append(roof.position.y - f.position.y + roof.roof_height(f.position + f.basis * (side + along * i) * Structure.CELL / 2.0))
+	return out
+
+
+## Which height suits the roof in hand best, and which way to turn it at each: [height, [turn, ...]], judged by how
+## many of its sides meet the roofs and walls round it.
+func _best_roof_fit(f: Structure, levels: Array[float]) -> Array:
+	var turns: Array[int] = [_best_roof_turn(f)]
+	if levels.size() == 1:
+		return [0, turns]
+	var middle := SIDES.all(func(side: Vector3) -> bool: return _at("floor", f.position + f.basis * side * Structure.CELL) != null)
+	var best := 0
+	var most := -1
+	for i in levels.size():
+		var here := -1
+		for q in 4:
+			var meets := _roof_meets(f, levels[i], q)
+			if i > 0 and meets > here:
+				if turns.size() == i:
+					turns.append(q)
+				turns[i] = q
+			here = maxi(here, meets)
+		# In the middle of a house a roof carries on upward. At the outside it sits on the walls.
+		if here > most or (here == most and middle and best == 0):
+			most = here
+			best = i
+	return [best, turns]
+
+
+func _roof_meets(f: Structure, level: float, q: int) -> int:
+	_ghost.position = f.position + Vector3(0, level, 0)
+	_ghost.rotation.y = f.rotation.y + q * PI / 2.0
+	var n := 0
+	for side in SIDES:
+		var next := _at("roof", f.position + f.basis * side * Structure.CELL)
+		var there: Array[float] = [0.0, 0.0, 0.0]
+		if next:
+			there = _roof_edge(next, f, side)
+		elif _at("edge", f.position + f.basis * side * Structure.CELL / 2.0) == null:
+			continue
+		var mine := _roof_edge(_ghost, f, side)
+		if range(3).all(func(i: int) -> bool: return absf(mine[i] - there[i]) < 0.05):
+			n += 1
+	return n
 
 
 func _holds_roof(f: Structure) -> bool:

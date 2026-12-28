@@ -279,7 +279,7 @@ func _touching(inv) -> void:
 
 	inv.add("spear", 1)
 	inv.add("tent", 1)
-	await _go(Vector3(3.0, 0.2, 7.0))
+	await _go(_open_ground(4.0))
 	touch._take_out("spear")
 	await _wait(0.3)
 	await _tap("throw")
@@ -306,7 +306,7 @@ func _touching(inv) -> void:
 	# House pieces, a door and clearing a bush with the buttons.
 	inv.add("floor", 1)
 	inv.add("door", 1)
-	await _go(_ground(7.0, 12.0))
+	await _go(_open_ground(4.5))
 	player.body.rotation.y = player.camera_yaw + PI  # the bow may have turned the camper anywhere
 	_pick_slot("floor")
 	await _wait(0.4)
@@ -549,6 +549,8 @@ func _run() -> void:
 		await _bear(inv)
 	if part in ["all", "house"]:
 		await _house(inv)
+	if part in ["all", "roof"]:
+		await _roof_gap()
 	if part in ["all", "wild"]:
 		await _wild(inv)
 	if part in ["all", "farm"]:
@@ -1955,9 +1957,11 @@ func _house(inv) -> void:
 	_check(not await _build("wall", player.position + Vector3(2.0, 0, 0)), "a wall needs a floor")
 	# Somewhere flat with room for two floors.
 	var spot := Vector3.INF
-	for i in 400:
+	for i in 4000:
 		var a := i * 0.7
-		var c := Vector2(cos(a), sin(a)) * (7.0 + i * 0.05)
+		var c := Vector2(cos(a), sin(a)) * (7.0 + i * 0.015)
+		if not _clear_around(c, 4.6):  # quick to rule out, and the new lands have a lot of trees
+			continue
 		await _go_quick(_ground(c.x, c.y + 4.0))
 		_game._yaw = 0.0
 		inv.add("floor", 1) if inv.count("floor") == 0 else null
@@ -1965,7 +1969,7 @@ func _house(inv) -> void:
 		b.preview("floor", _ground(c.x, c.y))
 		b._turn = 0.0
 		b.preview("floor", _ground(c.x, c.y))
-		if b.problem == "" and _clear_around(c, 4.6):
+		if b.problem == "":
 			spot = _ground(c.x, c.y)
 			break
 	_check(spot != Vector3.INF, "found room for a house")
@@ -2165,6 +2169,88 @@ func _house(inv) -> void:
 	_game._aim_override = Vector3.INF
 
 
+## A big house whose slopes all climb to the middle: the gap at the top can be closed, up where they meet.
+func _roof_gap() -> void:
+	var b = _game.builder
+	for s in b.structures.duplicate():
+		b.pack_up(s)
+	var c := Structure.CELL
+	# Open ground near camp.
+	var at := Vector3.INF
+	for i in 6000:
+		var v := Vector2(cos(i * 0.7), sin(i * 0.7)) * (9.0 + i * 0.015)
+		if b._bad_place(_ground(v.x, v.y)) == "" and _game._terrain.pond_distance(v.x, v.y) > Terrain.POND_RADIUS + 7.0 and not _game._terrain.in_river(v.x, v.y, 7.0) and _clear_around(v, 5.4):
+			at = _ground(v.x, v.y) + Vector3(0, 0.3, 0)
+			break
+	_check(at != Vector3.INF, "found room for a big house")
+	if at == Vector3.INF:
+		return
+	for x in [-1, 0, 1]:
+		for z in [-1, 0, 1]:
+			b._add("floor", at + Vector3(x, 0, z) * c, 0.0)
+	for i in 4:
+		var turn := i * PI / 2.0
+		for k in [-1, 0, 1]:
+			b._add("window" if k == 0 else "wall", at + Vector3(k * c, 0, c * 1.5).rotated(Vector3.UP, turn), turn)
+		b._add("roof_slope", at + Vector3(0, 0, c).rotated(Vector3.UP, turn), turn)
+		b._add("roof_corner", at + Vector3(c, 0, c).rotated(Vector3.UP, turn), turn)
+	_game._yaw = 0.0
+	_game._zoom = 1.3
+	await _go(_ground(at.x - 2.5, at.z + 5.2) + Vector3(0, 0.2, 0))
+	await _wait(0.8)
+	await _shot("r_gap.png")
+	# Point at the gap itself with the mouse, from outside.
+	var top := at + Vector3(0, Structure.WALL + Structure.RISE, 0)
+	var ray: Vector3 = (top - _game._camera.position).normalized()
+	var on_ground: Vector3 = _game._camera.position + ray * ((_game._camera.position.y - at.y) / -ray.y)
+	var above: Vector3 = _game._camera.position - on_ground
+	b.sight = Vector3(above.x, 0, above.z) / above.y
+	for kind in ["roof_flat", "roof_point", "roof_peak"]:
+		b.preview(kind, on_ground)
+		_check(b.problem == "" and b._ghost.position.distance_to(at + Vector3(0, Structure.RISE, 0)) < 0.02, "pointing at the gap puts a %s up in it (%s %s)" % [kind, b._ghost.position - at, b.problem])
+	b.preview("roof_flat", on_ground)
+	b.turn()
+	b.preview("roof_flat", on_ground)
+	_check(absf(b._ghost.position.y - at.y) < 0.02, "R brings it down to the walls")
+	b.turn()
+	b.preview("roof_flat", on_ground)
+	_check(absf(b._ghost.position.y - at.y - Structure.RISE) < 0.02, "and up again")
+	b.preview("", Vector3.ZERO)
+	for kind in ["roof_flat", "roof_point"]:
+		_check(await _build(kind, at), "a %s closes the gap" % kind)
+		_game.inventory.remove(kind, 9)
+		_game._aim_override = Vector3.INF
+		await _wait(0.6)
+		await _shot("r_%s.png" % kind)
+		var lid = b._at("roof", at)
+		_check(lid != null and absf(lid.position.y - at.y - Structure.RISE) < 0.02, "it sits where the slopes meet")
+		if kind == "roof_point":
+			_check(b.indoors(at), "it keeps the rain out")
+			SaveGame.path = _folder.path_join("test_save.dat")
+			_game.save_game()
+			var saved: Array = SaveGame._read(SaveGame.path)["built"].filter(func(s): return s[0] == "roof_point")
+			_check(saved.size() == 1 and absf(saved[0][1].y - lid.position.y) < 0.02, "and is saved at that height")
+		b.pack_up(lid)
+	# A roof on the walls still goes on the walls: the other half of a small house.
+	for s in b.structures.duplicate():
+		b.pack_up(s)
+	await _wait(0.1)
+	for x in [0, 1]:
+		b._add("floor", at + Vector3(0, 0, x * c), 0.0)
+		for side in [-1, 1]:
+			b._add("wall", at + Vector3(side * c / 2, 0, x * c), PI / 2)
+	b._add("wall", at + Vector3(0, 0, -c / 2), 0.0)
+	b._add("wall", at + Vector3(0, 0, c * 1.5), 0.0)
+	b._add("roof_slope", at, PI)
+	for kind in ["roof_slope", "roof_flat", "roof_point"]:
+		b.preview(kind, at + Vector3(0, 0, c))
+		_check(b.problem == "" and absf(b._ghost.position.y - at.y) < 0.02, "beside one slope, a %s still sits on the walls" % kind)
+	b.preview("roof_slope", at + Vector3(0, 0, c))
+	_check(absf(angle_difference(b._ghost.rotation.y, 0.0)) < 0.05, "and the slope turns to make a ridge")
+	b.preview("", Vector3.ZERO)
+	_game._aim_override = Vector3.INF
+
+
 ## A house shaped like an L: the roof closes over the inside corner, and furniture goes exactly where you point.
 func _l_house(at: Vector3) -> void:
 	var b = _game.builder
@@ -2341,7 +2427,17 @@ func _clear_around(c: Vector2, r: float) -> bool:
 		if Vector2(h.position.x, h.position.z).distance_to(c) < r:
 			return false
 	return c.length() > r + 1.0 and _game.bushes.all(func(b): return Vector2(b.position.x, b.position.z).distance_to(c) > r) \
-			and _game._terrain.pond_distance(c.x, c.y) > 7.0 + r and _game._terrain.river_at(c.x, c.y).x > r + 2.0
+			and _game._terrain.pond_distance(c.x, c.y) > maxf(7.0, Terrain.POND_RADIUS + 2.5) + r and _game._terrain.river_at(c.x, c.y).x > r + 2.0
+
+
+## The nearest place to camp with nothing within `r` metres, in whichever land this is.
+func _open_ground(r: float) -> Vector3:
+	for i in 6000:
+		var c := Vector2(cos(i * 0.7), sin(i * 0.7)) * (r + 1.1 + i * 0.015)
+		if _clear_around(c, r) and _game.builder._bad_place(_ground(c.x, c.y)) == "" and _game.builder.structures.all(func(s): return Vector2(s.position.x, s.position.z).distance_to(c) > r + 1.5):
+			return _ground(c.x, c.y)
+	_check(false, "there's open ground somewhere")
+	return _ground(0.0, 0.0)
 
 
 ## Walks with the keys, whichever way the camera faces.
