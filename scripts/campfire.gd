@@ -40,13 +40,6 @@ func _ready() -> void:
 		Make.part(log_node, Make.cylinder(0.25, 0.25, 1.7, 12), bark, Vector3.ZERO, Vector3(0, 0, PI / 2))
 		for side in [-0.86, 0.86]:
 			Make.part(log_node, Make.cylinder(0.2, 0.2, 0.03, 12), cut, Vector3(side, 0, 0), Vector3(0, 0, PI / 2))
-		var shape := BoxShape3D.new()
-		shape.size = Vector3(1.7, 0.6, 0.5)
-		var body := StaticBody3D.new()
-		var col := CollisionShape3D.new()
-		col.shape = shape
-		body.add_child(col)
-		log_node.add_child(body)
 
 	Make.bundle(self, "camp", true)
 
@@ -130,6 +123,15 @@ func _show_food() -> void:
 		bite.rotation.y = -a
 		bite.scale = Vector3.ONE * 1.15
 		_food.add_child(bite)
+
+
+## How high she stands here when she steps over one of the logs, or -INF beside them.
+func log_top(x: float, z: float) -> float:
+	for seat: Array in SEATS:
+		var from := Vector3(x - position.x - seat[0].x, 0, z - position.z - seat[0].z).rotated(Vector3.UP, -seat[1])
+		if absf(from.x) < 1.0 and absf(from.z) < 0.5:
+			return position.y + (seat[0].y + 0.25) * smoothstep(0.5, 0.15, absf(from.z)) * smoothstep(1.0, 0.8, absf(from.x))
+	return -INF
 
 
 ## The place on a log beside someone standing here, with which way to look (into the fire), or nothing.

@@ -135,6 +135,7 @@ func _ready() -> void:
 	builder.scenery = scenery
 	builder.player = player
 	player.floor_height = builder.floor_height
+	player.log_height = campfire.log_top
 	scenery.surface = builder.floor_height
 	builder.obstacles.assign(bushes)
 	builder.obstacles.append(campfire)

@@ -41,6 +41,7 @@ var _gone := 0.0
 
 func _ready() -> void:
 	girth = 0.7
+	wades = true
 	tall = 2.2
 	loot = {"steak": 4, "hide": 2}
 	set_tough(int(TOUGH))
@@ -175,6 +176,8 @@ func _process(delta: float) -> void:
 				else:
 					_give_up(4.0)
 
+	if pace > 0.0 and in_water():
+		pace *= WADING
 	if pace > 0.0 and not walk(_heading, pace, delta, 0.65):
 		pace = 0.0
 		_heading += PI * 0.6
@@ -190,7 +193,7 @@ func _wander(delta: float) -> float:
 		var back := mouth - _flat()
 		if back.length() > 7.0:
 			_heading = atan2(back.x, back.y) + randf_range(-0.4, 0.4)
-	return 1.2 if _wait < 0.0 else 0.0
+	return 1.2 if _wait < 0.0 or in_water() else 0.0
 
 
 func _pose(delta: float, pace: float) -> void:
@@ -198,7 +201,7 @@ func _pose(delta: float, pace: float) -> void:
 	var before := _stride
 	_stride += delta * _speed * 2.3
 	if floorf(before / PI) != floorf(_stride / PI):
-		hunting.noise.emit("step_bear", position, -9.0 if _speed < 3.0 else -3.0, 7.0)
+		hunting.noise.emit("step_water" if in_water() else "step_bear", position, -9.0 if _speed < 3.0 else -3.0, 7.0)
 	var ease_ := 1.0 - exp(-9.0 * delta)
 	var stand := state == State.WARN
 	var swipe := state == State.BITE

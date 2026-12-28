@@ -2,6 +2,8 @@ class_name Animal
 extends Node3D
 ## What every wild animal has in common, so spears and arrows treat them all alike.
 
+const WADING := 0.6  # how much of its speed is left in a river
+
 var hunting: Hunting
 var alive := true
 var wades := false  # crosses rivers instead of stopping at the bank
@@ -90,6 +92,10 @@ func struck() -> void:
 ## Too far away to be seen, so it doesn't need to move.
 func out_of_sight() -> bool:
 	return position.distance_squared_to(hunting.player.position) > 70.0 * 70.0
+
+
+func in_water() -> bool:
+	return hunting.terrain.in_river(position.x, position.z, 0.0)
 
 
 static func pivot(parent: Node3D, at: Vector3) -> Node3D:

@@ -9,7 +9,6 @@ enum State { ROAM, WARN, CHASE, BITE, REST, HOME, SCARED }
 
 const TOUGH := 8
 const SPEED := 5.3
-const WADING := 0.6  # how much of its speed is left in a river
 
 static var _shapes := {}
 
@@ -163,10 +162,6 @@ func _process(delta: float) -> void:
 			pace = 0.0
 			_heading += PI * 0.6
 	_pose(delta, pace)
-
-
-func in_water() -> bool:
-	return hunting.terrain.in_river(position.x, position.z, 0.0)
 
 
 func _wander(delta: float) -> float:

@@ -56,6 +56,8 @@ var _in_hand := ""  # the tool she really has in her hand; it lags behind _held_
 var _swaps: Array[Dictionary] = []  # what she still has to put away and take out: {"id", "spot", "put", "shown", "begun", "done"}
 var _here := 0.0  # seconds she's been in the game
 var _on_boards := false
+var log_height: Callable  # the same for the logs around the fire, which she steps over
+var _on_log := false
 var _on_ice := false  # out on the frozen pond
 var ice := false  # the pond is hard enough to walk on; set by Weather
 var _splash: GPUParticles3D
@@ -166,6 +168,9 @@ func _physics_process(delta: float) -> void:
 		_on_ice = ice and terrain.pond_distance(position.x, position.z) < Terrain.POND_RADIUS + 0.2
 		if _on_ice:
 			boards = maxf(boards, Terrain.WATER_LEVEL + 0.02)
+		var log_: float = log_height.call(position.x, position.z) if log_height.is_valid() else -INF
+		_on_log = log_ > boards
+		boards = maxf(boards, log_)
 		if position.y < boards + 0.03 and boards - position.y < 1.6 and (velocity.y <= 0.0 or swimming):
 			_on_boards = true
 			position.y = move_toward(position.y, boards, (2.4 if position.y < Terrain.WATER_LEVEL and not _on_ice else 7.0) * delta)  # up out of the water takes a moment
@@ -252,7 +257,7 @@ func on_ice() -> bool:
 
 
 func indoors() -> bool:
-	return _on_boards and not _on_ice and not Pier.on(position.x, position.z, 0.3)
+	return _on_boards and not _on_ice and not _on_log and not Pier.on(position.x, position.z, 0.3)
 
 
 ## What's underfoot: "water", "sand", "stone", "wood", "dirt" or "grass".

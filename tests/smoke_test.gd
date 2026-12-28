@@ -549,8 +549,12 @@ func _run() -> void:
 		await _bear(inv)
 	if part in ["all", "house"]:
 		await _house(inv)
+	if part in ["all", "logs"]:
+		await _over_logs()
 	if part in ["all", "wade"]:
 		await _wolves_wade()
+	if part in ["all", "bearwade"]:
+		await _bear_wades()
 	if part in ["all", "bush"]:
 		await _bush_walk()
 	if part in ["all", "roof"]:
@@ -2171,6 +2175,90 @@ func _house(inv) -> void:
 	await _shot("h_roofs.png")
 	await _l_house(row)
 	_game._aim_override = Vector3.INF
+
+
+## Over both logs beside the fire, walking and running, from either side and along them.
+func _over_logs() -> void:
+	var player = _game.player
+	var fire: Vector3 = _game.campfire.position
+	for seat in Campfire.SEATS:
+		var middle: Vector3 = fire + seat[0] * Vector3(1, 0, 1)
+		var out := (middle - fire).normalized()
+		var along := Vector3.RIGHT.rotated(Vector3.UP, seat[1])
+		for run in [false, true]:
+			# From outside to beside the fire, then back out again.
+			await _go(middle + out * 1.8 + along * 0.4 + Vector3(0, 0.1, 0))
+			for inward in [true, false]:
+				var to: Vector3 = middle + along * 0.4 + out * (-0.75 if inward else 1.8)
+				var highest := 0.0
+				var shot := false
+				var t := 0.0
+				while t < 3.0 and Vector2(player.position.x - to.x, player.position.z - to.z).length() > 0.3:
+					_head_for(Vector2(to.x, to.z))
+					if run:
+						Input.action_press("run")
+					await physics_frame
+					t += 1.0 / 60.0
+					highest = maxf(highest, player.position.y - fire.y)
+					if highest > 0.42 and not shot:
+						shot = true
+						_check(not player.indoors(), "a log isn't a house")
+						if not run and inward:
+							await _shot("log.png")
+				_let_go()
+				_check(t < (1.8 if run else 2.6), "she %s over a log (%.1f s)" % ["runs" if run else "walks", t])
+				_check(highest > 0.3 and highest < 0.6, "stepping up onto it (%.2f m)" % highest)
+				await _wait(0.4)
+				_check(player.position.y - fire.y < 0.12, "and down again")
+	await _go(fire + Campfire.SEATS[0][0] * 1.35)
+	await _wait(0.3)
+	await _press(KEY_F)
+	await _wait(1.0)
+	_check(player.sitting, "she can still sit on one")
+
+
+## The bear follows her through a river when it's angry.
+func _bear_wades() -> void:
+	var hunt = _game.hunting
+	var land = hunt.terrain
+	for pack in hunt.packs:
+		pack._leave()
+	var found := []
+	for path in [land.outflow, land.inflow]:
+		for i in range(1, path.size() - 1):
+			var p: Vector2 = path[i]
+			var side: Vector2 = (path[i + 1] - path[i - 1]).normalized().orthogonal()
+			if found.is_empty() and p.length() > 34.0 and p.length() < Player.LIMIT - 14.0 \
+					and range(-14, 15).all(func(k): return hunt.can_stand(p.x + side.x * k * 0.5, p.y + side.y * k * 0.5, 0.65, true)):
+				found = [p, side]
+	_check(not found.is_empty(), "there's a clear bit of river")
+	if found.is_empty():
+		return
+	var mid: Vector2 = found[0]
+	var over: Vector2 = found[1]
+	var bear = hunt.bear
+	_game.health = 100.0
+	await _go(_ground(mid.x - over.x * 5.0, mid.y - over.y * 5.0))
+	bear.position = _ground(mid.x + over.x * 6.0, mid.y + over.y * 6.0)
+	bear.angry = true
+	bear._calm = 0.0
+	bear._set_state(Bear.State.CHASE)
+	var wet := false
+	var t := 0.0
+	while t < 9.0 and _game.health >= 100.0:
+		await _wait(0.05)
+		t += 0.05
+		if bear.in_water() and not wet:
+			wet = true
+			await _shot("bear_wades.png")
+	_check(wet, "the bear wades the river")
+	_check(_game.health < 100.0, "and gets her on the other side (after %.1f s)" % t)
+	bear._give_up(60.0)
+	t = 0.0
+	while t < 12.0 and (bear._flat() - mid).dot(over) < 3.0:
+		await _wait(0.1)
+		t += 0.1
+	_check((bear._flat() - mid).dot(over) >= 3.0, "and wades back on its way home (%.1f s)" % t)
 
 
 ## Wolves come after her through a river, and go home through it again.
